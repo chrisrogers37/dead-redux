@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 // @ts-expect-error -- three ships no types
 import * as THREE from "three";
 import { BAND_POSE, BAND_POSE_PHONE } from "../../../.github/screenshots/band.mjs";
-import { buildBand, STAGING, WARDROBES } from "../../../public/world/band.js";
+import { buildBand, SIX, STAGING, WARDROBES } from "../../../public/world/band.js";
 import { lightAt, luminance, type LightUniforms } from "./band-light";
 import { FACING, SHELF_Y, STAGE, TEST_POSES } from "../../../public/world/ground.js";
 import { LINEUPS, lineupOn } from "../../../public/world/lineup.js";
@@ -697,9 +697,10 @@ export function filmOf(roles: string[], label: (bits: number) => string, cams: C
 
 // The stage's own parts as stage.js builds them for a show on `day` (its stage of STAGES; with none, the roof's), as triangles in the
 // world, each with what it shows as: the stage's black, as dark as the band (the roof, the back wall and the PA stacks; the Wall
-// of Sound's cabinets and its bridge; or the arena's roof, its flown PA, its side-fills and its amplifiers' frames), the light panel,
-// or the rest of what stands between a camera and what is behind it (the platform, the posts, and the arena's truss, towers and
-// grilles).
+// of Sound's cabinets and its bridge; the arena's roof, its flown PA, its side-fills and its amplifiers' frames; or the stadium's
+// roof and the dark of its roof's top, its flown PA, its subwoofers, side-fills and amplifiers' frames), the light panel, or the rest
+// of what stands between a camera and what is behind it (the platform, the posts, the arena's truss, towers and grilles, and the
+// stadium's scaffold, truss, roof's frame and grilles).
 function stageParts(day?: string) {
   const scene = new THREE.Scene();
   const built = buildStage(scene, null, false, new THREE.MeshBasicMaterial(), { uC0: { value: null }, uC1: { value: null } }, day);
@@ -930,8 +931,8 @@ const FILM_AT = FILM_PLACES.length === 1 ? "at the shoot's own place of the pixe
 
 /* The stages a line-up stood on (stage.js STAGES): each stage that any row of lineup.js with its roles overlaps, once, named by the first
    day of the line-up on it, in date order. The six of 1972 to 1974 played on the roof's stage and on the Wall of Sound; the seven of
-   1974 to 1979, whose first show was the Wall's last, on the Wall and the arena's stage; and the six of 1979 to 1990 on the arena's
-   stage and, from 1990, the roof's. */
+   1974 to 1979, whose first show was the Wall's last, on the Wall and the arena's stage; the six of 1979 to 1990 on the arena's
+   stage and, from 1990, the stadium's, as the six of 1992 to 1995 did; and the seven of 1990 to 1992 on the stadium's. */
 export function stagesOf(roles: string[]) {
   const out: { stage: string; day: string; from: string; to: string }[] = [];
   for (const [from, to, its] of LINEUPS as [string, string, string[]][]) {
@@ -957,8 +958,8 @@ export function looksOf(roles: string[]) {
   return out.sort((a, b) => (a.day < b.day ? -1 : 1));
 }
 // How the tests name a stage, where a line-up stood on more than one, and its black.
-const STAGE_NAMES: Record<string, string> = { roof: "the roof's stage", wall: "the Wall of Sound", arena: "the arena's stage" };
-const STAGE_BLACKS: Record<string, string> = { roof: "the roof, the back wall or a PA stack", wall: "the Wall's cabinets or the rig's bridge over its front", arena: "the roof, the back wall, the flown PA, a side-fill or an amplifier's frame" };
+const STAGE_NAMES: Record<string, string> = { roof: "the roof's stage", wall: "the Wall of Sound", arena: "the arena's stage", stadium: "the stadium's stage" };
+const STAGE_BLACKS: Record<string, string> = { roof: "the roof, the back wall or a PA stack", wall: "the Wall's cabinets or the rig's bridge over its front", arena: "the roof, the back wall, the flown PA, a side-fill or an amplifier's frame", stadium: "the roof, the back wall, the flown PA, a subwoofer, a side-fill or an amplifier's frame" };
 
 /* What a thin part of the band stands before, from the shoot's cameras: a microphone's stand, its base, its boom and its head (band.js
    `voice`), and a kit's pole (`drummer`'s "pole": the crash's, and the hi-hat's in its kit). The outlines' film draws the band flat, and lets a stand touch or
@@ -1125,10 +1126,16 @@ export function standsBefore(roles: string[], cams: Camera[], { date = null as s
 
 /* The rules every line-up keeps, as a describe block of its own: `name` is how the tests name it, and `day` (YYYY-MM-DD) a date of its
    row of lineup.js, whose roles it is. What the band is held to against the stage, it is held to on every stage it stood on
-   (stagesOf). */
+   (stagesOf); and the six, whom a show with no date has (band.js SIX), on the roof's stage that such a show stands on (stage.js), which
+   since 1990 has its own stage no show of theirs with a date stands on. The lit gate (outlineRead) is held on each look the line-up
+   stood in, a stage and an era's clothes of its shows (looksOf), and not on the six with no date, as no page shows them: every page
+   hands the world its show's date, a show of the catalog's (src/components/world/data.ts worldData, from getDailyShow), main.js
+   builds that date's stage and band (main.test.ts), and no date of the six's stands on the roof's stage. */
 export function outlineChecks(name: string, day: string, bars: Bars = {}) {
   const roles = lineupOn(day).roles as string[];
-  const stages = stagesOf(roles), on = (s: { stage: string }) => (stages.length > 1 ? `, on ${STAGE_NAMES[s.stage] ?? s.stage}` : "");
+  const undated = roles.join(" ") === SIX.join(" ") ? [{ stage: "roof", day: undefined, from: "", to: "" }] : [];
+  const stages: { stage: string; day?: string }[] = [...stagesOf(roles), ...undated];
+  const on = (s: { stage: string; day?: string }) => (stages.length > 1 ? `, on ${STAGE_NAMES[s.stage] ?? s.stage}${s.day ? "" : " with no date"}` : "");
   const lift = { ...LIFT_LEAST, ...bars.lift };
   // The players as the band numbers them, from the crowd's left (band.js STAGING), which is not the order of the table's row.
   const order = STAGING[roles.join(" ") as keyof typeof STAGING].players.map(([role]) => String(role));
