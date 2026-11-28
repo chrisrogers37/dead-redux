@@ -1343,7 +1343,7 @@ describe("the trees' shapes", () => {
     return { reach, clumps };
   }
 
-  it("keep a desktop pine's outline a cone that narrows to its leader, at every corner of the box of forms: cut into six bands of height from its crown's base to its top, no band's needles reach further out than the band's under it by 5 cm, the widest band is in the lower half, and no clump hangs: its boughs are level to their tips, and none's tip stands under its top by more than 0.4 of its length, or 0.3 in the crown's upper half", { timeout: 60000 }, () => {
+  it("keep a desktop pine's outline a cone that narrows to its leader, at every corner of the box of forms: cut into six bands of height from its crown's base to its top, no band's needles reach 5 cm or more further out than the band's under it, the widest band is in the lower half, and no clump hangs: none's tip stands under its top by 0.4 of its length or more, or 0.3 in the crown's upper half", { timeout: 60000 }, () => {
     const half = ((1 + BASE_FRAC) / 2) * REF_TALL;
     for (const form of BOX) {
       const { reach, clumps } = outline(form);
