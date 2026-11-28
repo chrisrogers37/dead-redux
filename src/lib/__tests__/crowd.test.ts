@@ -4491,7 +4491,8 @@ describe("the crowd's shapes", () => {
     // hips (each split at the two figures' mean neck and hips), averaged over the three bearings. Of the fixed day's figures (seed
     // 800) and those of SEEDED's crowds on the fixed show, on a desktop, those within 15 m of either place that have another such
     // within it alike at ALIKE_AT or more were 127 of 2,593 before the hair and the hats were dealt as they are, and are 116 now: so
-    // no more than ALIKE_MOST are, and none at 0.9. (Before: 100 and 27 of them among and at the front; now 83 and 33.)
+    // no more than ALIKE_MOST are, and none at 0.9. (Before: 100 and 27 of them among and at the front; now 84 and 32. Without the
+    // twin rule in people() the new hair and hats alone, with half the crowd bareheaded, make it 146.)
     const OUTLINE_PX = 24, XS = 2.6, YS = 6, NW = Math.ceil(XS * OUTLINE_PX), NH = Math.ceil(YS * OUTLINE_PX), ALIKE_AT = 0.8, ALIKE_MOST = 118, TURNS = [0, 0.8, -0.8];
     const outline = (c: typeof crowd, kit: ReturnType<typeof kitOf>, f: Figure, turn: number) => {
       const numbers = { ...figureNumbers(f), seat: null }, stand = standerOf(numbers), out = [0, 0, 0], mask = new Uint8Array(NW * NH);
@@ -4538,6 +4539,28 @@ describe("the crowd's shapes", () => {
     }
     expect([figures, alike <= ALIKE_MOST, most < 0.9]).toEqual([2593, true, true]);
   }, 240000);
+
+  it("stands no cowboy hat beside a hand held up: in every era's crowds of SEEDED, no standing figure in one is within BESIDE m of a standing one holding up a finger, a hat or a tambourine", () => {
+    // A cowboy hat's brim is the broadest a head wears, and what a raised hand holds up (HANDS_UP in crowd.js: a finger, a hat held
+    // aloft, a tambourine) is held at the height of a head beside its holder's: so people() deals neither within BESIDE (1.8 m) of the
+    // other, standing, or one would pass through the other's brim as the two dance.
+    const HANDS = ["finger", "aloft", "tambourine"], BESIDE_M = 1.8;
+    let near = 0, within = 0;
+    for (const date of ERA_SHOWS) for (const seed of [800, ...SEEDED]) {
+      const placed = seatsOf({ path: [], line: [], landmarks: [] }, seed) as Seat[], who = people(placed, date) as { head: string; prop: string }[];
+      who.forEach((p, i) => {
+        if (p.head !== "cowboy" || placed[i].sit) return;
+        who.forEach((q, j) => {
+          if (j === i || placed[j].sit || !HANDS.includes(q.prop)) return;
+          const d = Math.hypot(placed[i].x - placed[j].x, placed[i].z - placed[j].z);
+          if (d < 4) near += 1;
+          if (d < BESIDE_M) within += 1;
+        });
+      });
+    }
+    // The case comes up: cowboy hats stand within 4 m of a hand held up in these crowds, though never within BESIDE.
+    expect([within, near > 10]).toEqual([0, true]);
+  }, 60000);
 
   it("keeps each new part inside its figure's reach and out of its neighbours' and the stage's column, standing at rest", () => {
     // What keeps figures apart is the parting's reach round each (reaches; the seats stand no two standing nearer than APART, two
