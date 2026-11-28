@@ -178,6 +178,21 @@ const loop = (sides, { y, rx, rz, rb = rz, cx = 0, cz = 0, dy = null }) => Array
   const a = (2 * Math.PI * j) / sides;
   return [cx + rx * Math.sin(a), y + (dy ? dy(a) : 0), cz + (Math.cos(a) < 0 ? rb : rz) * Math.cos(a)];
 });
+/* The point STRAP_OFF (`off`) out from the torso that `rings` (TORSO's, as a tier builds it) make, at height `y` and turn `a` round it
+   (as loop turns, from straight ahead), along the way its face there looks: what a strap lies along. A tube's faces between two
+   rings stand inside the round this takes between them, so a point this far off any of them stands at least that far off the
+   torso. */
+const STRAP_OFF = 0.022;
+/* The bag's box, from its side to side, its foot to its top and its back to its front, in the standard figure's units. */
+export const BAG_BOX = { x: [0.035, 0.185], y: [1.03, 1.17], z: [-0.2075, -0.1425] };
+function torsoAt(rings, y, a, off) {
+  const k = Math.max(0, Math.min(rings.length - 2, rings.findIndex((r, j) => j + 1 < rings.length && r.y >= y && rings[j + 1].y <= y)));
+  const hi = rings[k], lo = rings[k + 1], t = (y - lo.y) / (hi.y - lo.y), front = Math.cos(a) >= 0;
+  const deep = (r) => (front ? r.rz : r.rb ?? r.rz), rx = lo.rx + (hi.rx - lo.rx) * t, r = deep(lo) + (deep(hi) - deep(lo)) * t;
+  const drx = (hi.rx - lo.rx) / (hi.y - lo.y), dr = (deep(hi) - deep(lo)) / (hi.y - lo.y), s = Math.sin(a), c = Math.cos(a);
+  const n = [r * s, -r * drx * s * s - rx * dr * c * c, rx * c], len = Math.hypot(...n);
+  return [rx * s + (off * n[0]) / len, y + (off * n[1]) / len, r * c + (off * n[2]) / len];
+}
 /* A closed band through `rings` (loops, each as many points), facing out from each ring's middle, with a lid at either end to its
    `ends` ([corner, up or down]), or none. */
 function band(rings, ends = [null, null]) {
@@ -215,6 +230,8 @@ function shoe(x, sections, square = false) {
 /* Where the hair starts on a head and a tail on its back, the foot of a hat's crown, a tail's place to one side, and how far a big
    round head of hair stands out from the head. */
 const HAIR_TOP = 1.775, TAIL_TOP = 1.6, CROWN_FOOT = 1.7076, TAIL_X = 0.09, AFRO = 0.75;
+/* A cowboy hat's brim, how far out it reaches to the sides and before and behind, in the standard head's units. */
+const COWBOY_BRIM = [0.265, 0.285];
 /* How small a hat or a tambourine held up is in the fist, as it is built and as the parting brings the arm down: the shader grows it
    to its size as the arm goes up. */
 const TUCK = 0.25;
@@ -433,12 +450,14 @@ export function figureGeometry(plain = false) {
   add(fisted(new THREE.TorusGeometry(0.085, 0.018, 3, round(10, 8)).translate(SHOULDER_X, HAND_Y - 0.11, 0)), RIG.ARM_R, PART.FINGER, TINT.THING, null, FORM.FINGER.tambourine);
 
   /* Hair let down loose: from over the crown down round the back and the sides of the head, behind the face (its front behind
-     the skin's), wider than the head at the temples and the jaw, beside the neck down onto the shoulders, and on down the back to
-     the shoulder blades, where it lies behind them. It is of no length but its own (people). */
-  const LOOSE = [[1.785, 0.105, 0.075, -0.035], [1.72, 0.16, 0.1, -0.06], [1.62, 0.178, 0.1, -0.07], [1.54, 0.172, 0.09, -0.085], [1.47, 0.18, 0.062, -0.165],
-    [1.32, 0.17, 0.05, -0.2], [1.2, 0.13, 0.035, -0.185]];
-  const looseRings = LOOSE.map(([y, rx, rz, cz]) => loop(round(8, 6), { y, rx, rz, cz }));
-  add(band(looseRings, [[[0, 1.8, -0.035], 1], [[0, 1.2, -0.185], -1]]), RIG.HEAD, PART.HAIR, TINT.HAIR, null, FORM.HAIR.loose);
+     the skin's), wider than the head at the temples, closing in under the jaw and behind the neck, and from there down the back to
+     the shoulder blades, narrower than the shoulders and behind them, so that it falls down the back and not over them; its ends
+     uneven, in points, longest at the middle and at either side (LOOSE_ENDS). It is of no length but its own (people). */
+  const LOOSE = [[1.785, 0.105, 0.075, -0.035], [1.72, 0.158, 0.1, -0.055], [1.62, 0.162, 0.1, -0.07], [1.55, 0.138, 0.085, -0.092], [1.47, 0.12, 0.05, -0.178],
+    [1.34, 0.13, 0.042, -0.198], [1.25, 0.118, 0.034, -0.183]];
+  const LOOSE_ENDS = (a) => -0.03 - 0.05 * Math.cos(4 * a);
+  const looseRings = LOOSE.map(([y, rx, rz, cz], k) => loop(round(8, 6), { y, rx, rz, cz, dy: k === LOOSE.length - 1 ? LOOSE_ENDS : null }));
+  add(band(looseRings, [[[0, 1.8, -0.035], 1], [[0, 1.23, -0.183], -1]]), RIG.HEAD, PART.HAIR, TINT.HAIR, null, FORM.HAIR.loose);
   /* Two bunches of hair tied out at the sides of the head over the ears, each as thick as a fist and drooping to its end. */
   for (const side of [-1, 1]) {
     add(rope([[side * 0.1, 1.705, -0.035], [side * 0.175, 1.685, -0.05], [side * 0.235, 1.615, -0.055]], [0.036, 0.04, 0.022], round(5, 4)), RIG.HEAD, PART.HAIR, TINT.HAIR, null,
@@ -449,15 +468,16 @@ export function figureGeometry(plain = false) {
   add(band(BEANIE.map(([y, rx, rz, cz]) => loop(round(8, 6), { y, rx, rz, cz })), [[[0, 1.858, -0.035], 1], [[0, 1.692, 0], -1]]), RIG.HEAD, PART.CROWN, TINT.THING, null,
     FORM.CROWN.beanie);
   add(new THREE.IcosahedronGeometry(0.05, plain ? 0 : 1).translate(0, 1.888, -0.03), RIG.HEAD, PART.CROWN, TINT.THING, null, FORM.CROWN.beanie);
-  /* A cowboy hat: a crown narrowing to its top, creased along its middle from the front to the back, over a brim whose sides curl up
-     and whose front and back dip a little. */
-  const crease = (a) => -0.032 * Math.cos(a) ** 2;
-  add(band([loop(round(10, 8), { y: 1.872, rx: 0.106, rz: 0.12, dy: crease }), loop(round(10, 8), { y: 1.79, rx: 0.124, rz: 0.136 }), loop(round(10, 8), { y: CROWN_FOOT, rx: 0.138, rz: 0.148 })],
-    [[[0, 1.83, 0], 1], null]), RIG.HEAD, PART.CROWN, TINT.THING, null, FORM.CROWN.cowboy);
+  /* A cowboy hat: a tall crown, as broad at its top as at its foot nearly, creased deep along its middle from the front to the back,
+     over a broad brim whose sides turn up high and whose back dips, and its front a little: a brim widened past a cowboy hat's own,
+     which droops (standerOf), keeps its front over the brow. */
+  const crease = (a) => -0.045 * Math.cos(a) ** 2;
+  add(band([loop(round(10, 8), { y: 1.935, rx: 0.118, rz: 0.13, dy: crease }), loop(round(10, 8), { y: 1.83, rx: 0.128, rz: 0.14 }),
+    loop(round(10, 8), { y: CROWN_FOOT, rx: 0.14, rz: 0.15 })], [[[0, 1.875, 0], 1], null]), RIG.HEAD, PART.CROWN, TINT.THING, null, FORM.CROWN.cowboy);
   {
-    const sides = round(10, 8), steps = plain ? [0, 1] : [0, 0.55, 1], R = [0.1, 0.255, 0.275], at = (t, a) => {
+    const sides = round(10, 8), steps = plain ? [0, 1] : [0, 0.55, 1], R = [0.1, COWBOY_BRIM[0], COWBOY_BRIM[1]], at = (t, a) => {
       const x = (R[0] + t * (R[1] - R[0])) * Math.sin(a), z = (R[0] + t * (R[2] - R[0])) * Math.cos(a);
-      return [x, HEAD_Y + 0.057 + 0.07 * Math.abs(x / R[1]) ** 2.5 - 0.014 * (z / R[2]) ** 2, z];
+      return [x, HEAD_Y + 0.057 + 0.115 * Math.abs(x / R[1]) ** 2.2 - (z > 0 ? 0.01 : 0.022) * (z / R[2]) ** 2, z];
     };
     const tris = [], thick = 0.008, lift = (p, d) => [p[0], p[1] + d, p[2]];
     for (let j = 0; j < sides; j++) {
@@ -471,19 +491,26 @@ export function figureGeometry(plain = false) {
     }
     add(faced(tris), RIG.HEAD, PART.BRIM, TINT.THING, null, FORM.BRIM.cowboy);
   }
-  /* A beret, a full round of cloth on the crown of the head from a band round it, tipped down to the figure's right. */
+  /* A beret, a full, puffed round of cloth on the crown of the head from a band round it, broader than the head, tipped well down to
+     the figure's right and up on its left. */
   {
-    const tip = -0.34, c = Math.cos(tip), s = Math.sin(tip), tipped = (p) => [c * p[0] - s * (p[1] - 1.75), 1.75 + s * p[0] + c * (p[1] - 1.75), p[2]];
-    const BERET = [[1.832, 0.04, 0.04, 0.035], [1.8, 0.205, 0.19, 0.04], [1.768, 0.16, 0.152, 0.02], [1.745, 0.13, 0.14, 0.008]];
-    add(band(BERET.map(([y, rx, rz, cx]) => loop(round(10, 8), { y, rx, rz, cx }).map(tipped)), [[tipped([0.035, 1.838, 0]), 1], [tipped([0.008, 1.745, 0]), -1]]), RIG.HEAD, PART.CROWN,
+    const tip = -0.42, c = Math.cos(tip), s = Math.sin(tip), tipped = (p) => [c * p[0] - s * (p[1] - 1.75), 1.75 + s * p[0] + c * (p[1] - 1.75), p[2]];
+    const BERET = [[1.85, 0.05, 0.05, 0.04], [1.828, 0.17, 0.16, 0.045], [1.8, 0.235, 0.215, 0.045], [1.772, 0.2, 0.185, 0.025], [1.748, 0.135, 0.142, 0.008]];
+    add(band(BERET.map(([y, rx, rz, cx]) => loop(round(10, 8), { y, rx, rz, cx }).map(tipped)), [[tipped([0.04, 1.856, 0]), 1], [tipped([0.008, 1.748, 0]), -1]]), RIG.HEAD, PART.CROWN,
       TINT.THING, null, FORM.CROWN.beret);
   }
-  /* A bag behind the right hip, on a strap from it up across the chest, over the left shoulder and back down across the back. */
-  add(new THREE.BoxGeometry(0.17, 0.15, 0.07).translate(0.165, 0.97, -0.13), RIG.BODY, PART.PACK, TINT.THING, null, FORM.PACK.bag);
-  add(rope([[0.16, 1.0, -0.1], [0.162, 1.035, 0.0], [0.12, 1.08, 0.088], [0.06, 1.2, 0.152], [-0.05, 1.36, 0.172], [-0.13, 1.49, 0.09], [-0.12, 1.545, -0.02]],
-    Array(7).fill(0.012), 3), RIG.BODY, PART.PACK, TINT.THING, null, FORM.PACK.bag);
-  add(rope([[-0.12, 1.545, -0.02], [-0.13, 1.47, -0.138], [-0.03, 1.32, -0.17], [0.09, 1.14, -0.152], [0.14, 1.05, -0.15]], Array(5).fill(0.012), 3), RIG.BODY, PART.PACK, TINT.THING,
-    null, FORM.PACK.bag);
+  /* A bag behind the right of the waist, over a skirt's top and a coat's back and under the ribs (BAG_BOX); on a strap from it
+     round the right side, up across the chest, over the left shoulder and back down across the back to it. The strap runs STRAP_OFF
+     off the torso as this tier builds it (torsoAt), so it lies on it and not in it; and the shader widens both with the torso, with
+     its belly and its shoulders (aBody.xy), so that they lie on any build. Who wears one, and how it stands, keeps the rest clear of
+     it (person, stances). */
+  add(new THREE.BoxGeometry(BAG_BOX.x[1] - BAG_BOX.x[0], BAG_BOX.y[1] - BAG_BOX.y[0], BAG_BOX.z[1] - BAG_BOX.z[0])
+    .translate((BAG_BOX.x[0] + BAG_BOX.x[1]) / 2, (BAG_BOX.y[0] + BAG_BOX.y[1]) / 2, (BAG_BOX.z[0] + BAG_BOX.z[1]) / 2), RIG.BODY, PART.PACK, TINT.THING, null, FORM.PACK.bag);
+  {
+    const rings = plain ? TORSO.filter(({ y }) => y !== 1.535 && y !== 1.17) : TORSO, deg = Math.PI / 180, on = (y, a) => torsoAt(rings, y, a * deg, STRAP_OFF);
+    add(rope([[0.17, 1.14, -0.16], on(1.135, 118), on(1.145, 95), on(1.17, 68), on(1.22, 40), on(1.29, 14), on(1.36, -10), on(1.42, -32), on(1.475, -58), on(1.51, -88),
+      on(1.49, -118), on(1.44, -145), on(1.36, -168), on(1.27, 170), on(1.2, 152), [0.12, 1.16, -0.175]], Array(16).fill(0.012), 3), RIG.BODY, PART.PACK, TINT.THING, null, FORM.PACK.bag);
+  }
 
   /* The corners and their marks are all a figure's geometry holds. The material shades each face flat, from the face itself, so it
      reads no normal to light one, and none is kept. */
@@ -887,13 +914,13 @@ export function standerOf({ parts, cut, shape: [hair, hem, crown, brim], body: [
       if (afro && weight > 0) { const puff = 1 + AFRO * hair * weight; x *= puff; z *= puff; y = HEAD_Y + (y - HEAD_Y) * puff; }
       x *= big; z *= big; y = NECK_Y + (y - NECK_Y) * big;
     }
-    const core = rig === RIG.BODY && bit === 0;
-    if (core || bit === PART.SKIRT || bit === PART.PONCHO) {
+    const core = rig === RIG.BODY && bit === 0, strapped = bit === PART.PACK && form === FORM.PACK.bag;
+    if (core || strapped || bit === PART.SKIRT || bit === PART.PONCHO) {
       const belly = (girth - 1) * clamp01(1 - Math.abs(y - 1.02) / 0.4);
       if (bit !== PART.PONCHO) x *= 1 + belly;
       z *= 1 + belly * (z < 0 ? 0.35 : bit === PART.PONCHO ? 0.5 : 1.5);
     }
-    if (core || bit === PART.HOOD) { const t = clamp01((y - 1.2) / (SHOULDER_Y - 1.2)); x *= 1 + (wide - 1) * t * t * (3 - 2 * t); }
+    if (core || strapped || bit === PART.HOOD) { const t = clamp01((y - 1.2) / (SHOULDER_Y - 1.2)); x *= 1 + (wide - 1) * t * t * (3 - 2 * t); }
     if (bit === PART.PONCHO && shawl) y = 1.43 - (1.43 - y) * (1 - 0.58 * weight);
     /* Which side it is on as built (the shader's legSide). */
     const side = x > 0 ? 1 : -1;
@@ -1160,32 +1187,33 @@ export const seedOf = (i) => Math.imul(i + 1, 0x9e3779b1) >>> 24;
 export const dressPick = (i) => stream(0xc2b2ae35 * (i + 1))();
 
 /* How a crowd wears its hair and what it wears on its head, by the show's era (eraOn, as the clothes are; the 1980s' where no date is
-   given), each [from, to, { hair, head }], lists of choices as CHOICES' are. Most go bareheaded in every era, more in the seventies
-   and the eighties. The late sixties let their hair down loose over their shoulders, or wear it long behind, maned or in braids, and
+   given), each [from, to, { hair, head }], lists of choices as CHOICES' are. Under a third go bareheaded in every era, as before
+   the eras, and the bold hats that carry the skyline, brimmed hats, top hats, floppy hats and cowboy hats, stand out of the crowd
+   at least as often as they did; the new hair took its share from short hair. The late sixties let their hair down loose over their shoulders, or wear it long behind, maned or in braids, and
    wear floppy hats, flowers, headbands and wreaths, plumes and top hats; the seventies more afros, cowboy hats and brimmed hats; the
    eighties more short hair, caps, bandanas and jesters' caps; the nineties dreadlocks, beanies and knit caps, caps and jesters'
    caps. A beret, a cowboy hat, bunches tied out at the sides and loose hair come up in every era, but none wears a beanie in the
    sixties. */
 export const HEADWEAR = [
   ["1965-06-01", "1970-12-31", {
-    hair: [["bald", 2], ["crop", 6], ["bob", 6], ["long", 8], ["loose", 18], ["mane", 12], ["tail", 8], ["braids", 9], ["afro", 9], ["dreads", 3], ["bun", 9], ["pigtails", 8]],
-    head: [["none", 118], ["hat", 4], ["topper", 4], ["floppy", 9], ["cap", 1], ["bandana", 5], ["band", 8], ["wreath", 6], ["knit", 3], ["jester", 1], ["plumed", 5], ["flowers", 9],
-      ["beanie", 0], ["cowboy", 3], ["beret", 3]],
+    hair: [["bald", 2], ["crop", 4], ["bob", 5], ["long", 12], ["loose", 16], ["mane", 12], ["tail", 8], ["braids", 9], ["afro", 9], ["dreads", 3], ["bun", 9], ["pigtails", 8]],
+    head: [["none", 30], ["hat", 8], ["topper", 6], ["floppy", 11], ["cap", 2], ["bandana", 5], ["band", 6], ["wreath", 5], ["knit", 4], ["jester", 2], ["plumed", 5], ["flowers", 8],
+      ["beanie", 0], ["cowboy", 3], ["beret", 4]],
   }],
   ["1971-01-01", "1979-12-31", {
-    hair: [["bald", 4], ["crop", 8], ["bob", 6], ["long", 8], ["loose", 14], ["mane", 9], ["tail", 10], ["braids", 8], ["afro", 14], ["dreads", 4], ["bun", 7], ["pigtails", 7]],
-    head: [["none", 124], ["hat", 7], ["topper", 2], ["floppy", 6], ["cap", 4], ["bandana", 6], ["band", 5], ["wreath", 2], ["knit", 3], ["jester", 1], ["plumed", 3], ["flowers", 2],
-      ["beanie", 2], ["cowboy", 8], ["beret", 3]],
+    hair: [["bald", 3], ["crop", 6], ["bob", 5], ["long", 12], ["loose", 12], ["mane", 10], ["tail", 10], ["braids", 8], ["afro", 14], ["dreads", 4], ["bun", 7], ["pigtails", 7]],
+    head: [["none", 26], ["hat", 10], ["topper", 5], ["floppy", 9], ["cap", 6], ["bandana", 5], ["band", 4], ["wreath", 2], ["knit", 5], ["jester", 2], ["plumed", 3], ["flowers", 2],
+      ["beanie", 2], ["cowboy", 11], ["beret", 4]],
   }],
   ["1980-01-01", "1989-12-31", {
-    hair: [["bald", 5], ["crop", 13], ["bob", 7], ["long", 9], ["loose", 11], ["mane", 8], ["tail", 11], ["braids", 8], ["afro", 8], ["dreads", 7], ["bun", 8], ["pigtails", 6]],
-    head: [["none", 124], ["hat", 4], ["topper", 3], ["floppy", 4], ["cap", 6], ["bandana", 7], ["band", 4], ["wreath", 2], ["knit", 4], ["jester", 4], ["plumed", 2], ["flowers", 2],
-      ["beanie", 4], ["cowboy", 4], ["beret", 3]],
+    hair: [["bald", 4], ["crop", 9], ["bob", 5], ["long", 13], ["loose", 10], ["mane", 8], ["tail", 11], ["braids", 8], ["afro", 8], ["dreads", 7], ["bun", 7], ["pigtails", 6]],
+    head: [["none", 30], ["hat", 9], ["topper", 6], ["floppy", 9], ["cap", 7], ["bandana", 5], ["band", 4], ["wreath", 2], ["knit", 6], ["jester", 4], ["plumed", 4], ["flowers", 3],
+      ["beanie", 4], ["cowboy", 5], ["beret", 4]],
   }],
   ["1990-01-01", "1995-07-09", {
-    hair: [["bald", 6], ["crop", 12], ["bob", 7], ["long", 7], ["loose", 11], ["mane", 7], ["tail", 11], ["braids", 8], ["afro", 6], ["dreads", 13], ["bun", 7], ["pigtails", 6]],
-    head: [["none", 118], ["hat", 3], ["topper", 2], ["floppy", 4], ["cap", 7], ["bandana", 7], ["band", 3], ["wreath", 1], ["knit", 6], ["jester", 5], ["plumed", 1], ["flowers", 2],
-      ["beanie", 10], ["cowboy", 2], ["beret", 3]],
+    hair: [["bald", 5], ["crop", 9], ["bob", 5], ["long", 11], ["loose", 10], ["mane", 7], ["tail", 11], ["braids", 8], ["afro", 6], ["dreads", 13], ["bun", 7], ["pigtails", 6]],
+    head: [["none", 30], ["hat", 8], ["topper", 5], ["floppy", 7], ["cap", 8], ["bandana", 6], ["band", 3], ["wreath", 2], ["knit", 7], ["jester", 5], ["plumed", 2], ["flowers", 3],
+      ["beanie", 11], ["cowboy", 3], ["beret", 4]],
   }],
 ];
 /* The headwear a show on `date` wears (HEADWEAR), as eraOn finds it: the eighties' where no date is given. */
@@ -1269,8 +1297,13 @@ export const without = (list, names) => list.filter(([name]) => !names.includes(
    nothing it would catch on; and whoever turns on the spot mostly wears a skirt to flare. A bun wears no hat, and a child no top hat,
    jester's cap or plume, and lets down no loose hair. Its hair and its head are its era's (HEADWEAR). What stands up from the head is
    for those who stand, the crowd's skyline: one seated low on the hill wears none of it (seatedOf), so its body can still lean back
-   or lie back on a blanket (stances). Bunches tied out at the sides go with nothing held up beside the head, and a bag behind the hip
-   with no hoop round it or drum at it. */
+   or lie back on a blanket (stances). Bunches tied out at the sides go with nothing held up beside the head and no beret, which tips down over them, and a bag behind the waist
+   with no hoop round it or drum at it, and only on one who stands and has nothing over it (bags). */
+/* What a bag behind the waist goes with: no poncho or shawl, which would hang over its strap and swallow it, and no hair that falls
+   to it, a tail, braids, a mane or hair let down loose (figureGeometry, BAG_BOX), which it would stand in. Long hair and dreadlocks
+   end over it, and lie on its strap across the back, as hair does. One who sits wears none (person): seated, its thighs and a
+   skirt over them come up over the strap and the bag. */
+export const bags = (p) => !["poncho", "shawl"].includes(p.top) && !["tail", "braids", "mane", "loose"].includes(p.hair);
 function person(r, sits, prop, stature, era = headwearOn(null)) {
   const p = { prop, stature };
   const child = p.stature === "child";
@@ -1285,10 +1318,12 @@ function person(r, sits, prop, stature, era = headwearOn(null)) {
   const kept = (list) => (child ? without(list, ["bald", "topper", "jester", "plumed", "loose"]) : list);
   p.hair = prop === "rider" ? choose(r, only(hairs, ["bald", "crop", "bob"])) : FLIES.includes(prop) || BALLOONS.includes(prop) ? choose(r, kept(without(hairs, ["afro", "bun", "pigtails"])))
     : STANDS_ON.includes(prop) ? choose(r, kept(without(hairs, ["afro", "dreads", "bun", "pigtails"]))) : choose(r, kept(hairs));
-  p.head = p.hair === "afro" ? "none" : prop === "rider" ? choose(r, only(heads, ["none", "bandana", "band"]))
-    : FLIES.includes(prop) || STANDS_ON.includes(prop) || p.hair === "bun" ? choose(r, only(heads, ["none", "bandana", "band", "wreath", "flowers"]))
-    : BALLOONS.includes(prop) ? choose(r, kept(without(heads, ["hat", "topper", "floppy", "plumed", "jester", "flowers", "knit", "cowboy", "beret"]))) : choose(r, kept(heads));
-  p.back = prop === "rider" ? choose(r, only(CHOICES.back, ["none", "pack"])) : prop === "hoop" || prop === "drum" ? choose(r, without(CHOICES.back, ["bag"])) : choose(r, CHOICES.back);
+  const tops = p.hair === "pigtails" ? without(heads, ["beret"]) : heads;
+  p.head = p.hair === "afro" ? "none" : prop === "rider" ? choose(r, only(tops, ["none", "bandana", "band"]))
+    : FLIES.includes(prop) || STANDS_ON.includes(prop) || p.hair === "bun" ? choose(r, only(tops, ["none", "bandana", "band", "wreath", "flowers"]))
+    : BALLOONS.includes(prop) ? choose(r, kept(without(tops, ["hat", "topper", "floppy", "plumed", "jester", "flowers", "knit", "cowboy", "beret"]))) : choose(r, kept(tops));
+  p.back = prop === "rider" ? choose(r, only(CHOICES.back, ["none", "pack"])) : prop === "hoop" || prop === "drum" || sits || !bags(p) ? choose(r, without(CHOICES.back, ["bag"]))
+    : choose(r, CHOICES.back);
   /* Its numbers: how tall beside the standard figure, and how its body is built. */
   const span = (lo, hi) => lo + (hi - lo) * r();
   p.tall = { child: span(0.52, 0.66), teen: span(0.72, 0.82), short: span(0.84, 0.92), mid: span(0.93, 1.01), tall: span(1.02, 1.08) }[p.stature];
@@ -1384,8 +1419,9 @@ export const movingAlike = (a, b) => a.move === b.move && a.legs === b.legs && a
    a figure found none that could do both, and is, of those with the fewest such clashes, the one least like its neighbours: stances
    then sits it only in the ways it can, as it sits any figure that cannot do one of them. */
 const TRIES = 20, NEAR = 8, TWIN_NEAR = 15, TWIN_TALL = 0.05, TWIN_WIDE = 0.08, TWIN_GIRTH = 0.2;
-/* What is held up in a raised hand (a finger, a hat, a tambourine) and a cowboy hat's broad brim are never BESIDE m apart: a raised
-   hand swung over toward a short neighbour's head comes down through such a brim. */
+/* What is held up in a raised hand (a finger, a hat, a tambourine) and a standing figure's cowboy hat's broad brim are never BESIDE m
+   apart: a raised hand swung over toward a short neighbour's head comes down through such a brim, and one held up seated, uphill,
+   stands as high as one. */
 const HANDS_UP = ["finger", "aloft", "tambourine"], BESIDE = 1.8;
 export const CLOSE = 4;
 export const SHARE = [4, 5];
@@ -1415,12 +1451,14 @@ export function people(placed, date = null) {
     if (i % PROP_EVERY === PROP_EVERY - 1) due.push(PROPS[Math.floor(i / PROP_EVERY) % PROPS.length]);
     /* Those before it within NEAR m, its four nearest of them, theirs it joins, and the dyes they hold up within DYED m of it. */
     const near = [], joins = [], held = new Set(), twins = [], beside = [];
+    let raised = false;
     let own = [];
     for (let j = 0; j < i; j++) {
       const d = Math.hypot(placed[j].x - seat.x, placed[j].z - seat.z);
       if (d < NEAR) near.push([out[j], 1 / (1 + d), SHARE[d < CLOSE ? 0 : 1], d < CREST && !seat.sit ? crests[j] : null]);
       if (d < TWIN_NEAR) twins.push(j);
       if (d < BESIDE && !placed[j].sit) beside.push(out[j]);
+      if (d < BESIDE && HANDS_UP.includes(out[j].prop)) raised = true;
       if (d < fourth(own)) own = closer(own, d, j);
       if (d < fourth(nearest[j])) joins.push([j, closer(nearest[j], d, i)]);
       if (d < DYED && out[j].colour.cloth !== undefined) held.add(out[j].colour.cloth);
@@ -1455,7 +1493,7 @@ export function people(placed, date = null) {
         score += weight * a * a;
       }
       clashes += patch(p.move);
-      if (p.head === "cowboy" && !seat.sit && beside.some((other) => HANDS_UP.includes(other.prop))) clashes += 100;
+      if (p.head === "cowboy" && !seat.sit && raised) clashes += 100;
       if ((crowded[i] === 3 && !fitsBack(p) && !fitsForward(p)) || (crowded[i] === 4 && !(fitsBack(p) && fitsForward(p)))) clashes += 100;
       if (clashes < fewest || (clashes === fewest && score < least)) { fewest = clashes; least = score; best = p; }
     }
@@ -1490,7 +1528,9 @@ export function people(placed, date = null) {
    the other's shoulders, the other's round its waist, both turned (`face`) to face the same way square to the line between them,
    the way nearer the two ways they faced. The shorter dances as the taller does (`lead`). Then each figure takes the first stance
    its stream draws (STANDING) whose pose no figure within NEIGHBOUR m of it has: what its arms do and which leg its weight is on
-   (poseOf). A figure whose way of moving keeps its arms, or that holds something, takes only a stance of the legs. And then each
+   (poseOf). A figure whose way of moving keeps its arms, or that holds something, takes only a stance of the legs; one with a bag
+   behind its waist neither holds its hands behind its back, where they would go into the bag, nor stands as a friend, whose hand
+   would rest on it. And then each
    takes the first way of sitting its stream draws (SEATED) that no figure within NEIGHBOUR m of it has taken with what it holds,
    those with the fewest ways first: dealt in the seats' order, a figure that could sit only one way came after a neighbour that had
    taken it, and on forty days 141 pairs of neighbours sat alike where 21 do now. Lying back on the elbows is for a blanket; and it,
@@ -1545,7 +1585,7 @@ export function stances(placed, who, fits = () => true, holds = () => true) {
   const young = (p) => p.stature === "child" || p.stature === "teen";
   const friends = (a, b) => {
     const p = who[a], q = who[b], sa = placed[a], sb = placed[b];
-    if (sa.sit || sb.sit || p.prop !== "none" || q.prop !== "none" || !FREE.includes(p.move) || !FREE.includes(q.move)) return false;
+    if (sa.sit || sb.sit || p.prop !== "none" || q.prop !== "none" || !FREE.includes(p.move) || !FREE.includes(q.move) || p.back === "bag" || q.back === "bag") return false;
     if (young(p) || young(q) || Math.abs(p.tall - q.tall) > 0.12) return false;
     const d = Math.hypot(sb.x - sa.x, sb.z - sa.z), turn = Math.abs(Math.atan2(Math.sin(sb.face - sa.face), Math.cos(sb.face - sa.face)));
     return d < 1.45 && turn < 0.5 && Math.abs(local(sa, sb)[1]) < 0.4 * d && Math.abs(local(sb, sa)[1]) < 0.4 * d;
@@ -1590,7 +1630,7 @@ export function stances(placed, who, fits = () => true, holds = () => true) {
       for (let j = 0; j < g1; j++) if (j !== i && Math.hypot(placed[j].x - seat.x, placed[j].z - seat.z) < NEIGHBOUR) { round.push(j); if (j < i || paired.has(j)) near.push(j); }
       if (!paired.has(i)) {
         const legsOnly = p.prop !== "none" || !FREE.includes(p.move);
-        const weights = Object.fromEntries(Object.entries(STANDING).filter(([name]) => (!legsOnly || LEGS_ONLY.includes(name)) && !(name === "cup" && young(p)))
+        const weights = Object.fromEntries(Object.entries(STANDING).filter(([name]) => (!legsOnly || LEGS_ONLY.includes(name)) && !(name === "cup" && young(p)) && !(name === "behind" && p.back === "bag"))
           .map(([name, w]) => [name, w * (p.akimbo && (name === "akimbo" || name === "hip") ? 2 : 1)]));
         out[i].stand = deal(r, weights, (name) => near.some((j) => standKey[j] === poseOf(p, name)));
         standKey[i] = poseOf(p, out[i].stand);
@@ -1673,7 +1713,7 @@ export function formsOf(p) {
    on the safe side, and not a tight one: a figure's breadth is its build's before it is the reach's (buildCrowd), so most figures
    stand some 10 cm inside HANG, and a number here that fell a little short would pass unseen on them. The unit tests stand every
    figure through every pose against the same bounds (crowd.test.ts), which catches a short number where the fit binds. */
-function reaches(p, wear, forms = formsOf(p)) {
+export function reaches(p, wear, forms = formsOf(p)) {
   const has = (name) => (wear.parts & PART[name]) !== 0, forward = Math.max(p.stoop, 0) * 0.95, back = Math.max(-p.stoop, 0) * 0.6;
   const form = (name) => (has(name) ? forms[PART[name]] ?? 0 : -1);
   /* What stands over the head is carried forward with the stoop from the hips, 2.15 units under it at the most. */
@@ -1690,13 +1730,18 @@ function reaches(p, wear, forms = formsOf(p)) {
   if (form("CROWN") === FORM.CROWN.plume) reach(0.28 * p.big + forward);
   if (form("CROWN") === FORM.CROWN.beanie) reach(0.157 * p.big + forward);
   if (form("CROWN") === FORM.CROWN.beret) reach(0.28 * p.big + forward);
-  if (form("BRIM") === FORM.BRIM.cowboy) reach(0.277 * p.brim * p.big + forward);
+  if (form("BRIM") === FORM.BRIM.cowboy) reach((COWBOY_BRIM[1] + 0.002) * p.brim * p.big + forward);
   if (form("WREATH") === FORM.WREATH.flowers) reach(0.17 * p.big + forward);
   if (has("BILL")) reach(0.29 * p.big + forward);
   if (has("HAIR") || has("TAIL")) reach(0.26 * p.big + back);
   if (form("HAIR") === FORM.HAIR.loose || form("HAIR") === FORM.HAIR.pigtails) reach(0.268 * p.big + back);
   if (p.hair === "afro") reach(0.26 * p.big + back);
-  if (has("PACK") || has("ROLL")) reach(0.315 + back);
+  if ((has("PACK") && form("PACK") !== FORM.PACK.bag) || has("ROLL")) reach(0.315 + back);
+  /* A bag's far corner, as the shader widens it with the belly (standerOf), at the belly's most over the box. */
+  if (form("PACK") === FORM.PACK.bag) {
+    const belly = Math.max(p.girth - 1, 0) * (1 - Math.max(BAG_BOX.y[0] - 1.02, 0) / 0.4);
+    reach(Math.hypot(BAG_BOX.x[1] * (1 + belly), -BAG_BOX.z[0] * (1 + 0.35 * belly)) + back);
+  }
   if (has("HOOD")) reach(0.215 + back);
   if (has("POLE")) reach(0.335 + ahead);
   /* Seated, the arm that holds a pole or a string turns back from the shoulder (HOLD), and its elbow, 0.045 round, stands 0.18
@@ -1723,7 +1768,7 @@ function reaches(p, wear, forms = formsOf(p)) {
   /* And what is on the head: a crown, raised from its foot as the figure's own number says, and a bun, as its length does, each with
      the head as big as it is. */
   const onHead = (y) => NECK_Y + (y - NECK_Y) * p.big + lift + 0.04;
-  if (has("CROWN")) top = Math.max(top, onHead(CROWN_FOOT + ([1.8576, 2.077, 2.03, 2.06, 1.938, 1.872, 1.88][form("CROWN")] - CROWN_FOOT) * p.crown));
+  if (has("CROWN")) top = Math.max(top, onHead(CROWN_FOOT + ([1.8576, 2.077, 2.03, 2.06, 1.938, 1.935, 1.88][form("CROWN")] - CROWN_FOOT) * p.crown));
   if (form("HAIR") === FORM.HAIR.bun) top = Math.max(top, onHead(HAIR_TOP + 0.16 * p.hairLength));
   if (has("STAND")) top = Math.max(top, 2.25);
   if (has("RIDER")) top = Math.max(top, 2.12 + lift);
@@ -1793,6 +1838,7 @@ float rig = aMark.x, bit = aMark.y, parts = aWear.x, form = floor(aMark.z / ${n(
   bool shortLegs = ${has("cuts", CUT.SHORTS)}, shortSleeves = ${has("cuts", CUT.BARE)};
   bool legRig = ${is("rig", RIG.LEG)}, footRig = ${is("rig", RIG.FOOT)}, armRig = (${is("rig", RIG.ARM_L)}) || (${is("rig", RIG.ARM_R)}), skirtRig = ${is("rig", RIG.SKIRT)};
   bool headRig = ${is("rig", RIG.HEAD)}, groundRig = ${is("rig", RIG.GROUND)}, core = ${is("rig", RIG.BODY)} && bit < 0.5;
+  bool strapped = bit == ${B.PACK} && ${is("form", FORM.PACK.bag)};
   bool bobber = ${is("kind", MOVE.bob)}, swayer = ${is("kind", MOVE.sway)}, waver = ${is("kind", MOVE.wave)}, spinner = ${is("kind", MOVE.spin)};
   bool nodder = ${is("kind", MOVE.nod)}, clapper = ${is("kind", MOVE.clap)}, shifter = ${is("kind", MOVE.shift)};
   /* How it sits (SIT_POSE), and how it stands: on which leg (WEIGHT), and toward which side a friend stands (TOWARD). */
@@ -1843,12 +1889,12 @@ float rig = aMark.x, bit = aMark.y, parts = aWear.x, form = floor(aMark.z / ${n(
     }
     x *= aBody.w; z *= aBody.w; y = ${f(NECK_Y)} + (y - ${f(NECK_Y)}) * aBody.w;
   }
-  if (core || bit == ${B.SKIRT} || bit == ${B.PONCHO}) {
+  if (core || strapped || bit == ${B.SKIRT} || bit == ${B.PONCHO}) {
     float belly = (girth - 1.0) * clamp(1.0 - abs(y - 1.02) / 0.4, 0.0, 1.0);
     if (bit != ${B.PONCHO}) x *= 1.0 + belly;
     z *= 1.0 + belly * (z < 0.0 ? 0.35 : bit == ${B.PONCHO} ? 0.5 : 1.5);
   }
-  if (core || bit == ${B.HOOD}) x *= 1.0 + (aBody.y - 1.0) * smoothstep(1.2, ${f(SHOULDER_Y)}, y);
+  if (core || strapped || bit == ${B.HOOD}) x *= 1.0 + (aBody.y - 1.0) * smoothstep(1.2, ${f(SHOULDER_Y)}, y);
   if (bit == ${B.PONCHO} && shawl) y = 1.43 - (1.43 - y) * (1.0 - 0.58 * aMark.w);
   /* Which side a corner of a leg or a foot is on, as it is built, where every one of them is on its own leg's side: a flared cuff
      opens past the middle, and its inner corner, taken for the other leg's, was thrown across with the other shin as a figure sat

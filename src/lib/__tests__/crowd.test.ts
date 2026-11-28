@@ -3,9 +3,9 @@ import { describe, expect, it, vi } from "vitest";
 // @ts-expect-error -- three ships no types
 import * as THREE from "three";
 import {
-  backOf, BEAR_LEGS, BEAR_TAIL, buildCrowd, CHOICES, CLOTHS, COLOURS, CREST, crestOf, CUP_ARM, CUT, CYCLE, DROP, DYE, DYED, DYED_PROPS, FEET, figureGeometry, FOLD, FOOT, FORMS, formOfMark, formsOf,
+  backOf, BAG_BOX, bags, BEAR_LEGS, BEAR_TAIL, buildCrowd, CHOICES, CLOTHS, COLOURS, CREST, crestOf, CUP_ARM, CUT, CYCLE, DROP, DYE, DYED, DYED_PROPS, FEET, figureGeometry, FOLD, FOOT, FORMS, formOfMark, formsOf,
   ARM_RINGS, FRIEND_HAND, groundUnder, HAND, HANG, HIP_X, LEG_RINGS, TORSO, HOLD_UP, inView, KNEES, LEG, LOW, lyingOf, MOST, MOVES, only, OUTLINE, outlineOf, OVERHEAD, PART, partingOptions, people, PLAIN_LEAVES_OUT, plainly, poseOf,
-  PROP_EVERY, PROPS, QUIET, dressOn, HAIRS, SKIN, DRESS, PATTERN, PATTERNS, SEEDS, seedOf, CLOTHES, RIM, RIM_LEAST, RIM_SIDE, RIM_TINT, RIM_TO, LIT, HOUSE, HOUSE_LOW, HOUSE_TINT, LAMP_HALF, LAMP_TINT, LAMP_TO, COVER, APART, stageTurn, standerOf, HOOD_ROPE, apartOf, dressFor, dressPick, drawnOf, DRAWN_VIEWS, ENDS, MARGIN, AWAY, CLOSE, UNDRAWN, wholeOf, sourceOf, SOURCES, pieces, lightOf, topLight, TINT, RIG, DRESS_FINE, DRESS_EDGE, SEAT, wardrobe, WARDROBE, SHARE, SHOULDER_X, SHOULDER_Y, SIT_POSE, SITS, SPLAY, STANDS, stances, TALL, TINTS, tone, TOP, wearing, without,
+  PROP_EVERY, PROPS, QUIET, dressOn, HAIRS, SKIN, DRESS, PATTERN, PATTERNS, SEEDS, seedOf, CLOTHES, RIM, RIM_LEAST, RIM_SIDE, RIM_TINT, RIM_TO, LIT, HOUSE, HOUSE_LOW, HOUSE_TINT, LAMP_HALF, LAMP_TINT, LAMP_TO, COVER, APART, stageTurn, standerOf, HOOD_ROPE, apartOf, dressFor, dressPick, drawnOf, DRAWN_VIEWS, ENDS, MARGIN, AWAY, CLOSE, UNDRAWN, wholeOf, sourceOf, SOURCES, pieces, lightOf, topLight, TINT, RIG, DRESS_FINE, DRESS_EDGE, SEAT, wardrobe, WARDROBE, SHARE, SHOULDER_X, SHOULDER_Y, SIT_POSE, SITS, SPLAY, STANDS, stances, TALL, TINTS, tone, TOP, wearing, without, reaches,
 } from "../../../public/world/crowd.js";
 import { MOVE as STEP, SLOW, STRUM, swing } from "../../../public/world/band.js";
 import { buildStage, FLOOR } from "../../../public/world/stage.js";
@@ -91,7 +91,15 @@ function crowdOf(date: string, small = false, count = small ? 150 : 350, seed = 
 const SHOWS = [FIXED, "1970-08-30", "1990-12-09"].map((date) => ({ date, desktop: crowdOf(date), phone: crowdOf(date, true) }));
 // The people a crowd is built of: as people() deals them, in what the era wears on its head and besides (wardrobe), for the crowd's date
 // where it has one.
-const peopleOf = (c: typeof crowd) => { const date = dateOf.get(c) ?? null; return wardrobe(people(placedOf.get(c)!, date), date); };
+// people() deals the same people for the same seats and day, so they are dealt once a crowd.
+const dealtFor = new WeakMap<typeof crowd, ReturnType<typeof wardrobe>>();
+const peopleOf = (c: typeof crowd) => {
+  const known = dealtFor.get(c);
+  if (known) return known;
+  const date = dateOf.get(c) ?? null, who = wardrobe(people(placedOf.get(c)!, date), date);
+  dealtFor.set(c, who);
+  return who;
+};
 // Mixes of people the crowd's bounds are to hold for, whatever people() deals (buildCrowd's mix), each of the kind a review's mix
 // had more of: every standing figure that holds nothing turning on the spot; every figure stout, or as broad as any may be;
 // every standing one but a child holding a flag or a balloon; every standing one free-armed, so friends; every seated one in a
@@ -103,6 +111,7 @@ const MIXES: Record<string, (who: Person[], placed: { sit: boolean }[]) => Perso
   turning: (who, placed) => who.map((p, i) => (!placed[i].sit && p.prop === "none" ? { ...p, move: "spin" } : p)),
   stout: (who) => who.map((p, i) => ({ ...p, build: "stout", girth: 1.32 + 0.28 * ((i * 0.618) % 1) })),
   widest: (who) => who.map((p) => ({ ...p, build: "stout", girth: 1.6, wide: 1.04 })),
+  widestTurning: (who, placed) => MIXES.turning(MIXES.widest(who, placed), placed),
   holding: (who, placed) => who.map((p, i) => (!placed[i].sit && p.stature !== "child" ? { ...p, prop: i % 2 ? "flag" : "balloon", move: i % 4 < 2 ? "sway" : "watch" } : p)),
   free: (who, placed) => who.map((p, i) => (!placed[i].sit ? { ...p, prop: "none", move: ["watch", "sway", "nod", "shift"][i % 4], stature: p.stature === "child" ? "mid" : p.stature } : p)),
   covered: (who, placed) => who.map((p, i) => (placed[i].sit ? { ...p, top: ["poncho", "shawl", "shirt"][i % 3], back: ["none", "pack", "roll", "both"][Math.floor(i / 3) % 4] } : p)),
@@ -295,6 +304,38 @@ const HOURS = [0, 0.25, 0.5, 0.75, DEEP, 1.25, 1.4, FIRST_LIGHT, 1.85, DAYBREAK]
 // A show of each era of the crowd's clothes (DRESS): the eighties' fixed day, the sixties', the nineties' and the seventies'; and the
 // seeds of the days' gatherings the test of other days stands each in.
 const ERA_SHOWS = ["1986-07-04", "1970-08-30", "1990-12-09", SEVENTIES], SEEDED = [2, 10, 12, 15, 21, 27, 31, 387, 879, 510, 895, 606, 392, 661, 104];
+// The crowds a coat is fitted on: the three shows', and on a phone the seventies' too, which wear more coats (WARDROBE), so that
+// some twenty are fitted on each tier.
+let seventiesPhone: typeof crowd | undefined;
+const coatedOn = (of: "desktop" | "phone") => [...SHOWS.map((show) => show[of]), ...(of === "phone" ? [(seventiesPhone ??= crowdOf(SEVENTIES, true))] : [])];
+// What the tests keep of a day's gathering on a show, as a desktop builds it, so that each is built once: its figures' numbers, its
+// seats and its people (the test of other days keeps those of SEEDED in each era's clothes as it builds them). None of a crowd's
+// corners is kept.
+type Day = { figures: Figure[]; size: Float32Array; body: Float32Array; placed: Seat[]; who: ReturnType<typeof wardrobe> };
+const days = new Map<string, Day>();
+function keepDay(seed: number, date: string, c: typeof crowd): Day {
+  const day = { figures: figuresOf(c), size: c.each.aSize.slice(), body: c.each.aBody.slice(), placed: placedOf.get(c)! as Seat[], who: peopleOf(c) };
+  days.set(`${seed} ${date}`, day);
+  return day;
+}
+function dayOf(seed: number, date: string): Day {
+  const known = days.get(`${seed} ${date}`);
+  if (known) return known;
+  const c = crowdOf(date, false, 350, seed), day = keepDay(seed, date, c);
+  placedOf.delete(c);
+  return day;
+}
+// The gatherings of the first sixty days and of day 198 as people() deals them for no show, dealt once for the tests that look at them.
+const plainDays = new Map<number, { placed: Seat[]; who: Person[] }>();
+function plainDay(seed: number) {
+  let day = plainDays.get(seed);
+  if (!day) {
+    const placed = seatsOf({ path: [], line: [], landmarks: [] }, seed) as Seat[];
+    day = { placed, who: people(placed) as Person[] };
+    plainDays.set(seed, day);
+  }
+  return day;
+}
 const unit3 = (a: number[]) => { const l = Math.hypot(...a); return a.map((q) => q / l); };
 const cross3 = (a: number[], b: number[]) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const sub = (a: number[], b: number[]) => a.map((q, j) => q - b[j]);
@@ -311,12 +352,17 @@ const lightAt = (look: ReturnType<typeof newLook>) => ({
   horizon: lumOf3(lin(look.horizon)),
 });
 type Light = ReturnType<typeof lightAt>;
-// The luminance a face of colour `c` sends to `eye`, its unit normal `n`, at `at`.
-const onFace = (L: Light, c: number[], n: number[], at: number[], eye: number[]) => {
-  const up = 0.5 + 0.5 * n[1], key = Math.max(dot3(n, L.to), 0), toLamp = LAMP_TO.map((q: number, j: number) => q - at[j]);
-  const [lamp, house] = runLamp(L.lit, L.house, dot3(n, unit3(toLamp)), Math.hypot(...toLamp) / LAMP_HALF, n[1]);
-  const rim = rimOf(n, unit3(eye.map((q, j) => q - at[j])), unit3(RIM_TO.map((q: number, j: number) => q - at[j])), L.rim);
-  return lumOf3(c.map((q, j) => q * (((L.ground[j] + (L.sky[j] - L.ground[j]) * up) * L.hemi + L.key[j] * L.keyGain * key) / Math.PI) + lampAdds[j](q, lamp, house) + rim * RIM_TINT[j]));
+// The luminance a face of colour `c` sends to `eye`, its unit normal `n`, at `at`: for the faces seen from one eye at one place,
+// what those two make of the sum taken once.
+const facesFrom = (at: number[], eye: number[]) => {
+  const toLamp = LAMP_TO.map((q: number, j: number) => q - at[j]), lampWay = unit3(toLamp), lampFar = Math.hypot(...toLamp) / LAMP_HALF;
+  const eyeWay = unit3(eye.map((q, j) => q - at[j])), rimWay = unit3(RIM_TO.map((q: number, j: number) => q - at[j])), across = -dot3(eyeWay, rimWay);
+  return (L: Light, c: number[], n: number[]) => {
+    const up = 0.5 + 0.5 * n[1], key = Math.max(dot3(n, L.to), 0);
+    const [lamp, house] = runLamp(L.lit, L.house, dot3(n, lampWay), lampFar, n[1]);
+    const rim = runRim(L.rim, dot3(n, eyeWay), dot3(n, rimWay), across);
+    return lumOf3(c.map((q, j) => q * (((L.ground[j] + (L.sky[j] - L.ground[j]) * up) * L.hemi + L.key[j] * L.keyGain * key) / Math.PI) + lampAdds[j](q, lamp, house) + rim * RIM_TINT[j]));
+  };
 };
 // The luminance land of colour `g` at `at` sends out, its unit normal `n`, the stage light at `share` of its own.
 const stageLight = [hung.color.r, hung.color.g, hung.color.b], poolFrom = [STAGE[0], SHELF_Y + POOL_UP, STAGE[1]];
@@ -388,26 +434,34 @@ function seenApart(c: typeof crowd, views: (keyof typeof EYES)[], hours: number[
       for (const t of facing) for (const q of t.on) { x0 = Math.min(x0, q[0]); y0 = Math.min(y0, q[1]); x1 = Math.max(x1, q[0]); y1 = Math.max(y1, q[1]); }
       const px = n / (Math.max(x1 - x0, y1 - y0) * 1.02), N = n;
       const depth = new Float64Array(N * N).fill(Infinity), which = new Int32Array(N * N).fill(-1);
+      // Each pixel's middle is the face's nearest whose triangle holds it, by each corner's share of it (as the parallelogram each two
+      // corners make with the middle).
       facing.forEach((t, m) => {
-        const on = t.on.map((q) => [(q[0] - x0) * px, (q[1] - y0) * px, q[2]]);
-        const area = (a: number[], b: number[], c2: number[]) => (b[0] - a[0]) * (c2[1] - a[1]) - (b[1] - a[1]) * (c2[0] - a[0]), whole = area(on[0], on[1], on[2]);
+        const [[a0, a1, az], [b0, b1, bz], [c0, c1, cz]] = t.on.map((q) => [(q[0] - x0) * px, (q[1] - y0) * px, q[2]]);
+        const whole = (b0 - a0) * (c1 - a1) - (b1 - a1) * (c0 - a0);
         if (Math.abs(whole) < 1e-12) return;
-        const bx0 = Math.max(0, Math.floor(Math.min(on[0][0], on[1][0], on[2][0]))), bx1 = Math.min(N - 1, Math.ceil(Math.max(on[0][0], on[1][0], on[2][0])));
-        const by0 = Math.max(0, Math.floor(Math.min(on[0][1], on[1][1], on[2][1]))), by1 = Math.min(N - 1, Math.ceil(Math.max(on[0][1], on[1][1], on[2][1])));
+        const bx0 = Math.max(0, Math.floor(Math.min(a0, b0, c0))), bx1 = Math.min(N - 1, Math.ceil(Math.max(a0, b0, c0)));
+        const by0 = Math.max(0, Math.floor(Math.min(a1, b1, c1))), by1 = Math.min(N - 1, Math.ceil(Math.max(a1, b1, c1)));
         for (let y = by0; y <= by1; y++) for (let x = bx0; x <= bx1; x++) {
-          const at2 = [x + 0.5, y + 0.5], b = [area(on[1], on[2], at2) / whole, area(on[2], on[0], at2) / whole, area(on[0], on[1], at2) / whole];
-          if (b[0] < 0 || b[1] < 0 || b[2] < 0) continue;
-          const d = b[0] * on[0][2] + b[1] * on[1][2] + b[2] * on[2][2];
+          const X = x + 0.5, Y = y + 0.5, w0 = ((c0 - b0) * (Y - b1) - (c1 - b1) * (X - b0)) / whole;
+          if (w0 < 0) continue;
+          const w1 = ((a0 - c0) * (Y - c1) - (a1 - c1) * (X - c0)) / whole;
+          if (w1 < 0) continue;
+          const w2 = ((b0 - a0) * (Y - a1) - (b1 - a1) * (X - a0)) / whole;
+          if (w2 < 0) continue;
+          const d = w0 * az + w1 * bz + w2 * cz;
           if (d < depth[y * N + x]) { depth[y * N + x] = d; which[y * N + x] = m; }
         }
       });
       const seen = [...which].filter((m) => m >= 0), shown = [...new Set(seen)], behind = hours.length ? past(eye, middle) : null, shares = SOURCES.map(() => 0);
-      for (const m of seen) shares[facing[m].whose] += 1 / seen.length;
+      const many = new Map<number, number>(), lumFor = facesFrom(middle, eye);
+      for (const m of seen) { shares[facing[m].whose] += 1 / seen.length; many.set(m, (many.get(m) ?? 0) + 1); }
+      // The lightness the k-th of the seen pixels has, sorted by it: of the faces seen, sorted, the one whose pixels pass k.
+      const nth = (sorted: [number, number][], k: number) => { let passed = 0; for (const [lum, count] of sorted) { passed += count; if (passed > k) return lum; } return NaN; };
       let worst: Seen | null = null;
       lights.forEach((L, h) => {
-        const lumOf = new Map(shown.map((m) => [m, onFace(L, facing[m].colour, facing[m].n, middle, eye)]));
-        const lums = seen.map((m) => lumOf.get(m)!).sort((a, b) => a - b);
-        const darkest = lums[Math.floor(SEEN_SHARE * lums.length)], lightest = lums[Math.floor((1 - SEEN_SHARE) * lums.length)];
+        const sorted = shown.map((m): [number, number] => [lumFor(L, facing[m].colour, facing[m].n), many.get(m)!]).sort((a, b) => a[0] - b[0]);
+        const darkest = nth(sorted, Math.floor(SEEN_SHARE * seen.length)), lightest = nth(sorted, Math.floor((1 - SEEN_SHARE) * seen.length));
         const back = behind ? behind.colours.flatMap((g) => [0.4, 2].map((share) => onLand(L, g, behind.n, behind.at, share))) : [L.horizon];
         const by = Math.max(lightest / Math.max(...back), Math.min(...back) / darkest), key = `${view} ${hours[h]}`;
         const one = { by, i: f.i, view, hour: hours[h], pixels: seen.length, tenths: [darkest, lightest], back: [Math.min(...back), Math.max(...back)], shares };
@@ -433,6 +487,14 @@ const viewFrom = (f: Figure, eye: number[]) => {
 };
 // Dresses figure `i` of crowd `c` in `to` of palette `d` where it wore `from`, as buildCrowd sets its top's colours and tones: its top
 // and its pattern's seed, its legs' tone, and its things' with the dye it holds up kept.
+// Dresses figure `i` of crowd `c` in `to` of palette `d` where it wore `from`, as buildCrowd sets its top's colours and tones: its top
+// and its pattern's seed, its legs' tone, and its things' with the dye it holds up kept.
+function redress(c: typeof crowd, i: number, d: Palette, from: Chosen, to: Chosen) {
+  const [shirt, pattern, second] = d.top[to.top];
+  c.each.dress.set([tone(shirt), second === undefined ? 0 : tone(second), pattern + PATTERNS * seedOf(i)], 3 * i);
+  c.each.aTone[4 * i] = tone(d.legs[to.legs]);
+  c.each.aTone[4 * i + 3] += tone(d.thing[to.thing]) - tone(d.thing[from.thing]);
+}
 // The rule dressFor keeps, written out here on its own, for a figure dealt `colour` that the eye sees as `drawn` shows it (drawnOf's
 // shares from each of DRAWN_VIEWS), on palette `d`; `worn` the tops those close by wear in the same top, `taken` the colours those
 // dressed before it wear whole (each as wholeOf counts it) and `pick` its own draw (dressPick). Every choice is the colours
@@ -1207,12 +1269,12 @@ describe("the figure, as figureGeometry builds it", () => {
     expect(bits.reduce((sum, b) => sum + b, 0)).toBeLessThan(2 ** 24);
   });
 
-  it("is 3,401 triangles on a desktop and 2,218 on a phone, a cup and every form of every part among them, whose figure leaves out five parts and keeps the rest, and a crowd draws of them only what its figures wear", () => {
+  it("is 3,448 triangles on a desktop and 2,261 on a phone, a cup and every form of every part among them, whose figure leaves out five parts and keeps the rest, and a crowd draws of them only what its figures wear", () => {
     const lean = figureGeometry(true);
     expect([geo.index, lean.index]).toEqual([null, null]);
-    expect([n / 3, lean.getAttribute("position").count / 3]).toEqual([3401, 2218]);
+    expect([n / 3, lean.getAttribute("position").count / 3]).toEqual([3448, 2261]);
     // And those are the figures the crowds are built of: a desktop's whole, a phone's plain.
-    expect([crowd.figure.getAttribute("position").count / 3, phone.figure.getAttribute("position").count / 3]).toEqual([3401, 2218]);
+    expect([crowd.figure.getAttribute("position").count / 3, phone.figure.getAttribute("position").count / 3]).toEqual([3448, 2261]);
     const leanBits = new Set(Array.from({ length: lean.getAttribute("aMark").count }, (_, i) => lean.getAttribute("aMark").getY(i) as number));
     const left = Object.entries(PART).filter(([, b]) => !leanBits.has(b as number)).map(([name]) => name);
     expect(left.sort()).toEqual([...PLAIN_LEAVES_OUT].sort());
@@ -1222,19 +1284,20 @@ describe("the figure, as figureGeometry builds it", () => {
     const bodyOf = (g: typeof geo) => Array.from({ length: g.getAttribute("position").count }, (_, i) => i).filter((i) => g.getAttribute("aMark").getY(i) === 0).length / 3;
     expect([bodyOf(geo), bodyOf(lean)]).toEqual([580, 364]);
     // A frame's cost goes with the triangles sent to be drawn, and the figure every figure was before its people differed was 440
-    // of them. A crowd sends only what its figures wear: on the hills of 1986-07-04, 1970-08-30 and 1990-12-09 under 770 a figure
+    // of them. A crowd sends only what its figures wear: on the hills of 1986-07-04, 1970-08-30 and 1990-12-09 under 780 a figure
     // on a desktop and under 500 on a TV and a phone, where every figure sent the whole figure's 1,117 and 729 when it was an
     // instance of it. (As a stack of tubes, before its body was shaped, it was under 540 and 485; before its people's hair and hats
-    // were shaped as they are, with loose hair, bunches, a beanie, a cowboy hat, a beret and a bag, under 750 and 480.) So a tier's
-    // whole crowd, at the figures its budget seats (quality.js), is under 269,500 triangles on a desktop, 125,000 on a TV and 75,000
-    // on a phone, whose crowd was 66,000 before its people differed.
+    // were shaped as they are, with loose hair, bunches, a beanie, a cowboy hat, a beret and a bag,
+    // under 750 and 480: the most now is 772 on a desktop, 499 on a TV and 496 on a phone, the nineties'.) So a tier's whole crowd,
+    // at the figures its budget seats (quality.js), is under 273,000 triangles on a desktop, 125,000 on a TV and 75,000 on a phone,
+    // whose crowd was 66,000 before its people differed.
     vi.stubGlobal("window", { devicePixelRatio: 1 });
     const seated = Object.fromEntries(["desktop", "tv", "phone"].map((tier) => [tier, (budgetFor(tier) as { crowd: number }).crowd]));
     vi.unstubAllGlobals();
     expect(seated).toEqual({ desktop: 350, tv: 250, phone: 150 });
     for (const { date, desktop, phone: small } of SHOWS) {
       const each = (c: typeof crowd) => c.mesh.geometry.index.count / 3 / c.count, tv = crowdOf(date, true, seated.tv);
-      expect([date, each(desktop) < 770, each(tv) < 500, each(small) < 500]).toEqual([date, true, true, true]);
+      expect([date, each(desktop) < 780, each(tv) < 500, each(small) < 500]).toEqual([date, true, true, true]);
       expect([date, each(desktop) > 745, each(tv) > 480, each(small) > 480]).toEqual([date, true, true, true]);
       expect([tv.count <= seated.tv, small.count <= seated.phone, desktop.count <= seated.desktop]).toEqual([true, true, true]);
     }
@@ -1686,7 +1749,7 @@ describe("the crowd's shader", () => {
     expect(hipsOf(1.6) - hipsOf(1)).toBeCloseTo(0.044 * 0.6, 6);
   });
 
-  it("stands every figure on the ground as its tier draws it, on twelve days' hills, twenty-six more on a television and twelve crowds a sweep of mixes of people found cases on, standing, seated, and dancing seated and standing: nothing of it goes more than 3 cm into that ground, and its feet, turning on the spot or not, its seat, its knees kneeling and its hands leaning back stand no more than 4 cm over it; and on five crowds a further sweep found the most on, 3.5 and 4.6 cm", () => {
+  it("stands every figure on the ground as its tier draws it, on twelve days' hills, twenty-six more on a television and twelve crowds a sweep of mixes of people found cases on, standing, seated, and dancing seated and standing: nothing of it goes more than 3 cm into that ground, and its feet, turning on the spot or not, its seat, its knees kneeling and its hands leaning back stand no more than 4 cm over it; and on five crowds a further sweep found the most on, 3 and 4.7 cm", () => {
     // The island's mesh lies flat between the points of its tier's grid (island.js surfaceOf), up to half a metre over or under the
     // hill's own height on a phone's. A figure stood on the hill's own height went as far into the ground drawn, and a seated one,
     // facing away with its legs hidden, read as sunk to its waist (#203). So each stands on its tier's ground, its legs lean with that
@@ -1706,13 +1769,14 @@ describe("the crowd's shader", () => {
     // cm into each tier's; stout, a kneeling figure's knee 4.2 cm over a desktop's ground; and as dealt, a hand lying back 5 cm over a
     // television's, a slight figure's seat leaning back 4.05 over a desktop's, and a kneeling figure's skirt, which went 3.03 cm into
     // a phone's where its hem was not looked at (HEMS). And the crowds the two sweeps below found the most on, with the people the
-    // crowd now deals, those that hold things up over the heads among them (FURTHER): as dealt, a seated figure 2.85 cm into a
-    // television's ground (541), a seat with its knees up 4.05 over it (659) and a standing figure's foot 4.02 over a phone's (51);
-    // and every figure as broad as any may be (`widest`), a kneeling figure's knee 4.09 and 4.01 over a desktop's (643, 670).
+    // crowd now deals, its new hair, hats and bags among them (FURTHER): every figure as broad as any may be and every standing one
+    // turning (`widestTurning`), a figure turning on the spot 2.69 cm into a television's ground (677); turning, one 2.64 into a
+    // phone's (35); as dealt, a kneeling figure 2.51 into a phone's (40); and every figure as broad as any may be (`widest`), a
+    // kneeling figure's knee 4.67 over a television's ground (657) and 4.14 over a desktop's (646).
     const STRESS: [string, string, number][] = [["turning", "phone", 59], ["turning", "desktop", 18], ["turning", "phone", 7], ["holding", "desktop", 3],
       ["holding", "phone", 24], ["holding", "tv", 30], ["stout", "desktop", 55], ["stout", "tv", 49], ["stout", "desktop", 47], ["", "tv", 38], ["", "desktop", 56],
       ["", "phone", 36]];
-    const FURTHER: [string, string, number][] = [["", "tv", 541], ["", "tv", 659], ["", "phone", 51], ["widest", "desktop", 643], ["widest", "desktop", 670]];
+    const FURTHER: [string, string, number][] = [["widestTurning", "tv", 677], ["turning", "phone", 35], ["", "phone", 40], ["widest", "tv", 657], ["widest", "desktop", 646]];
     const turns = (f: Figure, state: string) => state === "dancing standing" && MOVES[f.wear.y % 8] === "spin";
     const holds = (f: Figure, state: string) => state === "dancing seated" && Math.floor(f.wear.y / 8) % 8 === 1;
     const low: Record<string, number> = {}, high: Record<string, number> = {}, lowFurther: Record<string, number> = {}, highFurther: Record<string, number> = {};
@@ -1781,14 +1845,16 @@ describe("the crowd's shader", () => {
     // the five crowds of the two sweeps that went furthest, the deepest of them and the four that stood a contact over 4 cm, to 3.5 and
     // 4.6 cm, the deepest past 2.8 cm and the highest past 4. Each bound is a sweep's most, not one any day must keep. Held to 3.5 and 4.6
     // everywhere, the test let go a flared cuff's guard (CUFFS) and a seat's hands leaning back out with its shoulders (touching).
-    // With the crowd's hair and hats dealt by era, other people stand at these seats: a television's seat with its knees up stood
-    // 4.1 cm over the ground on one of the twelve days, so the rest are held to 4.2 cm; and the five crowds the sweeps found went
-    // furthest on, now of other people, go 2.4 cm into the ground and stand a contact 3.7 cm over it, under the bounds as before.
-    for (const [key, over] of Object.entries(high)) expect([key, over < 0.042]).toEqual([key, true]);
-    for (const [key, under] of Object.entries(lowFurther)) expect([key, under > -0.035]).toEqual([key, true]);
-    for (const [key, over] of Object.entries(highFurther)) expect([key, over < 0.046]).toEqual([key, true]);
-    expect(Math.min(...Object.values(lowFurther))).toBeLessThan(-0.024);
-    expect(Math.max(...Object.values(highFurther))).toBeGreaterThan(0.036);
+    // With the crowd's new hair, hats and bags, other people stand at these seats again, and the two sweeps were run anew: the 720
+    // crowds went 2.64 cm into the ground and stood a contact 3.83 over it, and the 960 2.69 and 4.67, a kneeling figure's knee on a
+    // television's ground with every figure as broad as any may be (657). So the rest are held to 3 and 4 cm as before; and the five
+    // crowds the sweeps now went furthest on, the deepest three and the two that stood a contact over 4 cm, to 3 cm, the rest's bound,
+    // and 4.7, the deepest past 2.6 cm and the highest past 4.6.
+    for (const [key, over] of Object.entries(high)) expect([key, over < 0.04]).toEqual([key, true]);
+    for (const [key, under] of Object.entries(lowFurther)) expect([key, under > -0.03]).toEqual([key, true]);
+    for (const [key, over] of Object.entries(highFurther)) expect([key, over < 0.047]).toEqual([key, true]);
+    expect(Math.min(...Object.values(lowFurther))).toBeLessThan(-0.026);
+    expect(Math.max(...Object.values(highFurther))).toBeGreaterThan(0.046);
     // Every tier's feet standing, and turning; seated, every stance's seat or knees and feet, and the hands of those that lean back.
     expect(Object.keys(high).length).toBe(3 * (2 + 2 * 5 + 2 + 2));
   }, 120000);
@@ -1905,18 +1971,19 @@ describe("the crowd's shader", () => {
       const alike = (counts: Map<number, number>) => [...counts.values()].filter((n) => n > 1).reduce((sum, n) => sum + n, 0);
       twins += alike(wears); hardTwins += alike(hardWears);
       for (const [key, one] of Object.entries(seenApart(c, ["hill", "stage"], HOURS).least)) least[`${seed} ${date} ${key}`] = one;
-      // A desktop's crowd holds some 26 MB of corners: none is kept.
+      keepDay(seed, date, c);
       placedOf.delete(c);
     }
-    // Of these 17,520 figures, 92.4 % stand apart from every side at the quarter, 4.8 % at the fifth and 2.7 % at the tenth; the 10
-    // that no colours of their era bring apart even at the tenth are in a floppy hat and a poncho, which from over STEEP show one
-    // colour, and stand apart from every side under it (dressedApart). A quarter of them, 25.3 %, wear the colours they were dealt:
-    // the rest take others of their era, most of them one moved to the nearest, and those below the quarter the best.
+    // Of these 17,520 figures, 91.3 % stand apart from every side at the quarter, 5.1 % at the fifth and 3.5 % at the tenth; of the 30
+    // that no colours of their era bring apart even at the tenth, 29 are in a poncho, most of them under a broad hat (a cowboy hat, a
+    // floppy hat or a brimmed one), which from over STEEP show one colour, and stand apart from every side under it, and one,
+    // reclining in a long skirt, does not (dressedApart). Under a quarter of them, 23.7 %, wear the colours they were dealt: the rest
+    // take others of their era, most of them one moved to the nearest, and those below the quarter the best.
     const all = Object.values(counted).reduce((sum, n) => sum + n, 0), short = counted.short ?? 0, under = counted["short under"] ?? 0;
     const tenth = Object.entries(counted).filter(([kind]) => kind.endsWith(" 0.1")).reduce((sum, [, n]) => sum + n, 0);
     expect([all > 15000, tenth > 0.01 * all, (short + under) / all < 0.005, under / all < 0.001]).toEqual([true, true, true, true]);
-    // And they are many of a kind: 24.8 % wear the colours they were dealt, 95.2 % of those dealt a patterned top wear one still,
-    // and 17.2 % of them wear the same three colours as another of their crowd, and 11.9 % of those below the quarter (7.1 %) the
+    // And they are many of a kind: 23.7 % wear the colours they were dealt, 95.2 % of those dealt a patterned top wear one still,
+    // and 17.1 % of them wear the same three colours as another of their crowd, and 15.4 % of those below the quarter (8.7 %) the
     // same as another such. (Before the hair and the hats were dealt by era, 25.3 %, 95.6 %, 17.8 %, and 17.8 % of 7.6 %. There,
     // where each took the first that stood apart, whoever wore it, it was 45.5 % of them; where those below the quarter took their
     // era's best, 25.2 % of those; and where a patterned top gave to plain as soon as to another pattern, 89.5 % kept one.)
@@ -1951,6 +2018,19 @@ describe("the crowd's shader", () => {
       const c = crowdOf(show, tier === "tv", tier === "tv" ? 250 : 350, seed, from), { each } = seenApart(c, [eye], HOURS);
       const least = each.reduce((a, b) => (b.by < a.by ? b : a)), mine = each.find((one) => one.i === i)!;
       expect([show, seed, tier, i, was < SEPARATE, mine.by >= SEPARATE, least.by >= SEPARATE]).toEqual([show, seed, tier, i, true, true, true]);
+      // dressFor's redress, and that it is needed: 209's figure 149 on the seventies' show kneels in a poncho, jeans, a beret and a
+      // pack, and the colours it was dealt stand it under the bar from the stage. The rule moved the colours of its things and its
+      // top, at the tenth (dressedApart's "near 0.1"), and in those it stands apart; dressed back as it was dealt, it falls under.
+      if (seed === 209 && show === SEVENTIES) {
+        const k = 149, d = dressOn(show) as Palette, p = peopleOf(c)[k] as unknown as { colour: Record<string, number>; top: string; legs: string; head: string; back: string };
+        const chosen = { ...(c.each.colours[k] as Chosen) }, dealt: Chosen = { top: p.colour.top, legs: p.colour.legs, thing: p.colour.thing };
+        expect([figureNumbers(figuresOf(c)[k]).seat, p.top, p.legs, p.head, p.back, dressedApart(c, show, {})[k], GIVES.filter((name) => chosen[name] !== dealt[name])])
+          .toEqual(["kneel", "poncho", "jeans", "beret", "pack", "near 0.1", ["thing", "top"]]);
+        expect(seenApart(c, [eye], HOURS, undefined, { only: [k] }).each[0].by).toBeGreaterThanOrEqual(SEPARATE);
+        redress(c, k, d, chosen, dealt);
+        expect(seenApart(c, [eye], HOURS, undefined, { only: [k] }).each[0].by).toBeLessThan(SEPARATE);
+        redress(c, k, d, dealt, chosen);
+      }
       placedOf.delete(c);
     }
   }, 240000);
@@ -2518,7 +2598,7 @@ describe("the crowd's shader", () => {
       // A coat's tail: its top ring, at the ribs, inside the torso, so that the tail comes out of the shirt the coat is; each ring
       // under the one over it as a figure stands; and every corner of its rings from the hips down, at the hips (LEG, under the
       // thighs' closed tops), at the thigh and at its hem, outside both thighs, as every coat wearer of three shows'
-      // crowds stands, and sat each way of sitting, in the joins test's poses at eight beats of each, dancing, rising and still. On
+      // crowds (coatedOn) stands, and sat each way of sitting, in the joins test's poses at eight beats of each, dancing, rising and still. On
       // level ground (aFig.w, aPlace.w): a slope moves each corner of the coat and of the thigh alike, by where it is, which keeps the
       // one outside the other but bends the planes this tells inside by.
       const tail = verts.filter((v) => v.mark.y === PART.SKIRT && formOfMark(v.mark.z) === coat);
@@ -2573,7 +2653,7 @@ describe("the crowd's shader", () => {
       // skirt, into them.
       const before = [...under.filter((v) => v.z > 0.01).map((v) => [v, v, 0] as const), ...edges.filter(([u, l]) => u.z > 0.01 && l.z > 0.01).flatMap(([u, l]) => [0.25, 0.5, 0.75].map((q) => [u, l, q] as const))];
       let nearest = Infinity, farthest = 0;
-      const wearers = SHOWS.flatMap(({ [of]: c }) => figuresOf(c)).filter((f) => carries(f, PART.SKIRT as number, coat));
+      const wearers = coatedOn(of).flatMap((c) => figuresOf(c)).filter((f) => carries(f, PART.SKIRT as number, coat));
       expect([tier, wearers.length > 20, before.length > 10]).toEqual([tier, true, true]);
       let posed = 0, flattest = 0, pressed = 0;
       const inside: string[] = [];
@@ -2689,10 +2769,12 @@ describe("the crowd's shader", () => {
     // size: a rider's carrier's hands, kept at the child's legs while the parting holds it still, first reached past its hanging
     // arms here and on no figure of the two crowds.
     const carriers = SHOWS.flatMap(({ desktop }) => figuresOf(desktop).filter((f) => rich.some((v) => v.mark.y >= (PART.POLE as number) && v.mark.y !== PART.HOOD && wears(f, v))));
-    const cups = carriers.filter((f) => rich.some((v) => v.mark.y === PART.CUP && wears(f, v))).length;
-    expect([carriers.length - cups, cups > 20]).toEqual([3 * Math.floor(292 / PROP_EVERY), true]);
+    const holdsCup = (f: Figure) => rich.some((v) => v.mark.y === PART.CUP && wears(f, v)), cups = carriers.filter(holdsCup).length;
+    // And the cups held on the other two hills, whose landmarks take other seats: on the three shows' hills 15 are held.
+    const otherCups = [hills[1], hills[2]].flatMap((c) => figuresOf(c).filter(holdsCup));
+    expect([carriers.length - cups, cups + otherCups.length > 20]).toEqual([3 * Math.floor(292 / PROP_EVERY), true]);
     const most = { wide: 0, top: 0, hang: 0, sat: 0 };
-    for (const own2 of carriers) for (const move of MOVES as string[]) {
+    for (const own2 of [...carriers, ...otherCups]) for (const move of MOVES as string[]) {
       const f = { ...own2, wear: { ...own2.wear, y: own2.wear.y - (own2.wear.y % 8) + MOVES.indexOf(move) } }, worn = rich.filter((v) => wears(f, v));
       for (const v of worn) {
         for (const beat of [0.13, 1.1, 2.6, 3.9, 5.2, 6.4, 7.7]) for (const pose of [{ dance: 1.6 }, { dance: 1.6, rise: 0.5 }, { dance: 1.6, rise: 1 }]) {
@@ -3116,12 +3198,12 @@ describe("the crowd's shader", () => {
   it("keeps a seated figure's coat outside its thighs, every way of sitting", () => {
     // A coat's tail is the skirt's second form, which goes with the knees as a skirt does; but a skirt goes half as far at its sides,
     // and the coat's sides, which hang outside the thighs, went 3.6 cm inside them for one sitting cross-legged. Every coat wearer of
-    // three shows' crowds, desktop and phone, sat each way of sitting, at rest and dancing: on each side the thigh's outermost corner
+    // three shows' crowds (coatedOn), desktop and phone, sat each way of sitting, at rest and dancing: on each side the thigh's outermost corner
     // under the tail, at its top ring and, on a desktop, at the shorts' hem, stands no more than half a centimetre further out than the
     // coat's: as far as a hug's thighs, drawn up together, touch it.
     const coat = (FORMS.SKIRT as string[]).indexOf("coat");
     for (const [tier, verts, of] of [["desktop", rich, "desktop"], ["phone", plain, "phone"]] as const) {
-      const wearers = SHOWS.flatMap(({ [of]: c }) => figuresOf(c)).filter((f) => carries(f, PART.SKIRT as number, coat));
+      const wearers = coatedOn(of).flatMap((c) => figuresOf(c)).filter((f) => carries(f, PART.SKIRT as number, coat));
       const tail = verts.filter((v) => v.mark.y === PART.SKIRT && formOfMark(v.mark.z) === coat && v.y < 0.6);
       const thigh = verts.filter((v) => v.mark.x === 1 && v.mark.y === 0 && [LEG_RINGS[0][0], LEG_RINGS[1][0]].some((y) => Math.abs(v.y - y) < 1e-4));
       expect([tier, wearers.length > 20, tail.length > 0, thigh.length > 0]).toEqual([tier, true, true, true]);
@@ -3311,7 +3393,7 @@ describe("the crowd's shader", () => {
     // nearest that stand apart are all taken from.
     for (const kind of ["dealt", "legs", "thing", "top"]) expect([kind, (kinds[kind] ?? 0) > 20]).toEqual([kind, true]);
     expect(Object.keys(kinds).filter((kind) => kind.includes(" ")).reduce((sum, kind) => sum + kinds[kind], 0)).toBeGreaterThan(0);
-    expect((kinds.fifth ?? 0) / tried).toBeGreaterThan(0.02);
+    expect((kinds.fifth ?? 0) / tried).toBeGreaterThan(0.05);
     expect((kinds.short ?? 0) / tried).toBeLessThan(0.005);
     expect((kinds.under ?? 0) / tried).toBeLessThan(0.005);
     expect((kinds.taken ?? 0) / tried).toBeLessThan(0.1);
@@ -3326,15 +3408,15 @@ describe("the crowd's shader", () => {
     expect(at("two 0.25")).toBeGreaterThan(0);
     expect(at("short")).toBeLessThan(0.04 * total);
     expect(at("short under")).toBe(0);
-    // The tenth is for such as figure 90 of seed 661's crowd in the nineties' clothes: leaning back on its hands in a long skirt, it
-    // shows its skirt over seven tenths of it seen from the stage's side, and no colours of its era bring its lightest quarter or fifth
+    // The tenth is for such as figure 42 of seed 15's crowd in the nineties' clothes: leaning back on its hands in a skirt, it shows
+    // its skirt over seven tenths of it seen from the stage's side, and no colours of its era bring its lightest quarter or fifth
     // apart from every side; its tenth, they do, and dressed at the tenth it stands apart from what is seen past it from the stage at
-    // hour 0.25 (HOURS). (Figure 227 of the same crowd was such a one, reclining in a long skirt, before the crowd's hair and hats were
-    // dealt by era.)
-    const nineties = crowdOf("1990-12-09", false, 350, 661), reclining = figuresOf(nineties)[90], skirt = drawnOf(kitOf(nineties), figureNumbers(reclining)) as number[][];
+    // hour 0.25 (HOURS). (Figure 90 of seed 661's crowd was such a one before the crowd's hair and hats were dealt anew, and figure
+    // 227 before they were dealt by era.)
+    const nineties = crowdOf("1990-12-09", false, 350, 15), reclining = figuresOf(nineties)[42], skirt = drawnOf(kitOf(nineties), figureNumbers(reclining)) as number[][];
     expect([figureNumbers(reclining).seat, carries(reclining, PART.SKIRT as number), Math.max(...skirt.map((shares) => shares[SOURCES.indexOf("legs")])) > 0.7]).toEqual(["back", true, true]);
-    expect(dressedApart(nineties, "1990-12-09", {})[90]).toMatch(/ 0\.1$/);
-    const fromStage = seenApart(nineties, ["stage"], [0.25]).each.find(({ i }) => i === 90)!;
+    expect(dressedApart(nineties, "1990-12-09", {})[42]).toMatch(/ 0\.1$/);
+    const fromStage = seenApart(nineties, ["stage"], [0.25]).each.find(({ i }) => i === 42)!;
     expect(fromStage.by).toBeGreaterThanOrEqual(SEPARATE);
     placedOf.delete(nineties);
   }, 90000);
@@ -3478,18 +3560,20 @@ describe("the crowd's shader", () => {
     // drawnOf stands its corners with standerOf, which leaves out how a figure stands, what it holds and how it moves, so a corner
     // may stand somewhere else than the shader stands it at rest; but a stance moves the rings that the hems open whole, or, a leg's,
     // only up and down as the ground under its foot has it. So on every standing figure of the three shows' desktop crowds, ground
-    // level under it, each ring of each leg is as broad across, level, in the one as in the other (its corners' widest pair apart),
+    // level under it and unstooped (aWear.z), as standerOf leaves out the stoop from the hips as it leaves out the ground (a stoop
+    // leans what is over the hips forward by its height, which broadens a ring only where it is tilted, as a drummer's shoulder
+    // rings are, round its drum: 15 % of the stoop, 1.45 % for figure 53's 0.098), each ring of each leg is as broad across, level,
+    // in the one as in the other (its corners' widest pair apart),
     // and each of an arm's rings at its shoulder and a short sleeve's hem as broad across, to under a percent: the shader's shorts'
     // hem and short sleeve's are 18 % and 20 % broader than ones left closed in drawnOf (OPEN), and a bare ankle 28 % narrower than
-    // one left as a trouser's, which moves some figures' colours. A drummer's arms close in on its drum, which turns a short sleeve's
-    // shoulder ring 1.5 % broader in the shader (standerOf leaves out what is held): its arms' rings are held to 2 %.
+    // one left as a trouser's, which moves some figures' colours.
     const [[shoulder], [sleeveHem]] = ARM_RINGS, out = [0, 0, 0], hems: Record<string, number> = {};
     const broadest = (list: number[][], level: boolean) => Math.max(...list.flatMap((p) => list.map((q) => Math.hypot(p[0] - q[0], level ? 0 : p[1] - q[1], p[2] - q[2]))));
     let rings = 0;
     for (const { desktop } of SHOWS) {
       const body = kitOf(desktop).get("0 0") as { position: Float32Array; mark: Float32Array };
       for (const f of figuresOf(desktop).filter((f) => f.fig.x <= 0.5)) {
-        const stand = standerOf(figureNumbers(f)), level = { ...f, place: { ...(f.place ?? flat), w: 0 } }, cut = figureNumbers(f).cut, each = new Map<string, number[][][]>();
+        const stand = standerOf(figureNumbers(f)), level = { ...f, wear: { ...f.wear, z: 0 }, place: { ...(f.place ?? flat), w: 0 } }, cut = figureNumbers(f).cut, each = new Map<string, number[][][]>();
         for (let k = 0; k < body.position.length / 3; k++) {
           const rig = body.mark[4 * k], [x, y, z] = body.position.subarray(3 * k, 3 * k + 3);
           const ring = rig === RIG.LEG && LEG_RINGS.some(([at]) => Math.abs(y - at) < 1e-4) ? `leg ${x > 0} ${y.toFixed(2)}`
@@ -3503,8 +3587,7 @@ describe("the crowd's shader", () => {
         for (const [ring, [drawn, shaded]] of each) {
           const leg = ring.startsWith("leg"), by = broadest(shaded, leg) / broadest(drawn, leg) - 1;
           const hem = leg ? (!(cut & CUT.SHORTS) ? "trousers" : ring.endsWith(" 0.00") ? "bare ankle" : ring.endsWith(` ${LEG_RINGS[1][0].toFixed(2)}`) ? "shorts' hem" : "shorts") : cut & CUT.BARE ? "short sleeve's hem" : "sleeve";
-          const drummer = !leg && Math.floor(f.wear.y / 8) % 8 === 4;
-          expect([f.i, ring, drawn.length > 3, Math.abs(by) < (drummer ? 0.02 : 0.01)]).toEqual([f.i, ring, true, true]);
+          expect([f.i, ring, drawn.length > 3, Math.abs(by) < 0.01]).toEqual([f.i, ring, true, true]);
           hems[hem] = (hems[hem] ?? 0) + 1; rings += 1;
         }
       }
@@ -3668,13 +3751,16 @@ describe("the crowd's people", () => {
       expect(new Set(who.map((p) => outlineOf(p))).size).toBe(who.length);
       expect(new Set(who.map((p) => outlineOf(plainly(p)))).size).toBe(who.length);
       // And whole groups of the first 150, a phone's crowd, and of the half that the quality ladder leaves, a desktop's and a phone's,
-      // are as varied: each still has at least four kinds of everything that makes an outline.
+      // are as varied: each still has at least four kinds of everything that makes an outline, and every way of moving; but a phone's
+      // half, the first 75, seven of the eight. Clapping is dealt to 6 in 100 of the grown who stand with their arms free, of whom
+      // each hill's first 75 hold 34, so one hill in ten has none clapping there: the second hill's 75 have none (they had one before
+      // the hair and hats were dealt anew), and every other way of moving.
       for (const few of [150, Math.ceil(who.length / 2), 75].map((n) => who.slice(0, wholeGroups(placed, n)))) {
         for (const slot of OUTLINE as string[]) {
           const kinds = new Set(few.map((p) => (plainly(p) as Record<string, unknown>)[slot]));
           expect([slot, kinds.size >= (slot === "back" ? 2 : 4)]).toEqual([slot, true]);
         }
-        expect(new Set(few.map((p) => p.move)).size).toBe(MOVES.length);
+        expect(new Set(few.map((p) => p.move)).size).toBeGreaterThanOrEqual(few.length < 100 ? MOVES.length - 1 : MOVES.length);
       }
     }
   });
@@ -3692,7 +3778,11 @@ describe("the crowd's people", () => {
     expect(outlineOf(who[0])).toBe(outlineOf(first));
   }, 30000);
 
-  it("stand each figure among neighbours unlike it: no two within 8 m share more than five of the nine things that make an outline, none within 4 m more than four, and the two nearest never dress alike", () => {
+  it("stand each figure among neighbours unlike it: no two within 8 m share more than five of the eight things that make an outline, none within 4 m more than four, and the two nearest never dress alike", () => {
+    // Five of eight is the bar people() keeps (SHARE). It is a step looser than the five of nine it was while a beard was one of
+    // them, when two figures without one, most pairs, shared at most four of the other eight; how alike near figures look is held
+    // below, by their outlines (the crowd's shapes).
+    expect(OUTLINE).toHaveLength(8);
     expect(SHARE).toEqual([4, 5]);
     for (const { who, placed } of all) {
       let most = 0, close = 0, pairs = 0, sameTop = 0, sameMove = 0;
@@ -3721,8 +3811,10 @@ describe("the crowd's people", () => {
   it("wear their era's coats, hoods and fringes (WARDROBE), each its share of those it can go to: a coat over a shirt and trousers, a hood on a short or tied-back head of hair, a fringe on a poncho or a shawl", () => {
     type Worn = { stature: string; top: string; legs: string; prop: string; hair: string; back: string; coat: string; hood: string; fringe: boolean; hem: number };
     const F = FORMS as Record<string, string[]>, P = PART as Record<string, number>;
+    const SHOW_OF: Record<string, string> = { "1965-06-01": "1970-08-30", "1971-01-01": SEVENTIES, "1980-01-01": "1986-07-04", "1990-01-01": "1990-12-09" };
     for (const [from, , shares] of WARDROBE as [string, string, Record<string, number>][]) {
       const dealt = all.flatMap(({ placed }) => wardrobe(people(placed), from)) as unknown as Worn[];
+      const pooled = SEEDED.map((seed) => dayOf(seed, SHOW_OF[from]).who as unknown as Worn[]);
       const takes = {
         coat: (p: Worn) => p.stature !== "child" && p.top === "shirt" && ["jeans", "bells", "shorts"].includes(p.legs) && !["hoop", "drum", "stand"].includes(p.prop),
         hood: (p: Worn) => p.coat !== "coat" && ["shirt", "tee"].includes(p.top) && ["bald", "crop", "bun"].includes(p.hair) && !["roll", "both"].includes(p.back) && p.prop !== "rider",
@@ -3730,11 +3822,18 @@ describe("the crowd's people", () => {
       };
       const wears = { coat: (p: Worn) => p.coat === "coat", hood: (p: Worn) => p.hood === "hood", fringe: (p: Worn) => p.fringe === true };
       for (const name of ["coat", "hood", "fringe"] as const) {
-        // None wears one it cannot take, and of those who can, the era's share do: within 8 points, or three times the spread a
-        // share of so few has by chance.
-        expect([from, name, dealt.filter((p) => wears[name](p) && !takes[name](p)).length]).toEqual([from, name, 0]);
-        const can = dealt.filter(takes[name]), share = can.filter(wears[name]).length / can.length, want = shares[name];
-        expect([from, name, can.length > 50, Math.abs(share - want) <= Math.max(0.08, 3 * Math.sqrt((want * (1 - want)) / can.length))]).toEqual([from, name, true, true]);
+        // None wears one it cannot take, and of those who can, the era's share do: within 8 points, or two and a half times the spread a
+        // share of so few has by chance. Each seat draws what it wears besides from a stream of its own, the same on every day
+        // (wardrobe), so the share is taken over the fifteen days of SEEDED in the era's own show, and its spread is that of as many
+        // draws as those days' seats make apart: each seat counted as often as one who can take it sits there, as many as (Σw)² / Σw².
+        // On the three hills alone, which stand many of the same people at the same seats, the 110 who could take a coat in the
+        // seventies were 84 draws apart, and 54 % of them wore one, past two and a half times that spread of the era's 40 %.
+        for (const who of [dealt, ...pooled]) expect([from, name, who.filter((p) => wears[name](p) && !takes[name](p)).length]).toEqual([from, name, 0]);
+        const seats = new Map<number, number>();
+        let can = 0, wore = 0;
+        for (const who of pooled) who.forEach((p, i) => { if (!takes[name](p)) return; can += 1; wore += wears[name](p) ? 1 : 0; seats.set(i, (seats.get(i) ?? 0) + 1); });
+        const apart = can ** 2 / [...seats.values()].reduce((sum, w) => sum + w * w, 0), share = wore / can, want = shares[name];
+        expect([from, name, apart > 50, Math.abs(share - want) <= Math.max(0.08, 2.5 * Math.sqrt((want * (1 - want)) / apart))]).toEqual([from, name, true, true]);
       }
       // What each wears is drawn: a coat is the skirt's second form, hemmed from 0.58 to 0.72 of the legs; a hood its own part; a
       // fringe the poncho's second form; and none of it changes who a person is (people() deals them first).
@@ -3835,7 +3934,7 @@ describe("the crowd's people", () => {
   it("move in a mix on any day: on thirty days' gatherings, no figure's four nearest all move its way, which people() rules out as it goes", () => {
     // And day 198's, where a hoop, which leaves its holder only to sway, once fell to a figure whose swaying made a patch.
     for (const seed of [...Array.from({ length: 30 }, (_, k) => k), 198]) {
-      const placed = seatsOf({ path: [], line: [], landmarks: [] }, seed) as { x: number; z: number }[], who = people(placed) as { move: string }[];
+      const { placed, who: dealt } = plainDay(seed), who = dealt as unknown as { move: string }[];
       const patches = who.filter((p, i) => {
         const near = who.map((q, j) => ({ q, d: Math.hypot(placed[j].x - placed[i].x, placed[j].z - placed[i].z) })).filter((_, j) => j !== i).sort((a, b) => a.d - b.d).slice(0, 4);
         return near.every(({ q }) => q.move === p.move);
@@ -4202,8 +4301,8 @@ describe("the crowd's skyline", () => {
       expect(kinds).toBeGreaterThan(0.7 * standing.length);
       counts.push(`${kinds}/${standing.length}`);
     }
-    // And they are many: on the first hill, of 195 standing on a desktop, 158 crests; of the phone's 117, 96.
-    expect(counts.slice(0, 2)).toEqual(["158/195", "96/117"]);
+    // And they are many: on the first hill, of 195 standing on a desktop, 170 crests; of the phone's 117, 106 (on main, 160 and 96).
+    expect(counts.slice(0, 2)).toEqual(["170/195", "106/117"]);
     // What makes a crest has its kinds: fifteen heads, twelve heads of hair (a beanie, a cowboy hat, a beret, loose hair and bunches
     // among them), eighteen things held up and five heights, each worn standing.
     const who = all[0].who.filter((_, i) => !all[0].placed[i].sit);
@@ -4324,9 +4423,9 @@ describe("the crowd's skyline", () => {
       expect(riders).toBeGreaterThanOrEqual(c === phone ? 4 : 8);
       shares.push(`${over.length}/${standing.length} ${riders}`);
     }
-    // On the fixed day's hill 34 of 195 standing on a desktop, nine children on the shoulders among them; on the other hill 49 of 237;
-    // and on a phone 20 of 117, four.
-    expect(shares).toEqual(["34/195 9", "49/237 10", "20/117 4"]);
+    // On the fixed day's hill 33 of 195 standing on a desktop, nine children on the shoulders among them; on the other hill 49 of 237;
+    // and on a phone 19 of 117, four. (On main, 34, 48 and 18.)
+    expect(shares).toEqual(["33/195 9", "49/237 10", "19/117 4"]);
   }, 60000);
 
   it("flies a flag from the top of its straight pole, which reaches down past the hand that holds it, on a desktop and a phone", () => {
@@ -4384,7 +4483,7 @@ describe("the crowd's skyline", () => {
     expect([DYED, CREST]).toEqual([6, 8]);
     const broken: string[] = [], pairs = { dye: 0, prop: 0, crest: 0 };
     for (let seed = 0; seed < 60; seed++) {
-      const placed = seatsOf({ path: [], line: [], landmarks: [] }, seed) as Seat[], who = people(placed) as { prop: string; colour: { cloth?: number } }[];
+      const { placed, who: dealt } = plainDay(seed), who = dealt as unknown as { prop: string; colour: { cloth?: number } }[];
       const up = who.map((p) => (DYED_PROPS as string[]).includes(p.prop)), crest = who.map((p) => [crestOf(p), crestOf(plainly(p))]);
       for (let i = 0; i < who.length; i++) for (let j = i + 1; j < who.length; j++) {
         const d = Math.hypot(placed[j].x - placed[i].x, placed[j].z - placed[i].z);
@@ -4446,25 +4545,32 @@ describe("the crowd's shapes", () => {
     for (const c of [crowd, phone, ...SHOWS.flatMap((s) => [s.desktop, s.phone])]) for (let i = 0; i < c.count; i++) expect(Math.floor(c.each.aWear[4 * i] / 512) % 2).toBe(0);
   });
 
-  it("deals the new hair and hats by era, most bareheaded, each one reachable: dealt in each era it belongs to, and worn on a desktop and a phone", () => {
-    // Each era's people, as people() deals them for a date of it (HEADWEAR, as eraOn finds it), on thirty days' gatherings.
-    const ERAS = { "1969-04-17": "sixties", "1977-05-08": "seventies", "1986-07-04": "eighties", "1993-03-24": "nineties" };
+  it("deals the new hair and hats by era, under a third bareheaded and the bold hats at least as often as before, each one reachable: dealt in each era it belongs to, and worn on a desktop and a phone", () => {
+    // Each era's people, as people() deals them for a show of it (HEADWEAR, as eraOn finds it), on SEEDED's gatherings (dayOf).
+    const ERAS: Record<string, string> = { "1970-08-30": "sixties", [SEVENTIES]: "seventies", "1986-07-04": "eighties", "1990-12-09": "nineties" };
+    const BOLD = ["hat", "topper", "floppy", "cowboy"];
     const share: Record<string, Record<string, number>> = {};
     for (const [date, era] of Object.entries(ERAS)) {
       const counts: Record<string, number> = {}, standing = { n: 0 };
-      for (let seed = 0; seed < 30; seed++) {
-        const placed = seatsOf({ path: [], line: [], landmarks: [] }, seed) as Seat[], who = people(placed, date) as { hair: string; head: string; back: string }[];
-        who.forEach((p, i) => {
+      for (const seed of SEEDED) {
+        const { placed, who } = dayOf(seed, date);
+        (who as unknown as { hair: string; head: string; back: string }[]).forEach((p, i) => {
           for (const name of [`hair ${p.hair}`, `head ${p.head}`, `back ${p.back}`]) counts[name] = (counts[name] ?? 0) + 1;
-          if (!placed[i].sit) { standing.n += 1; if (p.head === "none") counts["standing bare"] = (counts["standing bare"] ?? 0) + 1; }
+          if (!placed[i].sit) {
+            standing.n += 1;
+            if (p.head === "none") counts["standing bare"] = (counts["standing bare"] ?? 0) + 1;
+            if (BOLD.includes(p.head)) counts["standing bold"] = (counts["standing bold"] ?? 0) + 1;
+          }
         });
       }
       const all = Object.entries(counts).filter(([k]) => k.startsWith("hair ")).reduce((s, [, n]) => s + n, 0);
-      share[era] = Object.fromEntries(Object.entries(counts).map(([k, n]) => [k, k === "standing bare" ? n / standing.n : n / all]));
+      share[era] = Object.fromEntries(Object.entries(counts).map(([k, n]) => [k, k.startsWith("standing") ? n / standing.n : n / all]));
     }
     for (const [era, of] of Object.entries(share)) {
-      // About half go bareheaded, more than wear any hat, standing and seated: where a third did before.
-      expect([era, of["head none"] > 0.46, of["standing bare"] > 0.44]).toEqual([era, true, true]);
+      // No more go bareheaded than did before the eras, a third of the crowd (32.1 % of those who stand, 33.5 % of all), and the
+      // bold hats that carry the skyline, brimmed hats, top hats, floppy hats and cowboy hats, stand on more heads than the 16 % they
+      // did (a brimmed hat 6.2 %, a floppy one 5.7 % and a top hat 4.1 %).
+      expect([era, of["head none"] < 1 / 3, of["standing bare"] < 1 / 3, of["standing bold"] > 0.16]).toEqual([era, true, true, true]);
       // Each new hair, hat and the bag comes up in every era but a beanie in the sixties, each in more than one in a hundred.
       for (const name of [...NEW_HAIR.map((h) => `hair ${h}`), ...NEW_HEADS.map((h) => `head ${h}`), "back bag"]) {
         const none = era === "sixties" && name === "head beanie";
@@ -4490,13 +4596,18 @@ describe("the crowd's shapes", () => {
     // together (intersection over union): the head's, over the neck; the body's, from the hips to the neck; and the legs', under the
     // hips (each split at the two figures' mean neck and hips), averaged over the three bearings. Of the fixed day's figures (seed
     // 800) and those of SEEDED's crowds on the fixed show, on a desktop, those within 15 m of either place that have another such
-    // within it alike at ALIKE_AT or more were 127 of 2,593 before the hair and the hats were dealt as they are, and are 116 now: so
-    // no more than ALIKE_MOST are, and none at 0.9. (Before: 100 and 27 of them among and at the front; now 84 and 32. Without the
-    // twin rule in people() the new hair and hats alone, with half the crowd bareheaded, make it 146.)
-    const OUTLINE_PX = 24, XS = 2.6, YS = 6, NW = Math.ceil(XS * OUTLINE_PX), NH = Math.ceil(YS * OUTLINE_PX), ALIKE_AT = 0.8, ALIKE_MOST = 118, TURNS = [0, 0.8, -0.8];
-    const outline = (c: typeof crowd, kit: ReturnType<typeof kitOf>, f: Figure, turn: number) => {
+    // within it alike at ALIKE_AT or more were 127 of 2,593 before the hair and the hats were dealt as they are, and are 71 now: so
+    // no more than ALIKE_MOST are, and none at 0.9. (Before: 100 and 27 of them among and at the front; now 58 and 13. Without the
+    // twin rule in people() the new hair and hats alone make it 90, and with it looking for twins only within 4 m, 91.)
+    // Each outline is packed a bit to a pixel, a row of NW to two words, with how many pixels it covers under each row; a pair whose
+    // bands' sizes alone keep it under ALIKE_AT (no band's share of two can pass the smaller's over the larger's) is not looked at
+    // further, which leaves every count as it was.
+    const OUTLINE_PX = 24, XS = 2.6, YS = 6, NW = Math.ceil(XS * OUTLINE_PX), NH = Math.ceil(YS * OUTLINE_PX), ALIKE_AT = 0.8, ALIKE_MOST = 80, TURNS = [0, 0.8, -0.8];
+    const kit = kitOf(crowd);
+    type Outline = { bits: Uint32Array; under: Int32Array };
+    const outline = (size: Float32Array, f: Figure, turn: number): Outline => {
       const numbers = { ...figureNumbers(f), seat: null }, stand = standerOf(numbers), out = [0, 0, 0], mask = new Uint8Array(NW * NH);
-      const cc = Math.cos(numbers.stage + turn), ss = Math.sin(numbers.stage + turn), size = c.each.aSize;
+      const cc = Math.cos(numbers.stage + turn), ss = Math.sin(numbers.stage + turn);
       const worn: [number, number][] = [[0, 0], ...(Object.values(PART) as number[]).filter((bit) => Math.floor(numbers.parts / bit) % 2 === 1).map((bit) => [bit, numbers.forms[bit] ?? 0] as [number, number])];
       for (const [bit, form] of worn) {
         const piece = kit.get(`${bit} ${form}`) as { position: Float32Array; index: number[] } | undefined;
@@ -4514,44 +4625,60 @@ describe("the crowd's shapes", () => {
           }
         }
       }
-      return mask;
-    };
-    const share = (a: Uint8Array, b: Uint8Array, k0: number, k1: number) => { let and = 0, or = 0; for (let k = k0; k < k1; k++) { and += a[k] & b[k]; or += a[k] | b[k]; } return or ? and / or : 1; };
-    const splits = (c: typeof crowd, i: number) => { const up = LEG * (c.each.aBody[4 * i + 2] - 1), tall = c.each.aSize[4 * i + 1] * OUTLINE_PX; return [(LEG + up) * tall, (1.54 + up) * tall]; };
-    const among = [TEST_POSES.among.x, TEST_POSES.among.z], front = [STAGE[0] + 9.5 * Math.sin(FACING), STAGE[1] + 9.5 * Math.cos(FACING)];
-    let figures = 0, alike = 0, most = 0;
-    for (const seed of [800, ...SEEDED]) {
-      const c = crowdOf(FIXED, false, 350, seed), kit = kitOf(c), list = figuresOf(c), placed = placedOf.get(c)!;
-      for (const at of [among, front]) {
-        const near = list.filter((f) => Math.hypot(placed[f.i].x - at[0], placed[f.i].z - at[1]) < 15), masks = new Map(near.map((f) => [f.i, TURNS.map((turn) => outline(c, kit, f, turn))]));
-        for (const f of near) {
-          let best = 0;
-          for (const g of near) if (g.i !== f.i) {
-            const [hipA, neckA] = splits(c, f.i), [hipB, neckB] = splits(c, g.i), hip = Math.round((hipA + hipB) / 2) * NW, neck = Math.round((neckA + neckB) / 2) * NW;
-            const by = TURNS.reduce((sum, _, k) => { const a = masks.get(f.i)![k], b = masks.get(g.i)![k]; return sum + Math.min(share(a, b, 0, hip), share(a, b, hip, neck), share(a, b, neck, a.length)); }, 0) / TURNS.length;
-            best = Math.max(best, by);
-          }
-          figures += 1; most = Math.max(most, best);
-          if (best >= ALIKE_AT) alike += 1;
-        }
+      const bits = new Uint32Array(2 * NH), under = new Int32Array(NH + 1);
+      for (let y = 0; y < NH; y++) {
+        let row = 0;
+        for (let x = 0; x < NW; x++) if (mask[y * NW + x]) { bits[2 * y + (x >> 5)] |= 1 << (x & 31); row += 1; }
+        under[y + 1] = under[y] + row;
       }
-      placedOf.delete(c);
+      return { bits, under };
+    };
+    const ones = (v: number) => { v -= (v >>> 1) & 0x55555555; v = (v & 0x33333333) + ((v >>> 2) & 0x33333333); return (((v + (v >>> 4)) & 0x0f0f0f0f) * 0x01010101) >>> 24; };
+    // A band's share of the two, from row r0 up to r1, and the most it could be by the two's sizes alone.
+    const share = (a: Outline, b: Outline, r0: number, r1: number) => {
+      const na = a.under[r1] - a.under[r0], nb = b.under[r1] - b.under[r0];
+      let and = 0;
+      for (let k = 2 * r0; k < 2 * r1; k++) and += ones(a.bits[k] & b.bits[k]);
+      const or = na + nb - and;
+      return or ? and / or : 1;
+    };
+    const most = (a: Outline, b: Outline, r0: number, r1: number) => { const na = a.under[r1] - a.under[r0], nb = b.under[r1] - b.under[r0]; return Math.max(na, nb) ? Math.min(na, nb) / Math.max(na, nb) : 1; };
+    const splits = (day: Day, i: number) => { const up = LEG * (day.body[4 * i + 2] - 1), tall = day.size[4 * i + 1] * OUTLINE_PX; return [(LEG + up) * tall, (1.54 + up) * tall]; };
+    const among = [TEST_POSES.among.x, TEST_POSES.among.z], front = [STAGE[0] + 9.5 * Math.sin(FACING), STAGE[1] + 9.5 * Math.cos(FACING)];
+    let figures = 0, alike = 0, closest = 0;
+    for (const seed of [800, ...SEEDED]) {
+      const day = dayOf(seed, FIXED), masks = new Map<number, Outline[]>();
+      const masksOf = (f: Figure) => { let m = masks.get(f.i); if (!m) { m = TURNS.map((turn) => outline(day.size, f, turn)); masks.set(f.i, m); } return m; };
+      for (const at of [among, front]) {
+        const near = day.figures.filter((f) => Math.hypot(day.placed[f.i].x - at[0], day.placed[f.i].z - at[1]) < 15), best = new Map(near.map((f) => [f.i, 0]));
+        for (let a = 0; a < near.length; a++) for (let b = a + 1; b < near.length; b++) {
+          const f = near[a], g = near[b], [hipA, neckA] = splits(day, f.i), [hipB, neckB] = splits(day, g.i), hip = Math.round((hipA + hipB) / 2), neck = Math.round((neckA + neckB) / 2);
+          const mf = masksOf(f), mg = masksOf(g);
+          const bound = TURNS.reduce((sum, _, k) => sum + Math.min(most(mf[k], mg[k], 0, hip), most(mf[k], mg[k], hip, neck), most(mf[k], mg[k], neck, NH)), 0) / TURNS.length;
+          if (bound < ALIKE_AT) continue;
+          const by = TURNS.reduce((sum, _, k) => sum + Math.min(share(mf[k], mg[k], 0, hip), share(mf[k], mg[k], hip, neck), share(mf[k], mg[k], neck, NH)), 0) / TURNS.length;
+          best.set(f.i, Math.max(best.get(f.i)!, by)); best.set(g.i, Math.max(best.get(g.i)!, by));
+        }
+        for (const by of best.values()) { figures += 1; closest = Math.max(closest, by); if (by >= ALIKE_AT) alike += 1; }
+      }
     }
-    expect([figures, alike <= ALIKE_MOST, most < 0.9]).toEqual([2593, true, true]);
+    expect([figures, alike <= ALIKE_MOST, closest < 0.9]).toEqual([2593, true, true]);
   }, 240000);
 
-  it("stands no cowboy hat beside a hand held up: in every era's crowds of SEEDED, no standing figure in one is within BESIDE m of a standing one holding up a finger, a hat or a tambourine", () => {
+  it("stands no cowboy hat beside a hand held up: in every era's crowds of SEEDED, no standing figure in one is within BESIDE m of one holding up a finger, a hat or a tambourine, standing or seated", () => {
     // A cowboy hat's brim is the broadest a head wears, and what a raised hand holds up (HANDS_UP in crowd.js: a finger, a hat held
     // aloft, a tambourine) is held at the height of a head beside its holder's: so people() deals neither within BESIDE (1.8 m) of the
-    // other, standing, or one would pass through the other's brim as the two dance.
+    // other, or one would pass through the other's brim as the two dance. One seated holds a finger up too, lower, but uphill as high:
+    // on these crowds before seated hands were counted, of 563 standing cowboys three had a seated finger within 3 m, the nearest
+    // 2.06 m off, its hand 1.84 m from the brim at the least as the two danced and 0.83 m over the brim's foot; the deal counts them.
     const HANDS = ["finger", "aloft", "tambourine"], BESIDE_M = 1.8;
     let near = 0, within = 0;
-    for (const date of ERA_SHOWS) for (const seed of [800, ...SEEDED]) {
-      const placed = seatsOf({ path: [], line: [], landmarks: [] }, seed) as Seat[], who = people(placed, date) as { head: string; prop: string }[];
-      who.forEach((p, i) => {
+    for (const date of ERA_SHOWS) for (const seed of SEEDED) {
+      const { placed, who } = dayOf(seed, date), folk = who as unknown as { head: string; prop: string }[];
+      folk.forEach((p, i) => {
         if (p.head !== "cowboy" || placed[i].sit) return;
-        who.forEach((q, j) => {
-          if (j === i || placed[j].sit || !HANDS.includes(q.prop)) return;
+        folk.forEach((q, j) => {
+          if (j === i || !HANDS.includes(q.prop)) return;
           const d = Math.hypot(placed[i].x - placed[j].x, placed[i].z - placed[j].z);
           if (d < 4) near += 1;
           if (d < BESIDE_M) within += 1;
@@ -4560,7 +4687,7 @@ describe("the crowd's shapes", () => {
     }
     // The case comes up: cowboy hats stand within 4 m of a hand held up in these crowds, though never within BESIDE.
     expect([within, near > 10]).toEqual([0, true]);
-  }, 60000);
+  });
 
   it("keeps each new part inside its figure's reach and out of its neighbours' and the stage's column, standing at rest", () => {
     // What keeps figures apart is the parting's reach round each (reaches; the seats stand no two standing nearer than APART, two
@@ -4588,5 +4715,178 @@ describe("the crowd's shapes", () => {
       }
     }
     expect(looked).toBeGreaterThan(5000);
+  });
+
+  it("keeps a bag and its strap outside the body and the clothes on every build, cut and stance it is dealt with, and clear of the arms and of the hair", () => {
+    // Every figure of the fixed day's crowd, on a desktop and a phone, that the deal would give a bag (bags: one who stands, in no
+    // poncho or shawl, with no tail, braids, mane or loose hair, and nothing round it or at it; stances: not with its hands behind its
+    // back, nor as a friend, whose hand rests on another's back), with the bag put on it: as it is built, still and at two beats of
+    // its dance, and still at the ends of the builds (the stoutest's girth and shoulders, the pear's, the slightest's and the
+    // broadest's). No corner of the bag or its strap stands inside the torso, a leg, a skirt or a coat, a hood or a poncho; no corner
+    // of the bag inside an arm or the hair; and no corner of any of those inside the bag. The strap lies STRAP_OFF off the torso,
+    // where an arm hanging at the side, a hand on the hip or in a pocket and folded arms meet the torso (an arm of a stout figure
+    // went 7.8 cm into it before the bag was dealt), so an arm may pass over the strap, as it does; hair lies over the strap across
+    // the back. Before the deal kept these from it, the strap and the bag went 8 cm into a poncho or a shawl, the strap 8 cm into a
+    // seated figure's skirt and 6.2 cm into its raised thighs, the bag 3.8 cm into its skirt, braids 3.5 cm and a mane 3.5 cm into
+    // the bag, and a hand held behind the back into it; and before they followed the belly, the strap 7.9 cm into a stout torso.
+    const BAG = F.PACK.indexOf("bag"), NOT_WITH = ["behind", "round", "roundLeft", "waist", "waistLeft"];
+    type Tri = { a: number[]; b: number[]; c: number[]; n: number[]; lo: number[]; hi: number[] };
+    type Piece = { position: Float32Array; mark: Float32Array; index: number[] };
+    const posed = (f: Figure, piece: Piece, pose: Pose, keep: (k: number) => boolean = () => true) => piece.index.length && Array.from({ length: piece.position.length / 3 }, (_, k) => {
+      if (!keep(k)) return [NaN, NaN, NaN];
+      const m = piece.mark, q = put(f, { x: piece.position[3 * k], y: piece.position[3 * k + 1], z: piece.position[3 * k + 2], mark: { x: m[4 * k], y: m[4 * k + 1], z: m[4 * k + 2], w: m[4 * k + 3] } }, pose);
+      return [q.x, q.y, q.z];
+    });
+    const trisOf = (corners: number[][], index: number[], take: (t: number) => boolean = () => true) => {
+      const list: Tri[] = [];
+      for (let t = 0; t < index.length; t += 3) {
+        if (!take(t)) continue;
+        const a = corners[index[t]], b = corners[index[t + 1]], c = corners[index[t + 2]], n = unit3(cross3(sub(b, a), sub(c, a)));
+        if (n.every(Number.isFinite)) list.push({ a, b, c, n, lo: [0, 1, 2].map((j) => Math.min(a[j], b[j], c[j])), hi: [0, 1, 2].map((j) => Math.max(a[j], b[j], c[j])) });
+      }
+      return list;
+    };
+    // The nearest point to p of a triangle, and how far p stands inside a closed solid of them by its nearest face (inside > 0), or
+    // null where none is within 8 cm.
+    const nearest = (p: number[], { a, b, c }: Tri) => {
+      const ab = sub(b, a), ac = sub(c, a), ap = sub(p, a), d1 = dot3(ab, ap), d2 = dot3(ac, ap);
+      if (d1 <= 0 && d2 <= 0) return a;
+      const bp = sub(p, b), d3 = dot3(ab, bp), d4 = dot3(ac, bp);
+      if (d3 >= 0 && d4 <= d3) return b;
+      const vc = d1 * d4 - d3 * d2;
+      if (vc <= 0 && d1 >= 0 && d3 <= 0) { const v = d1 / (d1 - d3); return a.map((q, j) => q + v * ab[j]); }
+      const cp = sub(p, c), d5 = dot3(ab, cp), d6 = dot3(ac, cp);
+      if (d6 >= 0 && d5 <= d6) return c;
+      const vb = d5 * d2 - d1 * d6;
+      if (vb <= 0 && d2 >= 0 && d6 <= 0) { const w = d2 / (d2 - d6); return a.map((q, j) => q + w * ac[j]); }
+      const va = d3 * d6 - d5 * d4;
+      if (va <= 0 && d4 - d3 >= 0 && d5 - d6 >= 0) { const w = (d4 - d3) / (d4 - d3 + (d5 - d6)); return b.map((q, j) => q + w * (c[j] - q)); }
+      const denom = 1 / (va + vb + vc), v = vb * denom, w = vc * denom;
+      return a.map((q, j) => q + ab[j] * v + ac[j] * w);
+    };
+    const depth = (p: number[], tris: Tri[], reach = 0.08) => {
+      let best = Infinity, ways: number[][] = [], at: number[] = [];
+      for (const t of tris) {
+        if (p[0] < t.lo[0] - reach || p[0] > t.hi[0] + reach || p[1] < t.lo[1] - reach || p[1] > t.hi[1] + reach || p[2] < t.lo[2] - reach || p[2] > t.hi[2] + reach) continue;
+        const q = nearest(p, t), d = Math.hypot(...sub(p, q));
+        if (d < best - 1e-7) { best = d; ways = [t.n]; at = q; } else if (d < best + 1e-7) ways.push(t.n);
+      }
+      if (best > reach) return null;
+      const n = unit3(ways.reduce((sum, w) => sum.map((v, j) => v + w[j]), [0, 0, 0]));
+      return dot3(sub(p, at), n) < 0 ? best : -best;
+    };
+    const BUILDS = [null, [1.6, 0.95], [1.4, 0.8], [0.82, 0.8], [1.12, 1.04]] as const, POSES: Pose[] = [{ beat: 0, dance: 0, still: 1 }, { beat: 1.1, dance: 1.6 }, { beat: 3.9, dance: 1.6 }];
+    const worst: Record<string, number> = {}, seen = new Set<string>();
+    const note = (key: string, by: number | null) => { if (by !== null) worst[key] = Math.max(worst[key] ?? -Infinity, by); };
+    let off = 0; // the farthest, over every figure, build and pose, that the bag's nearest corner stands off the torso
+    for (const c of [SHOWS[0].desktop, SHOWS[0].phone]) {
+      const kit = kitOf(c), who = peopleOf(c) as unknown as Record<string, string>[], placed = placedOf.get(c)!, bag = kit.get(`${P.PACK} ${BAG}`) as Piece, body = kit.get("0 0") as Piece;
+      const inBox = (k: number) => [0, 1, 2].every((j) => Math.abs(bag.position[3 * k + j] - ([BAG_BOX.x, BAG_BOX.y, BAG_BOX.z][j][0] + [BAG_BOX.x, BAG_BOX.y, BAG_BOX.z][j][1]) / 2) <= ([BAG_BOX.x, BAG_BOX.y, BAG_BOX.z][j][1] - [BAG_BOX.x, BAG_BOX.y, BAG_BOX.z][j][0]) / 2 + 1e-6);
+      const boxed = (t: number) => [0, 1, 2].every((m) => inBox(bag.index[t + m]));
+      const rigOf = (t: number) => body.mark[4 * body.index[t]], near = (k: number) => body.mark[4 * k] !== RIG.HEAD && body.mark[4 * k] !== RIG.FOOT;
+      for (const f of figuresOf(c)) {
+        const p = who[f.i], stand = (STANDS as string[])[Math.floor(f.wear.y / 16384) % 16];
+        if (placed[f.i].sit || !bags(p) || ["hoop", "drum", "rider"].includes(p.prop) || NOT_WITH.includes(stand)) continue;
+        for (const name of [`legs ${p.legs}`, `top ${p.top}`, `stand ${stand}`, `build ${p.build}`, `coat ${p.coat}`, `hood ${p.hood}`, `hair ${p.hair}`]) seen.add(name);
+        const worn = (["SKIRT", "HOOD", "PONCHO", "HAIR", "TAIL", "TAIL2"] as const).filter((name) => carries(f, P[name], f.forms?.[P[name]] ?? 0)).map((name) => [name, kit.get(`${P[name]} ${f.forms?.[P[name]] ?? 0}`) as Piece] as const);
+        for (const build of BUILDS) for (const pose of build ? POSES.slice(0, 1) : POSES) {
+          const one = { ...f, body: build ? { ...f.body, x: build[0], y: build[1] } : f.body, place: { ...(f.place ?? flat), w: 0 } };
+          const at = posed(one, bag, pose) as number[][], box = at.filter((_, k) => inBox(k)), strap = at.filter((_, k) => !inBox(k)), boxTris = trisOf(at, bag.index, boxed);
+          const bodyAt = posed(one, body, pose, near) as number[][];
+          const solids: [string, Tri[], number[][], boolean][] = [];
+          for (const [name, rig] of [["torso", RIG.BODY], ["leg", RIG.LEG], ["arm", RIG.ARM_L], ["arm", RIG.ARM_R]] as const) {
+            const tris = trisOf(bodyAt, body.index, (t) => rigOf(t) === rig);
+            solids.push([name, tris, bodyAt.filter((_, k) => body.mark[4 * k] === rig), name !== "arm"]);
+          }
+          for (const [name, piece] of worn) { const pc = posed(one, piece, pose) as number[][]; solids.push([name, trisOf(pc, piece.index), pc, !["HAIR", "TAIL", "TAIL2"].includes(name)]); }
+          for (const [name, tris, corners, strapToo] of solids) {
+            const by = box.map((q) => depth(q, tris));
+            for (const d of by) note(`bag in ${name}`, d);
+            if (name === "torso") off = Math.max(off, -Math.max(...by.map((d) => d ?? -Infinity)));
+            if (strapToo) for (const q of strap) note(`strap in ${name}`, depth(q, tris));
+            for (const q of corners) note(`${name} in bag`, Math.min(...boxTris.map((t) => -dot3(sub(q, t.a), t.n))));
+          }
+        }
+      }
+    }
+    // Every cut, stance and build it is dealt with is among them, a coat and a hood too.
+    for (const name of ["legs jeans", "legs bells", "legs shorts", "legs maxi", "legs dress", "legs tunic", "top shirt", "top tee", "coat coat", "hood hood", ...["square", "left", "right", "hip", "akimbo", "folded", "cup", "pockets"].map((k) => `stand ${k}`),
+      ...["slight", "average", "stout", "broad", "pear"].map((k) => `build ${k}`)]) expect([name, seen.has(name)]).toEqual([name, true]);
+    expect(Object.fromEntries(Object.entries(worst).map(([key, by]) => [key, by < 0]))).toEqual(Object.fromEntries(Object.keys(worst).map((key) => [key, true])));
+    // And each of these came near enough to be measured: the bag against the torso and a skirt or a coat's tail; the strap against
+    // the torso, a skirt or a coat's tail and a hood; and the torso, the legs, the arms, the hair, a skirt and a hood against the bag.
+    // The rest stay more than 8 cm apart: the bag from the legs, the arms, a hood and the hair it is dealt with, the strap from the
+    // legs.
+    expect(Object.keys(worst).sort()).toEqual(["HAIR in bag", "HOOD in bag", "SKIRT in bag", "arm in bag", "bag in SKIRT", "bag in torso", "leg in bag", "strap in HOOD", "strap in SKIRT", "strap in torso", "torso in bag"]);
+    // And the bag rests on the back and does not hang off it: on every figure, build and pose, its nearest corner stands within
+    // 3 cm of the torso (2.0 to 2.7 cm, its corners standing off the back's curve).
+    expect(off).toBeLessThan(0.03);
+    // And the deal keeps to it: on every era's crowds of SEEDED, no one who sits wears a bag, nor one in a poncho or a shawl or with
+    // its hair falling to it, nor one with its hands behind its back or as a friend.
+    let bagged = 0;
+    for (const date of ERA_SHOWS) for (const seed of SEEDED) {
+      const { placed, who, figures: list } = dayOf(seed, date);
+      for (const f of list) {
+        const p = who[f.i] as unknown as Record<string, string>;
+        if (p.back !== "bag") continue;
+        bagged += 1;
+        expect([seed, date, f.i, placed[f.i].sit, bags(p), NOT_WITH.includes((STANDS as string[])[Math.floor(f.wear.y / 16384) % 16])]).toEqual([seed, date, f.i, false, true, false]);
+      }
+    }
+    expect(bagged).toBeGreaterThan(300);
+  });
+
+  it("moves each new form with what it is worn on: a hat's and hair's every corner as the head's skin would move there, nodding, and a bag's and its strap's as the torso's would, widened with its belly and its shoulders", () => {
+    // A figure that nods, built stout, narrow in the shoulders and with a big head, its numbers for its hair, crown and brim at the
+    // standard's (1), so that no part's own number moves it: each corner of a new form stands, through its dance, where a corner of
+    // the head's skin at its place would (a hat, hair), or of the torso's (the bag and its strap). One worn on the body moves as the
+    // body does and not as the head nods, one on the head as the head; and one not widened as the torso is stands in it or off it.
+    const nodder = figures.find((f) => moveOf(f) === "nod" && f.fig.x === 0)!, kit = kitOf(crowd), body = kit.get("0 0") as { position: Float32Array; mark: Float32Array };
+    const skinOf = (rig: number) => { for (let k = 0; k < body.position.length / 3; k++) if (body.mark[4 * k] === rig) return { x: rig, y: 0, z: body.mark[4 * k + 2], w: body.mark[4 * k + 3] }; throw new Error("no skin"); };
+    const head = skinOf(RIG.HEAD), torso = skinOf(RIG.BODY);
+    const one = { ...nodder, body: { x: 1.45, y: 0.84, z: 1, w: 1.15 }, cut: { ...nodder.cut, x: 1, z: 1, w: 1 }, place: { ...(nodder.place ?? flat), w: 0 } };
+    let moved = 0;
+    for (const [part, form] of NEW_FORMS) {
+      const piece = kit.get(`${P[part]} ${F[part].indexOf(form)}`) as { position: Float32Array; mark: Float32Array }, own = part === "PACK" ? torso : head;
+      let off = 0;
+      for (const beat of [0.4, 1.3, 2.2, 3.1]) for (let k = 0; k < piece.position.length / 3; k++) {
+        const v = { x: piece.position[3 * k], y: piece.position[3 * k + 1], z: piece.position[3 * k + 2], mark: { x: piece.mark[4 * k], y: piece.mark[4 * k + 1], z: piece.mark[4 * k + 2], w: piece.mark[4 * k + 3] } };
+        const a = { ...put(one, v, { beat, dance: 1.6 }) }, b = { ...put(one, { ...v, mark: own }, { beat, dance: 1.6 }) }, still = put(one, { ...v, mark: own }, { beat: 0, dance: 0, still: 1 });
+        off = Math.max(off, Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z));
+        moved = Math.max(moved, Math.hypot(b.x - still.x, b.y - still.y, b.z - still.z));
+      }
+      expect([part, form, off < 1e-5]).toEqual([part, form, true]);
+    }
+    // And the nod moves them: a corner moves some centimetres as the figure dances.
+    expect(moved).toBeGreaterThan(0.03);
+  });
+
+  it("holds each new form, and the pack and the roll whose count it parts from the bag's, inside the reach the parting keeps for it at the ends of what a figure is dealt: its farthest corner standing at rest, at the largest head, the stoutest build and the broadest brim, is within reaches' own count of it", () => {
+    // Each new form on its own, as the shader stands it at rest (standerOf), on a desktop and a phone, at the ends of the numbers a
+    // figure is dealt; its farthest corner from the axis within reaches() for a figure wearing it alone. Where a form reaches past what
+    // reaches counts for every figure (its shoulders, its girth), it is the form's own count that holds it: so it is for all but the
+    // beanie and a cowboy hat's crown, which stand inside the shoulders. And so for the pack and the roll, whose count (0.315) now
+    // leaves the bag out: their farthest corners stand 0.302 and 0.310 out, past the shoulders' 0.290. Loose hair and pigtails, at
+    // most 0.246 and 0.258 of the head's size out, stand inside the 0.26 that reaches counts for all hair, so their own count does
+    // not bind here.
+    const binds = new Set<string>();
+    for (const geo of [crowd.figure, phone.figure]) {
+      const kit = kitOf(geo === crowd.figure ? crowd : phone);
+      for (const [part, form] of [...NEW_FORMS, ["PACK", "pack"], ["ROLL", "roll"]]) {
+        const bit = P[part], k = Math.max((F[part] ?? []).indexOf(form), 0), piece = kit.get(`${bit} ${k}`) as { position: Float32Array; mark: Float32Array } | undefined;
+        if (!piece) continue;
+        for (const big of [0.95, 1.32]) for (const girth of [0.82, 1.6]) for (const wide of [0.8, 1.04]) for (const [crown, brim] of [[1, 1], [1.12, 1.1]]) {
+          const stand = standerOf({ parts: bit, cut: 0, shape: [1, 0.093, crown, brim], body: [girth, wide, 1, big] }), out = [0, 0, 0];
+          let far = 0;
+          for (let c = 0; c < piece.position.length / 3; c++) { stand(piece, c, bit, k, out); far = Math.max(far, Math.hypot(out[0], out[2])); }
+          const p = { girth, wide, big, crown, brim, stoop: 0, hair: part === "HAIR" ? form : "crop", hairLength: 1, hem: 0.093, leg: 1, prop: "none" };
+          const reach = reaches(p, { parts: bit, style: 0 }, { [bit]: k }).out, base = reaches(p, { parts: 0, style: 0 }, {}).out;
+          // To the rounding of a corner kept in 32 bits: a bag's is reached exactly at the stoutest.
+          expect([part, form, big, girth, wide, brim, far <= reach + 1e-6]).toEqual([part, form, big, girth, wide, brim, true]);
+          if (far > base) binds.add(`${part} ${form}`);
+        }
+      }
+    }
+    expect([...binds].sort()).toEqual(["BRIM cowboy", "CROWN beret", "HAIR loose", "HAIR pigtails", "PACK bag", "PACK pack", "ROLL roll"]);
   });
 });
