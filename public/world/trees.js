@@ -533,23 +533,31 @@ function lobe(out, at, rad, sides, rings, salt, { rough, heart, span, round, und
 const PINE = { bark: [[0, rgb(0x33271f)], [FOOT_TOP * REF_TALL, rgb(0x3d2f25)], [3.2, rgb(0x5f4535)], [7, rgb(0x7a5840)], [12, rgb(0x9a6743)]], grey: rgb(0x8a8076) };
 const NEEDLES = { rough: 0.16, heart: [0, 13.6, 0], span: [3.0, 3.0, 3.0], round: 0.3, under: rgb(0x2b4231), flank: rgb(0x44664a), over: rgb(0x6d8c55), low: 11, high: 16.6 };
 /* A pine's whorls, each [its height in metres, its boughs, how far its boughs reach], from just over the crown's base to under its
-   leader, and each shorter than the one under it by about as much, so the crown is a cone that narrows to its leader. */
-const PINE_WHORLS = [[11.6, 12, 3.0], [12.4, 11, 2.5], [13.2, 9, 2.02], [13.95, 8, 1.58], [14.7, 6, 1.15], [15.35, 4, 0.72]];
+   leader, each shorter than the one under it by about as much, so the crown is a cone that narrows to its leader; and each about
+   half a metre over the one under it, less than its boughs slope down, so a whorl's boughs reach down over the next one's and no
+   trunk shows between them. */
+const PINE_WHORLS = [[11.9, 12, 3.0], [12.45, 11, 2.68], [13.0, 10, 2.36], [13.5, 9, 2.04], [14.0, 8, 1.72], [14.5, 7, 1.4], [15.0, 6, 1.08], [15.5, 4, 0.76]];
 /* Two ways a pine's whorls stand at heights of their own, each in metres a whorl, at its form's second and third numbers. */
-const PINE_WHORL_A = [0, 0.38, -0.25, 0.3, -0.22, 0.1], PINE_WHORL_B = [0, -0.22, 0.36, 0.22, -0.3, 0];
-/* How each whorl's clumps bend, as shares of their length: how far a clump's top rises by FAN_MID of the way out, and how far its
-   tip bends down under where it leaves the trunk; the higher the whorl, the less. */
-const FAN_RISE = 0.04, FAN_DROP = [0.24, 0.21, 0.18, 0.14, 0.1, 0.08];
+const PINE_WHORL_A = [0, 0.2, -0.14, 0.18, -0.12, 0.15, -0.1, 0.04], PINE_WHORL_B = [0, -0.12, 0.2, -0.1, 0.16, -0.14, 0.1, 0];
+/* How each whorl's clumps slope, as shares of their length: how far a clump's tip bends down under where it leaves the trunk, the
+   higher the whorl the less; and how far its top has come down by FAN_MID of the way out, as a share of a straight slope's, so it
+   slopes down all the way from the trunk and bends down a little more toward its tip, as a spruce's bough does. */
+const FAN_DROP = [0.34, 0.33, 0.31, 0.26, 0.25, 0.24, 0.23, 0.22], FAN_SLOPE = 0.8;
+/* The crown's heart, the needles round the trunk inside the whorls: its rings, each [its height in metres, its radius], from just
+   over the crown's base to where it narrows to its point, the leader, at the tree's top; and its sides. */
+const HEART = [[11.12, 0.5], [14.2, 0.3]], HEART_SIDES = 5;
 /* A clump's corners across its widest, how far out along it that is, how much of the way round its whorl it covers there, and how
    it bows: down at its sides by FAN_SAG of its tip's drop, and its sides drawn back toward the trunk by FAN_ROUND. */
-const FAN = 3, FAN_MID = 0.7, FAN_COVER = 1.45, FAN_SAG = 0.3, FAN_ROUND = 0.1;
+const FAN = 2, FAN_MID = 0.6, FAN_COVER = 1.3, FAN_SAG = 0.5, FAN_ROUND = 0.1;
 
 /* A clump of needles on a bough, as a pointed spray: from the trunk's middle at `from`, out along `way`, widest at FAN_MID of the
-   way out, up to `wide` m either side, and narrowing to a ragged point `long` m out. Its top is level or rises a little, by `rise` m
-   at FAN_MID, and bends down at its tip to `drop` m under where it leaves the trunk, as a pine's bough does. Under it, from its
-   edge up and in to a belly `thick` m under its top, it is in its own shade and faces down and in toward the trunk. It covers its
-   bough from the trunk out, so no bark of its shows. None of it stands further from the tree's middle line than its reach or lower
-   than its crown's base. Each face turns the way its corners' normals do, out of it. */
+   way out, up to `wide` m either side, and narrowing to a ragged point `long` m out. Its top, two faces folded along its middle,
+   stands `rise` m up at FAN_MID (down, where that is under 0) and bends down at its tip to `drop` m under where it leaves the
+   trunk. Under it, it runs in from its edge, lit as its top is and a little darker, to a belly `thick` m under its top in the
+   crown's own shade, facing down and in toward the trunk: seen edge on, its rim is green, never a dark line. It covers its bough
+   from the trunk out, so no bark of its shows. None of it stands further from the tree's middle line than its reach or lower than
+   its crown's base. Its top's faces turn the way their corners' normals do, out of it; its underside's, whose rim has the lit
+   normals of its top, turn out from a point inside it. */
 function fan(out, from, way, { long, wide, rise, drop, thick }, salt) {
   const side = [-way[2], 0, way[0]], x0 = 0.05;
   /* The top's height along it: through `rise` at FAN_MID and `drop` under at its tip, level where it leaves the trunk's middle. */
@@ -572,20 +580,21 @@ function fan(out, from, way, { long, wide, rise, drop, thick }, salt) {
   for (let i = 0; i < FAN; i++) mid.push(corner(FAN_MID, i, false));
   const inward = unit(add(times(way, -0.5), [0, -1, 0])), belly = { p: add(surface(0.6, 0), [0, -thick, 0]), c: NEEDLES.under, n: inward };
   belly.p[1] = Math.max(BASE_M, belly.p[1]);
-  const edge = [apex, mid[0], tip, mid[FAN - 1]].map(({ p, n }) => ({ p, c: times(NEEDLES.under, 1.35), n: unit(add(times(n, 0.3), times(inward, 0.7))) }));
+  const inside = mix(surface(0.5, 0), belly.p, 0.5);
+  const edge = [apex, mid[0], tip, mid[FAN - 1]].map(({ p, n, c }) => ({ p, c: times(c, 0.8), n: unit(add(times(n, 0.7), times(inward, 0.3))) }));
   let face = 0;
   const tri = (a, b, c) => out.tri(a, b, c, 0.95 + 0.1 * chance(face++, salt, 41), true);
-  for (let i = 0; i < FAN - 1; i++) { tri(apex, mid[i], mid[i + 1]); tri(mid[i], tip, mid[i + 1]); }
-  edge.forEach((e, i) => out.tri(belly, edge[(i + 1) % edge.length], e, 1, true));
+  tri(apex, mid[0], tip); tri(apex, tip, mid[FAN - 1]);
+  edge.forEach((e, i) => out.tri(belly, edge[(i + 1) % edge.length], e, 1, true, inside));
 }
 
 /* A bough of a pine, the way `turn` from the trunk's middle at `from`: its clump of needles, `long` m (no shorter than 0.65 m, nor
    past the crown's reach), of its whorl `k`, one of `count`, as wide as its share of the way round the whorl by `size`, and deep
    enough under its top that the smallest still holds some needles. */
 function bough(out, { from, turn, long, size, k, count }, salt) {
-  const way = [Math.cos(turn), 0, Math.sin(turn)], reach = Math.max(0.65, Math.min(long, REACH_M - 0.05)), thick = Math.max(0.4, 0.1 * reach + 0.28);
+  const way = [Math.cos(turn), 0, Math.sin(turn)], reach = Math.max(0.65, Math.min(long, REACH_M - 0.05)), thick = Math.max(0.44, 0.1 * reach + 0.3);
   const wide = Math.max(0.5, ((FAN_COVER * Math.PI * reach) / count) * size);
-  fan(out, from, way, { long: reach, wide, rise: FAN_RISE * reach, drop: FAN_DROP[k] * reach, thick }, salt);
+  fan(out, from, way, { long: reach, wide, rise: -FAN_SLOPE * FAN_MID * FAN_DROP[k] * reach, drop: FAN_DROP[k] * reach, thick }, salt);
 }
 
 /* A phone's pine's crown: PINE_TIERS tiers of needles, each a cone from the trunk out and down to a rim of PINE_TIER_SIDES corners,
@@ -594,11 +603,13 @@ function bough(out, { from, turn, long, size, k, count }, salt) {
    1: the rims reach further on one side; the tiers stand at heights of their own, two ways; two sets of the rims' corners draw in,
    so each rim is notched its own way; and the trunk bends. Each corner of a rim reaches and droops by its own measure. With their
    heights the tiers also turn a little round the trunk: a morph moves a corner in a straight line, so that shears a tier a little,
-   though none of its faces turns over (unlike a desktop's fans; see the boughs in drawPine). */
+   though none of its faces turns over (unlike a desktop's fans; see the boughs in drawPine). The two ways the tiers under the leader
+   stand at heights of their own are each 0.6 of these, in metres. */
 const PINE_TIERS = [[13.6, 2.6, 2.7], [14.8, 2.2, 2.1], [15.8, 1.8, 1.55], [REF_TALL, 1.4, 1.0]], PINE_TIER_SIDES = 7;
+const PINE_TIER_A = [0.38, -0.25, 0.3], PINE_TIER_B = [-0.22, 0.36, 0.22];
 function tiers(out, trunk, [reach, whorlA, whorlB, tuftA, tuftB]) {
   PINE_TIERS.forEach(([y0, drop, far], k) => {
-    const y = k === PINE_TIERS.length - 1 ? y0 : y0 + 0.6 * (whorlA * PINE_WHORL_A[k + 1] + whorlB * PINE_WHORL_B[k + 1]);
+    const y = k === PINE_TIERS.length - 1 ? y0 : y0 + 0.6 * (whorlA * PINE_TIER_A[k] + whorlB * PINE_TIER_B[k]);
     const top = middleAt(trunk, y), spin = 2.4 * k + 0.35 * whorlA - 0.3 * whorlB;
     const rim = Array.from({ length: PINE_TIER_SIDES }, (_, i) => {
       const turn = spin + (2 * Math.PI * (i + 0.3 * (chance(i, k, 54) - 0.5))) / PINE_TIER_SIDES, way = [Math.cos(turn), 0, Math.sin(turn)];
@@ -623,9 +634,10 @@ function tiers(out, trunk, [reach, whorlA, whorlB, tuftA, tuftB]) {
 
 /* A pine: a trunk on a fluted foot that runs on up to its top through whorls of boughs at uneven heights, from just over its crown's
    base to under its leader, each whorl shorter than the one under it, so its outline is a cone that narrows to its leader. A whorl's
-   boughs are long and short in turn, so it is a star of points, with sky between them and between the whorls; each is a clump of
-   needles from the trunk out, level or rising to where its tip bends down, the less the higher it is, so it neither hangs from the
-   trunk nor shows a bough's bark. Its form's numbers, at 1: its boughs reach further on one side and less on the other; its whorls
+   boughs are long and short in turn, so it is a star of points with sky between them; each is a clump of needles from the trunk
+   out, sloping down from it to where its tip bends down, the less the higher it is, though never so far that it hangs, and reaching
+   down over the whorl under it, so no bark shows between the whorls, nor a bough's. Inside them the crown's heart of needles hides
+   the trunk, and its point is the leader. Its form's numbers, at 1: its boughs reach further on one side and less on the other; its whorls
    stand at heights of their own, two ways; half its short boughs, and the other half, are shorter, narrower tufts; its trunk bends;
    and its bark is greyer. A phone's trunk has fewer sides and carries tiers in place of boughs. */
 function drawPine(phone, form) {
@@ -655,8 +667,15 @@ function drawPine(phone, form) {
       bough(out, { from: middleAt(trunk, y + (short ? 0.1 : 0)), turn, long, size: 1 - 0.3 * tuft, k, count }, 10 * k + j);
     }
   });
-  /* The leader: the trunk's last metre in needles, to the tree's top. */
-  cone(out, { at: middleAt(trunk, 15.55), r: 0.5, c: NEEDLES.flank }, { p: middleAt(trunk, REF_TALL), c: NEEDLES.over }, 5, true);
+  /* The crown's heart: needles round the trunk from just over the crown's base, paling as they rise, to its point, the leader, at the
+     tree's top. Under it, it narrows down into the trunk just over the crown's base, in its own shade; its rim's normals lean out, so
+     from under the crown it is lit a little at its edge, and it faces out from a point inside it. */
+  const heart = HEART.map(([y, r]) => ({ at: middleAt(trunk, y), r, c: mix(NEEDLES.flank, NEEDLES.over, clamp01((y - NEEDLES.low) / (NEEDLES.high - NEEDLES.low))) }));
+  tube(out, heart, HEART_SIDES, { level: true });
+  cone(out, heart[heart.length - 1], { p: middleAt(trunk, REF_TALL), c: NEEDLES.over }, HEART_SIDES, false);
+  const [{ at: rimAt, r: rimR, c: rimC }] = heart, into = { p: middleAt(trunk, BASE_M + 0.03), n: [0, -1, 0], c: NEEDLES.under };
+  const rim = (t) => ({ p: add(rimAt, [Math.cos(t) * rimR, 0, Math.sin(t) * rimR]), n: unit([Math.cos(t), -0.6, Math.sin(t)]), c: times(rimC, 0.6) });
+  for (let k = 0; k < HEART_SIDES; k++) out.tri(into, rim((2 * Math.PI * k) / HEART_SIDES), rim((2 * Math.PI * (k + 1)) / HEART_SIDES), 1, true, add(rimAt, [0, 0.3, 0]));
   return out;
 }
 

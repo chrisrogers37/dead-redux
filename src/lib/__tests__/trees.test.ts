@@ -1068,7 +1068,7 @@ describe("the trees' shapes", () => {
 
   it("are a few hundred triangles on a desktop and under a third as many on a phone, with a place, a normal and a colour to every corner, and FORMS forms that move them", () => {
     const triangles = (phone: boolean) => Object.fromEntries(shapes.map(([kind]) => [kind, geometryOf(kind, phone).getAttribute("position").count / 3]));
-    expect(triangles(false)).toEqual({ pine: 530, broad: 494 });
+    expect(triangles(false)).toEqual({ pine: 542, broad: 494 });
     expect(triangles(true)).toEqual({ pine: 76, broad: 122 });
     for (const [kind] of shapes) expect(triangles(true)[kind] * 3, kind).toBeLessThan(triangles(false)[kind]);
     for (const [kind] of shapes) for (const phone of [false, true]) {
@@ -1244,10 +1244,10 @@ describe("the trees' shapes", () => {
         }
         expect(reached.size, name).toBe(parts.length);
       }
-      // A pine's needles are in clumps, one to a bough, and its leader, and a phone's in its four tiers; a broad-crowned tree's
-      // leaves are BROAD_MASSES' masses.
+      // A pine's needles are in clumps, one to a bough, and the crown's heart that ends in its leader, and a phone's in its four
+      // tiers; a broad-crowned tree's leaves are BROAD_MASSES' masses.
       const leaves = partsOf(geo, NONE).filter((p) => p.leaf).length;
-      expect(leaves, name).toBe(kind === "pine" ? (phone ? 4 : 51) : BROAD_MASSES[phone ? "phone" : "desktop"].length);
+      expect(leaves, name).toBe(kind === "pine" ? (phone ? 4 : 68) : BROAD_MASSES[phone ? "phone" : "desktop"].length);
     }
   });
 
@@ -1321,8 +1321,9 @@ describe("the trees' shapes", () => {
   });
 
   // A desktop pine's crown, in a form: how far out its needles reach in each of BANDS bands of height from its crown's base to its
-  // top, by points over each face; and each clump of needles but the leader, with how far its tip stands under its own top, as a
-  // share of its length: its tip is its corner furthest across from its corner nearest the middle line, where it leaves the trunk.
+  // top, by points over each face; and each clump of needles but the heart that ends in the leader, with how far its tip stands
+  // under its own top, as a share of its length: its tip is its corner furthest across from its corner nearest the middle line,
+  // where it leaves the trunk.
   function outline(form: number[], BANDS = 6) {
     const base = BASE_FRAC * REF_TALL, reach = new Array<number>(BANDS).fill(0), clumps: { hang: number; high: number }[] = [];
     const parts = partsOf(geometryOf("pine", false), form).filter((p) => p.leaf), top = Math.max(...parts.flatMap((p) => p.tris.filter((_, i) => i % 3 === 1)));
@@ -1349,7 +1350,7 @@ describe("the trees' shapes", () => {
       const { reach, clumps } = outline(form);
       for (let b = 1; b < reach.length; b++) expect(reach[b] - reach[b - 1], `${form}: band ${b}, ${reach.map((r) => r.toFixed(2))}`).toBeLessThan(0.05);
       expect(reach.indexOf(Math.max(...reach)), `${form}`).toBeLessThan(reach.length / 2);
-      expect(clumps.length).toBe(50);
+      expect(clumps.length).toBe(67);
       for (const { hang, high } of clumps) expect(hang, `${form}: a clump to ${high.toFixed(2)} m`).toBeLessThan(high > half ? 0.3 : 0.4);
     }
   });
@@ -1369,13 +1370,48 @@ describe("the trees' shapes", () => {
         if (!faces.some((t) => ray.intersectTriangle(t[0], t[1], t[2], false, hit) !== null)) sky += 1;
       }
       expect(sky / N, `${form.map((w) => w.toFixed(2))}`).toBeGreaterThan(0.4);
-      // A clump's footprint, seen from straight under it: its skin is closed, so half the area its faces cover, seen so. The leader,
-      // over the trunk, is not a clump.
+      // A clump's footprint, seen from straight under it: its skin is closed, so half the area its faces cover, seen so. The crown's
+      // heart, round the trunk and ending in the leader, is not a clump.
       const clumps = partsOf(geo, form).filter((p) => p.leaf), top = Math.max(...clumps.flatMap((p) => p.tris.filter((_, i) => i % 3 === 1)));
       for (const { tris: t } of clumps.filter((p) => !p.tris.some((v, i) => i % 3 === 1 && v === top))) {
         let under = 0;
         for (let o = 0; o < t.length; o += 9) under += Math.abs((t[o + 3] - t[o]) * (t[o + 8] - t[o + 2]) - (t[o + 5] - t[o + 2]) * (t[o + 6] - t[o])) / 4;
         expect(under / (Math.PI * reach * reach), `${form.map((w) => w.toFixed(2))}`).toBeLessThan(1 / 8);
+      }
+    }
+  });
+
+  it("show no trunk between a desktop pine's whorls from beside it: from 16 ways round, at the stage pose's height 40 m off, level with the crown's middle 40 m off, and from 24 m up 60 m off, the eye sees under a twentieth of the trunk between the crown's base and its top, in the form of every number 0, of every number 1, and those of the fixed day's first three pines", { timeout: 60000 }, () => {
+    // Whorls with gaps between them showed the trunk through the crown, so from the stage a pine read as a bare pole with discs on
+    // it (1034202: up to two thirds of it from these eyes). Now the whorls reach down over each other round a heart of
+    // needles, and what bark shows is the trunk's last few centimetres into the crown, under its lowest whorl.
+    const geo = geometryOf("pine", false), ray = new THREE.Ray(), hit = new THREE.Vector3(), base = BASE_FRAC * REF_TALL;
+    for (const form of [NONE, NONE.map(() => 1), ...byKind(fixed.trees)[0].slice(0, 3).map((t) => formOf(t) as number[])]) {
+      const all = read(geo, form).map((c) => ({ ...c, x: c.x * REF_WIDE, y: c.y * REF_TALL, z: c.z * REF_WIDE })), faces: { leaf: boolean; at: THREE.Vector3[] }[] = [];
+      for (let f = 0; f < all.length; f += 3) faces.push({ leaf: all[f + 1].leaf, at: all.slice(f, f + 3).map((c) => new THREE.Vector3(c.x, c.y, c.z)) });
+      const top = Math.max(...all.filter((c) => c.leaf).map((c) => c.y));
+      // The trunk's middle line, through the middles of its level rings of bark from a metre under the crown's base up.
+      const levels = new Map<string, Map<string, Corner>>();
+      for (const c of all) if (!c.leaf && c.y > base - 1) levels.set(c.y.toFixed(4), (levels.get(c.y.toFixed(4)) ?? new Map()).set(`${c.x.toFixed(5)},${c.z.toFixed(5)}`, c));
+      const rings = [...levels.values()].map((ring) => [...ring.values()]).filter((ring) => ring.length >= 5).map((ring) => ({ y: ring[0].y, x: mean(ring.map((c) => c.x)), z: mean(ring.map((c) => c.z)) })).sort((a, b) => a.y - b.y);
+      const middle = (y: number) => {
+        const s = rings.findIndex((r, i) => i < rings.length - 1 && y <= rings[i + 1].y), t = (y - rings[s].y) / (rings[s + 1].y - rings[s].y);
+        return new THREE.Vector3(rings[s].x + t * (rings[s + 1].x - rings[s].x), y, rings[s].z + t * (rings[s + 1].z - rings[s].z));
+      };
+      expect(rings[rings.length - 1].y, `${form}`).toBeGreaterThan(top - 1);
+      for (const [far, high] of [[40, SUNK + 8], [40, (base + REF_TALL) / 2], [60, SUNK + 24]]) for (let way = 0; way < 16; way++) {
+        const eye = new THREE.Vector3(far * Math.cos((way * Math.PI) / 8), high, far * Math.sin((way * Math.PI) / 8));
+        // A point of the middle line every 5 cm up shows the trunk where the line from the eye to it meets bark first: the trunk's
+        // own skin, in front of it.
+        let seen = 0, heights = 0;
+        for (let y = base; y < Math.min(top, rings[rings.length - 1].y); y += 0.05, heights++) {
+          const to = middle(y).sub(eye), dist = to.length();
+          ray.set(eye, to.normalize());
+          let first = Infinity, bark = false;
+          for (const face of faces) if (ray.intersectTriangle(face.at[0], face.at[1], face.at[2], false, hit) !== null && hit.distanceTo(eye) < first) [first, bark] = [hit.distanceTo(eye), !face.leaf];
+          if (first < dist && bark) seen++;
+        }
+        expect(seen / heights, `${form.map((w) => w.toFixed(2))}: from ${far} m off and ${high.toFixed(1)} m up, ${way} sixteenths round`).toBeLessThan(1 / 20);
       }
     }
   });
@@ -1483,14 +1519,14 @@ describe("the trees' shapes", () => {
     return up / seen;
   }
 
-  it("show a walker a pine's needles' lit side from under its crown, the more the further off: from 15, 20 and 30 m off, on a phone two fifths and more of the needles seen face the sky, and on a desktop, whose boughs are level to their bending tips, a sixth and more from 30 m; in the form of every number 0, of every number 1, and those of the fixed day's first three pines", { timeout: 60000 }, () => {
+  it("show a walker a pine's needles' lit side from under its crown, the more the further off: from 15, 20 and 30 m off, on a phone two fifths and more of the needles seen face the sky, and on a desktop, whose boughs slope too little to hang, a sixth and more from 30 m; in the form of every number 0, of every number 1, and those of the fixed day's first three pines", { timeout: 60000 }, () => {
     for (const phone of [false, true]) {
       const geo = geometryOf("pine", phone), name = nameOf("pine", phone), own = byKind(phone ? fixedPhone.trees : fixed.trees)[0];
       for (const form of [NONE, NONE.map(() => 1), ...own.slice(0, 3).map((t) => formOf(t) as number[])]) {
         const shares = [15, 20, 30].map((far) => fromWalk(read(geo, form), far)), at = `${name}, ${form.map((w) => w.toFixed(2))}`;
-        // A desktop's bar is lower, a sixth at 30 m where it was two fifths on average: its boughs are level, and bend down only at
-        // their tips, so a walker under them sees mostly their shaded undersides. Boughs that drooped enough to show their tops
-        // made the crown a palm from afar (e102f8b), which the outline test now forbids.
+        // A desktop's bar is lower, a sixth at 30 m where it was two fifths on average: its boughs slope down no further than the
+        // outline test lets them, so a walker under them sees mostly their shaded undersides. Boughs that drooped enough to show
+        // their tops made the crown a palm from afar (e102f8b), which the outline test now forbids.
         if (phone) expect(mean(shares), at).toBeGreaterThan(0.4);
         else expect(shares[2], at).toBeGreaterThan(1 / 6);
         // And more of them the further off: the further, the more the eye sees of the crown's tops.
