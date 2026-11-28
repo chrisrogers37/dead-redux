@@ -310,7 +310,8 @@ let seventiesPhone: typeof crowd | undefined;
 const coatedOn = (of: "desktop" | "phone") => [...SHOWS.map((show) => show[of]), ...(of === "phone" ? [(seventiesPhone ??= crowdOf(SEVENTIES, true))] : [])];
 // What the tests keep of a day's gathering on a show, as a desktop builds it, so that each is built once: its figures' numbers, its
 // seats and its people (the test of other days keeps those of SEEDED in each era's clothes as it builds them). None of a crowd's
-// corners is kept.
+// corners is kept. A test that reads SEEDED's in every era is given the time to build them itself, some 45 s, so that it passes
+// run alone as well as after that test.
 type Day = { figures: Figure[]; size: Float32Array; body: Float32Array; placed: Seat[]; who: ReturnType<typeof wardrobe> };
 const days = new Map<string, Day>();
 function keepDay(seed: number, date: string, c: typeof crowd): Day {
@@ -485,8 +486,6 @@ const viewFrom = (f: Figure, eye: number[]) => {
   const p = f.place!, middle = [p.x, p.y + 0.5 * TALL * f.size!.y, p.z], dx = eye[0] - middle[0], dz = eye[2] - middle[2], c = Math.cos(f.size!.z), s = Math.sin(f.size!.z);
   return [Math.atan2(c * dx - s * dz, s * dx + c * dz) - stageTurn(p.x, p.z, f.size!.z), Math.atan2(eye[1] - middle[1], Math.hypot(dx, dz))];
 };
-// Dresses figure `i` of crowd `c` in `to` of palette `d` where it wore `from`, as buildCrowd sets its top's colours and tones: its top
-// and its pattern's seed, its legs' tone, and its things' with the dye it holds up kept.
 // Dresses figure `i` of crowd `c` in `to` of palette `d` where it wore `from`, as buildCrowd sets its top's colours and tones: its top
 // and its pattern's seed, its legs' tone, and its things' with the dye it holds up kept.
 function redress(c: typeof crowd, i: number, d: Palette, from: Chosen, to: Chosen) {
@@ -3556,7 +3555,7 @@ describe("the crowd's shader", () => {
     }
   });
 
-  it("stands each corner as the shader does at rest, its hems opened as the shader opens them: standing, each ring of a desktop figure's legs, and of its arms from where a short sleeve ends up, is as broad in drawnOf's figure as in the shader's, and seated, each of a skirt's and a coat's as deep", () => {
+  it("stands each corner as the shader does at rest, its hems opened as the shader opens them: standing, each ring of a desktop figure's legs, and of its arms from where a short sleeve ends up, is as broad in drawnOf's figure as in the shader's, seated, each of a skirt's and a coat's as deep, and each corner of a bag and its strap where the shader stands it", () => {
     // drawnOf stands its corners with standerOf, which leaves out how a figure stands, what it holds and how it moves, so a corner
     // may stand somewhere else than the shader stands it at rest; but a stance moves the rings that the hems open whole, or, a leg's,
     // only up and down as the ground under its foot has it. So on every standing figure of the three shows' desktop crowds, ground
@@ -3624,6 +3623,28 @@ describe("the crowd's shader", () => {
       }
     }
     expect([laps["coat hem"] > 5, laps["coat thigh"] > 5, laps["coat hips"] > 2, laps["skirt hem"] > 20, laps["skirt thigh"] > 20, laps["skirt hips"] > 20]).toEqual([true, true, true, true, true, true]);
+    // And a bag and its strap, which the shader widens with the torso's belly and its shoulders (strapped), as standerOf does: on every
+    // figure of the three shows' crowds that wears one, on a desktop and a phone, unstooped, each corner stands where the shader
+    // stands it at rest, to a tenth of a millimetre, once the two are laid on one middle (a stance may move the body whole).
+    const BAG = (FORMS.PACK as string[]).indexOf("bag"), mean = (list: number[][]) => [0, 1, 2].map((j) => list.reduce((sum, q) => sum + q[j], 0) / list.length);
+    let bagged = 0, shouldered = 0, stout = 0;
+    for (const c of SHOWS.flatMap(({ desktop, phone }) => [desktop, phone])) {
+      const piece = kitOf(c).get(`${PART.PACK} ${BAG}`) as { position: Float32Array; mark: Float32Array };
+      for (const f of figuresOf(c).filter((f) => carries(f, PART.PACK as number, BAG))) {
+        const stand = standerOf(figureNumbers(f)), level = { ...f, wear: { ...f.wear, z: 0 }, place: { ...(f.place ?? flat), w: 0 } }, drawn: number[][] = [], shaded: number[][] = [];
+        for (let k = 0; k < piece.position.length / 3; k++) {
+          const m = piece.mark;
+          stand(piece, k, PART.PACK as number, BAG, out);
+          const q = put(level, { x: piece.position[3 * k], y: piece.position[3 * k + 1], z: piece.position[3 * k + 2], mark: { x: m[4 * k], y: m[4 * k + 1], z: m[4 * k + 2], w: m[4 * k + 3] } }, { beat: 0, dance: 0, still: 1 });
+          drawn.push([...out]); shaded.push([q.x, q.y, q.z]);
+        }
+        const [a, b] = [mean(drawn), mean(shaded)], off = Math.max(...drawn.map((p, k) => Math.hypot(...p.map((v, j) => v - a[j] - (shaded[k][j] - b[j])))));
+        expect([f.i, off < 1e-4]).toEqual([f.i, true]);
+        bagged += 1; shouldered += Math.abs(f.body.y - 1) > 0.05 ? 1 : 0; stout += f.body.x > 1.05 ? 1 : 0;
+      }
+    }
+    // 52 bags over the six crowds: 29 of them on shoulders more than 5 % off the standard's, and 25 on a figure over 5 % stouter.
+    expect([bagged > 40, shouldered > 20, stout > 20]).toEqual([true, true, true]);
   });
 
   it("turns a top's pattern to its colour on the whole wherever a pixel spans two of its bands, along every way they change, and softens a band's edge by a width that never comes to nothing", () => {
@@ -3847,7 +3868,7 @@ describe("the crowd's people", () => {
     }
     // The sixties and seventies wear no hoods; the nineties the most coats and hoods.
     expect((WARDROBE as [string, string, Record<string, number>][]).map(([, , w]) => w.hood)).toEqual([0, 0, 0.15, 0.35]);
-  });
+  }, 120000);
 
   it("spread their heights and builds by seed, each within its stature's and its build's range, and every build and stature has its share", () => {
     // How tall each is beside the standard figure, by stature; its girth and shoulders by build (a child's its own); its legs' length
@@ -4587,7 +4608,7 @@ describe("the crowd's shapes", () => {
       const worn = new Set(SHOWS.flatMap((s) => figuresOf(s[tier]).flatMap((f) => Object.entries(f.forms ?? {}).filter(([bit]) => carries(f, Number(bit), f.forms![Number(bit)])).map(([bit, form]) => `${bit} ${form}`))));
       for (const [part, form] of NEW_FORMS) expect([tier, part, form, worn.has(`${P[part]} ${F[part].indexOf(form)}`)]).toEqual([tier, part, form, true]);
     }
-  }, 60000);
+  }, 120000);
 
   it("stands few near figures alike in outline: over the fixed day and SEEDED, of those within 15 m of ?pose=among and of the stage's front, few have another whose outline is nearly theirs", () => {
     // Each near figure's outline alone, standing square with its arms down (standerOf, unseated), every part it wears in black, level
@@ -4687,7 +4708,7 @@ describe("the crowd's shapes", () => {
     }
     // The case comes up: cowboy hats stand within 4 m of a hand held up in these crowds, though never within BESIDE.
     expect([within, near > 10]).toEqual([0, true]);
-  });
+  }, 120000);
 
   it("keeps each new part inside its figure's reach and out of its neighbours' and the stage's column, standing at rest", () => {
     // What keeps figures apart is the parting's reach round each (reaches; the seats stand no two standing nearer than APART, two
@@ -4834,7 +4855,7 @@ describe("the crowd's shapes", () => {
       }
     }
     expect(bagged).toBeGreaterThan(300);
-  });
+  }, 120000);
 
   it("moves each new form with what it is worn on: a hat's and hair's every corner as the head's skin would move there, nodding, and a bag's and its strap's as the torso's would, widened with its belly and its shoulders", () => {
     // A figure that nods, built stout, narrow in the shoulders and with a big head, its numbers for its hair, crown and brim at the
