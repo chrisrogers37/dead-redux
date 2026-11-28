@@ -768,7 +768,7 @@ describe("the stadium's stage", () => {
   // a ray meets where it crosses the face's plane. A wing's standards stand 8.5, 9.35 and 10.2 m out from the middle and 3 m behind
   // it, and 0.8, 1.4 and 3.6 m behind and in front (stage.js WING_X, WING_Z), and its lifts are 0.35, 2.05, 3.75, 5.45 and 7.15 m up
   // (LIFT); the roof's underside is 7.95 m up, its top 8.45, and its end 9.9 m out.
-  it("stands a wing of scaffold at each side, from the ground to the roof, an open lattice: its twelve standards each a tube from the ground to the roof's underside and the outer ones, past the roof's end, to its top; along each bay of its four faces a ledger at each lift; across each bay between them a brace; and the bay open either side of the brace", () => {
+  it("stands a wing of scaffold at each side, from the ground to the roof, an open lattice: its twelve standards each a tube from the ground to the roof's underside and the outer ones, past the roof's end, to its top; along each bay of its four faces a ledger at each lift; across each bay between them a brace, the way it leans alternating from bay to bay and lift to lift; and the bay open either side of the brace", () => {
     const { built, still } = stageFor(STADIUM_DAY), colour = still.geometry!.getAttribute("color"), ray = new THREE.Raycaster();
     const grey = new THREE.Color(0x6a665f), isGrey = (i: number) => Math.abs(colour.getX(i) - grey.r) + Math.abs(colour.getY(i) - grey.g) + Math.abs(colour.getZ(i) - grey.b) < 1e-5;
     const ground = (x: number, z: number) => { const p = built.group.localToWorld(new THREE.Vector3(x, 0, z)); return height(p.x, p.z) - SHELF_Y; };
@@ -802,6 +802,11 @@ describe("the stadium's stage", () => {
           // the next's, nothing: the bay is open there.
           const y1 = LIFTS[k + 1] ?? (bay.outer ? 8.4 : 7.95), mid = (y0 + y1) / 2, off = 0.35 * (y1 - y0);
           expect([side, n, y0, "brace", bay.at(mid, bay.u), bay.at(mid - off, bay.u), bay.at(mid + off, bay.u)]).toEqual([side, n, y0, "brace", true, false, false]);
+          // The way it leans: up from the bay's first standard (the one nearer the stage's middle across, or further back along), a
+          // quarter of the way up the bay a quarter of its width from that standard; or down from it, the other way. It alternates
+          // along the wing's faces, one bay after another, and from lift to lift (stage.js wing).
+          const up = bay.at(y0 + 0.25 * (y1 - y0), bay.u - 0.25 * bay.w), down = bay.at(y0 + 0.25 * (y1 - y0), bay.u + 0.25 * bay.w);
+          expect([side, n, y0, "leans up", up, down]).toEqual([side, n, y0, "leans up", (n + k) % 2 === 0, (n + k) % 2 !== 0]);
         }
       }
     }
