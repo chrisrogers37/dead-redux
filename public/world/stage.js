@@ -262,11 +262,11 @@ function sideFill(still, mats, side, at = SIDE_AT) {
   bake(still, fill);
 }
 
-/* The backline (AMPS): each amplifier, its cabinet's face a grille and its head's a panel, facing across the stage and turned toward
-   the crowd. */
-function backline(still, dark) {
+/* The backline (AMPS, or the places `amps` lists): each amplifier, its cabinet's face a grille and its head's a panel, facing across
+   the stage and turned toward the crowd. */
+function backline(still, dark, amps = AMPS) {
   const grille = new THREE.Color(GRILLE), panel = new THREE.Color(TRUSS), [w, h, d, head] = AMP;
-  for (const { at: [x, z] } of AMPS) {
+  for (const { at: [x, z] } of amps) {
     const amp = new THREE.Group(), side = Math.sign(x);
     amp.position.set(x, FLOOR, z);
     amp.rotation.y = -side * (Math.PI / 2 - AMP_TURN);
@@ -375,26 +375,37 @@ function framed(w, h, b, edge, middle) {
      of the light panel, a ledger round it at each lift (LEG_LIFTS) and a brace across each of its faces between them.
    - At each side a wing (wing), a tower of scaffold beside the platform, from the ground to the roof: standards at WING_X by WING_Z, a
      ledger round its four faces at each lift (LIFT) and a brace across each bay of them, alternating, so its faces read as a lattice;
-     its outer standards stand past the roof's end and rise to its top, with a ledger round them there. Its inner standards stand
-     WING_X[0] m out, clear of the line along which the crowd sees the panel's end past the post from among the crowd.
+     its outer standards stand past the roof's end and rise to its top, with a ledger round them there. Under the roof the top bay's
+     braces end where the legs' top ledgers are, LEDGER / 2 under its underside, so that no corner of theirs stands in it. Its inner
+     standards stand WING_X[0] m out, clear of the line along which the crowd sees the panel's end past the post from among the crowd.
    - The roof, the roof's stage's slab and back wall made TRUSS_X m wide, as wide as the arena's truss reaches, which is as far as the
      column lets its front corners; its front the arena's lighting truss, with a clamp over each of the rig's lamps (rig.js lampOf),
      so that from every camera it shows the panel as the roof's stage does; and on its top, in its plane, its frame (roofTop).
-   - On each wing, the flown PA (hang): HANG_COLS by HANG_ROWS PA cabinets (CAB) under a bumper, HANG_TOP m up and hung on two chains
-     from the truss's end, its top's middle at HANG_AT ([x, z]), turned HANG_IN rad in toward the crowd's middle; down the hang each
-     row faces HANG_SPLAY rad further down than the one above it, from HANG_TILT, so the hang curves: its top aims up the hill, where
-     the crowd stands above the stage, and its foot at the front of the crowd. Under it, in the wing's front bay, the subwoofers
-     (subs): SUB_COLS by SUB_ROWS cabinets SUB[0] wide, SUB[1] high and SUB[2] deep on the ground, each face the PA's framed face with
-     one woofer, SUB_WOOFER of the smaller of its width and height across.
+   - On each wing, the flown PA (hang): HANG_COLS by HANG_ROWS PA cabinets (CAB) under a bumper as deep as they are, HANG_TOP m up and
+     hung on two chains from the truss's end, its top's middle at HANG_AT ([x, z]), under the truss's middle, so that it hangs in front
+     of the wing's front face, turned HANG_IN rad in toward the crowd's middle; down the hang each row hangs from the front edge of the
+     foot of the row above it and faces HANG_SPLAY rad further down, from HANG_TILT, so the hang curves: its top aims up the hill, where
+     the crowd stands above the stage, and its foot at the front of the crowd. Each cabinet's top slopes down to its back by
+     HANG_SPLAY, as a flown array's boxes are made, so that each row closes on the foot of the one above it. Under it, in the wing's
+     front bay, the subwoofers (subs): SUB_COLS by SUB_ROWS cabinets SUB[0] wide, SUB[1] high and SUB[2] deep on the ground, each face
+     the PA's framed face with one woofer, SUB_WOOFER of the smaller of its width and height across.
    - On the floor, the arena's side-fills, at FILL_AT, further out than the arena's, so that the seven of 1990 to 1992's pianist
-     stands clear of the right one from among the crowd (band-outline.ts), and the arena's backline (AMPS).
+     stands clear of the right one from among the crowd (band-outline.ts), and the arena's amplifiers (AMP) at STADIUM_AMPS, 8 m out,
+     inside the wings' inner standards, which stand where the arena's amplifiers do; the rhythm guitar's 1.5 m further forward than
+     the arena's, for 8 m out and further back it stood in front of the panel's end from the hill's path and from among the crowd,
+     and within two pixels of the 1990 to 1992 pianist from the back of the crowd on a phone (band-outline.ts).
 
-   Every tube, the hang and the subwoofers are in the stage's own shades: the truss's grey, the dark, the PA's seams and speakers. */
+   No part of it passes through another but where they are joined: a tube's end in the tube it meets, a clamp on the truss, a leg's
+   tubes round its core; and, as on the roof's stage, the platform's edge round what stands in the posts' places and the back wall's
+   head in the roof, and here the platform round the scaffold under its edge (stage.test.ts). Every tube, the hang and the
+   subwoofers are in the stage's own shades: the truss's grey, the dark, the PA's seams and speakers. */
 const STANDARD = 0.12, LEDGER = 0.1, BRACE = 0.08;
 const LEG_LIFTS = [0.35, 2.05, 3.75, 5.45, 7.15, ROOF_UNDER - LEDGER / 2];
 const WING_X = [8.5, 9.35, 10.2], WING_Z = [-3, -0.8, 1.4, 3.6], LIFT = [0.35, 2.05, 3.75, 5.45, 7.15];
-const HANG_COLS = 2, HANG_ROWS = 5, HANG_AT = [9.2, 3.95], HANG_TOP = 7.7, HANG_IN = 0.2, HANG_TILT = -0.06, HANG_SPLAY = 0.045;
+const HANG_COLS = 2, HANG_ROWS = 5, HANG_AT = [9.2, 4.5 - TRUSS_D / 2], HANG_TOP = 7.7, HANG_IN = 0.2;
+const HANG_TILT = -0.06, HANG_SPLAY = 0.045;
 const SUB = [0.68, 0.58, 0.7], SUB_COLS = 2, SUB_ROWS = 2, SUB_AT = [9.35, 3.45], SUB_WOOFER = 0.84, FILL_AT = [8, 2.7];
+const STADIUM_AMPS = [{ role: "lead", at: [-8, -1.05] }, { role: "bass", at: [-8, 0.25] }, { role: "rhythm", at: [8, 0.65] }];
 
 /* The roof's top, in its plane at ROOF_TOP, from its back to the truss's back: its frame in the truss's grey, a strip STRIP m wide
    along its back and down each end, GIRDERS across it GIRDER m wide and PURLINS along it, STRIP wide, and the dark between them. It
@@ -424,7 +435,7 @@ STILL.stadium = function stadium(still, group, { dark, stone }) {
     subs(still, group, mats, side);
     sideFill(still, mats, side, FILL_AT);
   }
-  backline(still, dark);
+  backline(still, dark, STADIUM_AMPS);
 };
 
 /* A tube `size` m square from `a` to `b` ([x, y, z] in the stage's frame), in `mat`. */
@@ -464,7 +475,7 @@ function wing(still, group, grey, side) {
   const over = ROOF_TOP - LEDGER / 2, outer = (x) => Math.abs(x) > TRUSS_X;
   for (const [[x0, z0], [x1, z1]] of faces) if (outer(x0) && outer(x1)) tube(still, grey, [x0, over, z0], [x1, over, z1], LEDGER);
   for (const [k, y0] of LIFT.entries()) for (const [n, [[x0, z0], [x1, z1]]] of faces.entries()) {
-    const y1 = Math.min(LIFT[k + 1] ?? over, outer(x0) && outer(x1) ? over : ROOF_UNDER), lean = (n + k) % 2 === 0;
+    const y1 = Math.min(LIFT[k + 1] ?? over, outer(x0) && outer(x1) ? over : ROOF_UNDER - LEDGER / 2), lean = (n + k) % 2 === 0;
     tube(still, grey, [x0, lean ? y0 : y1, z0], [x1, lean ? y1 : y0, z1], BRACE);
   }
 }
@@ -491,7 +502,8 @@ function roofTop(still, grey, dark, front) {
 }
 
 /* The flown PA at `side` (HANG_COLS and the rest): the bumper, and under it each row of cabinets hung from the front edge of the row
-   above's foot, turned down by its row's tilt; and the two chains up from the bumper to the truss's underside. */
+   above's foot, turned down by its row's tilt, each cabinet's top sloping down to its back by the splay; and the two chains up from
+   the bumper to the truss's underside. */
 function hang(still, mats, side) {
   const fly = new THREE.Group(), [w, h, d] = CAB;
   fly.position.set(side * HANG_AT[0], HANG_TOP, HANG_AT[1]);
@@ -507,7 +519,9 @@ function hang(still, mats, side) {
       box.position.set((c + 0.5 - HANG_COLS / 2) * w, middle.y, middle.z);
       box.rotation.copy(turn);
       cabinet(box, mats, 0, 0);
-      for (const m of box.children) m.position.z -= d / 2;
+      // Its box's top, in the plane through the front edge of its face's top turned down to its back by the splay.
+      const { geometry: geo, position: at } = box.children[0], p = geo.getAttribute("position");
+      for (let i = 0; i < p.count; i++) if (p.getY(i) > 0) p.setY(i, h / 2 - (d / 2 - (p.getZ(i) + at.z)) * Math.tan(HANG_SPLAY));
       bake(fly, box);
     }
     hinge = middle.clone().add(new THREE.Vector3(0, -h / 2, d / 2).applyEuler(turn));

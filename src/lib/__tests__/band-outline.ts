@@ -1127,7 +1127,10 @@ export function standsBefore(roles: string[], cams: Camera[], { date = null as s
 /* The rules every line-up keeps, as a describe block of its own: `name` is how the tests name it, and `day` (YYYY-MM-DD) a date of its
    row of lineup.js, whose roles it is. What the band is held to against the stage, it is held to on every stage it stood on
    (stagesOf); and the six, whom a show with no date has (band.js SIX), on the roof's stage that such a show stands on (stage.js), which
-   since 1990 has its own stage no show of theirs with a date stands on. */
+   since 1990 has its own stage no show of theirs with a date stands on. The lit gate (outlineRead) is held on each look the line-up
+   stood in, a stage and an era's clothes of its shows (looksOf), and not on the six with no date, as no page shows them: every page
+   hands the world its show's date, a show of the catalog's (src/components/world/data.ts worldData, from getDailyShow), main.js
+   builds that date's stage and band (main.test.ts), and no date of the six's stands on the roof's stage. */
 export function outlineChecks(name: string, day: string, bars: Bars = {}) {
   const roles = lineupOn(day).roles as string[];
   const undated = roles.join(" ") === SIX.join(" ") ? [{ stage: "roof", day: undefined, from: "", to: "" }] : [];

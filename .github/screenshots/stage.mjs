@@ -5,8 +5,9 @@
 // its stills, taken where the walk starts, do not show; and 2026-09-29, whose show is 1973-11-17, on the roof's. The Wall is taken
 // from the back of the crowd (?pose=crowd) and from among it (?pose=among), as the fixed day's stage is, and from the front of the
 // crowd, where the band's stills stand (band.mjs), in first person with the HUD's shelves put away, so the Wall is seen whole at the
-// size a visitor at the front sees it; on a desktop and on a phone. The pages only load and shoot: no 1974 show has a map yet (public/maps), so none plays, and the
-// world stands at the hour it opens on. scripts/__tests__/stage-still.test.ts holds the day to its show and the show to the Wall.
+// size a visitor at the front sees it; on a desktop and on a phone. The pages only load and shoot: no 1974 show has a map yet
+// (public/maps), so none plays, and the world stands at the hour it opens on. scripts/__tests__/stage-still.test.ts holds the day to
+// its show and the show to the Wall.
 import { bandPose } from "./band.mjs";
 
 // The days, each with its show (data/pick-schedule.json) and the stills' name. 2027-06-13's show is 1974-07-19, at Selland Arena in

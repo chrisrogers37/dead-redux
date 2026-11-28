@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import showCatalog from "../../../data/shows.json";
 import pickSchedule from "../../../data/pick-schedule.json";
 // @ts-expect-error -- three ships no types
@@ -20,8 +20,17 @@ const rows = STAGES as Row[];
 const catalog = showCatalog.map((show) => show.date);
 const picks = [...Object.values(pickSchedule.openingPicks), ...pickSchedule.rotation, ...pickSchedule.skipped.map((s) => s.show)];
 
-type Obj = { isMesh?: boolean; isInstancedMesh?: boolean; isLight?: boolean; visible: boolean; material?: { type: string; vertexColors?: boolean; emissive?: { getHex(): number } }; geometry?: Geo; matrixWorld: unknown; children: Obj[]; traverse(f: (o: Obj) => void): void };
+type Obj = { type: string; isMesh?: boolean; isInstancedMesh?: boolean; isLight?: boolean; visible: boolean; material?: { type: string; vertexColors?: boolean; emissive?: { getHex(): number } }; geometry?: Geo; matrixWorld: unknown; children: Obj[]; traverse(f: (o: Obj) => void): void };
 type Geo = { getAttribute(name: string): { count: number; array: Float32Array; getX(i: number): number; getY(i: number): number; getZ(i: number): number }; parameters?: unknown };
+
+// The still parts of the stage last built, as stage.js made them before landmarks.js merged them into the one still mesh (mergeStill):
+// each its own mesh, in the stage's frame.
+type Part = { geometry: Geo & { type: string; index: { array: ArrayLike<number> } | null }; material: { color?: { getHex(): number } }; matrix: THREE.Matrix4; updateMatrix(): void };
+const unmerged = vi.hoisted(() => ({ parts: [] as Part[] }));
+vi.mock("../../../public/world/landmarks.js", async (original) => {
+  const landmarks = await original<{ mergeStill: (group: { children: Part[] }, keep?: unknown[]) => void }>();
+  return { ...landmarks, mergeStill: (group: { children: Part[] }, keep?: unknown[]) => { unmerged.parts = [...group.children]; landmarks.mergeStill(group, keep); } };
+});
 
 // The stage as main.js builds it for a show on `date` (none: as for a show with no date), in a scene of its own.
 function stageFor(date?: string) {
@@ -61,7 +70,7 @@ const WALL = "0fd19df30e9b4913bbeb11f200e8ce316da8f55ee7f49722b7c9ff070dba3361";
 const ARENA_DAY = "1986-07-04";
 // The arena's still mesh as main built it at 1561f60, on every day of the arena's stage.
 const ARENA = "ddf088a4b63c41bb0ff7287e775d528da3521251928154df0bad39c1d6cad2af";
-// A day of the stadium's stage: 1993-03-24, at the Capital Centre, of the six of 1992 to 1995.
+// A day of the stadium's stage: 1993-03-24, at the Dean Smith Center, Chapel Hill, of the six of 1992 to 1995.
 const STADIUM_DAY = "1993-03-24";
 
 describe("the stage, by the show's date", () => {
@@ -393,13 +402,8 @@ describe("the Wall of Sound", () => {
     expect(roofs.has(key(dark))).toBe(true);
     expect([...colours(wall.still)].filter((c) => !roofs.has(c)).sort()).toEqual([key(seam), key(speaker)].sort());
     expect([Math.max(seam.r, seam.g, seam.b) < 0.05, seam.r > dark.r, speaker.r < dark.r]).toEqual([true, true, true]);
-    // And nothing else of the stage's group is new: the same meshes and lights, by kind and material, in the same order.
-    const kinds = (built: { group: Obj }) => {
-      const out: string[] = [];
-      built.group.traverse((o: Obj) => { if (o.isMesh || o.isLight) out.push(`${o.isInstancedMesh ? "instanced " : ""}${o.isLight ? "light" : o.material!.type}`); });
-      return out;
-    };
-    expect(kinds(wall.built)).toEqual(kinds(roof.built));
+    // And nothing else of the stage's group is new: the same objects, of every kind, each with the same material, in the same order.
+    expect(objects(wall.built)).toEqual(objects(roof.built));
   });
 
   // The stage's draw calls are those of the roof's stage (the still mesh is one, merged by landmarks.js mergeStill): what it adds is
@@ -409,6 +413,14 @@ describe("the Wall of Sound", () => {
     expect([triangles(), triangles(WALL_DAY)]).toEqual([136, 3000]);
   });
 });
+
+// Every object in a stage's group, in order: its kind, as three names it (a group, a mesh, an instanced mesh, a line, points, a sprite,
+// a light and the rest), and its material's where it has one; so that nothing of any kind, drawn, lit or neither, joins a stage unseen.
+function objects(built: { group: Obj }) {
+  const out: string[] = [];
+  built.group.traverse((o: Obj) => out.push(o.material ? `${o.type} ${o.material.type}` : o.type));
+  return out;
+}
 
 // The arena's stage's and the stadium's: each hangs the rig's lamps from its truss, shows the light panel as the roof's stage does,
 // stands the backline at the wings and lights nothing new (the tests of each below).
@@ -500,12 +512,7 @@ function nothingLit(date: string) {
   const roofs = colours(roof.still), others = colours(other.still);
   expect([...roofs].sort()).toEqual([0x1a1816, 0x6b4e2e, 0x8e8a82].map(key).sort());
   expect([...others].sort()).toEqual([0x1a1816, 0x6b4e2e, 0x8e8a82, 0x6a665f, 0x635c53, 0x2e2a26, 0x0b0a09].map(key).sort());
-  const kinds = (built: { group: Obj }) => {
-    const out: string[] = [];
-    built.group.traverse((o: Obj) => { if (o.isMesh || o.isLight) out.push(`${o.isInstancedMesh ? "instanced " : ""}${o.isLight ? "light" : o.material!.type}`); });
-    return out;
-  };
-  expect(kinds(other.built)).toEqual(kinds(roof.built));
+  expect(objects(other.built)).toEqual(objects(roof.built));
 }
 
 // A stage's PA, read from the still mesh's own triangles by their shades: the cabinets' faces, each framed by the seams' shade, and
@@ -545,6 +552,94 @@ function paOf(still: Obj) {
   const speakers = groups(triangles.filter((t) => [t, t + 1, t + 2].every(speaker)), () => true).map((tris) => ({ n: tris.length, middle: mean(unique(tris)), rim: unique(tris) }));
   const inside = (f: (typeof faces)[number], p: THREE.Vector3) => Math.abs(p.clone().sub(f.middle).dot(f.across)) <= f.w + 1e-6 && Math.abs(p.clone().sub(f.middle).dot(f.up)) <= f.h + 1e-6;
   return { faces, speakers, inside };
+}
+
+// A still part as a solid, convex as each of the stage's is, in the stage's frame: its corners; the ways a plane may face that parts it
+// from another solid, its faces' normals and, a flat part's, its edges' in its plane; its edges' ways; its bounds; what it is, read
+// from its shape and its shade; and of a box, whether a point is in it. A tube is a box of the truss's grey whose two lesser sides are
+// equal and its length more than twice them (a standard, a ledger, a brace, a chord or a web of the truss): its ends are the middles
+// of its end faces. A clamp is a box of the truss's grey 0.14 by 0.08 by 0.2 m; a core, a box of the posts' stone; the truss's floor,
+// a box of the dark 19.8 m long and 4 cm high; the roof, a box of the dark 19.8 m long and more than 40 cm high (its slab); the back
+// wall, one 18 m long and 7 m high; and the platform, the one cylinder.
+type Solid = { name: string; kind: string; corners: THREE.Vector3[]; normals: THREE.Vector3[]; edges: THREE.Vector3[]; bounds: THREE.Box3; ends: THREE.Vector3[]; upright: boolean; holds: (p: THREE.Vector3) => boolean };
+function solidOf(part: Part): Solid {
+  part.updateMatrix();
+  const geo = part.geometry, at = geo.getAttribute("position"), M = part.matrix, inverse = M.clone().invert();
+  const P = (i: number) => new THREE.Vector3(at.getX(i), at.getY(i), at.getZ(i)).applyMatrix4(M);
+  const corners = [...new Map(Array.from({ length: at.count }, (_, i) => P(i)).map((p) => [p.toArray().map((v: number) => v.toFixed(6)).join(" "), p])).values()];
+  const ways = (list: THREE.Vector3[], v: THREE.Vector3) => {
+    if (v.lengthSq() < 1e-12) return;
+    v.normalize();
+    if (!list.some((u) => Math.abs(Math.abs(u.dot(v)) - 1) < 1e-9)) list.push(v);
+  };
+  const index = geo.index ? Array.from(geo.index.array) : Array.from({ length: at.count }, (_, i) => i), normals: THREE.Vector3[] = [], edges: THREE.Vector3[] = [];
+  for (let t = 0; t < index.length; t += 3) {
+    const [a, b, c] = [index[t], index[t + 1], index[t + 2]].map(P);
+    ways(normals, b.clone().sub(a).cross(c.clone().sub(a)));
+    for (const [p, q] of [[a, b], [b, c], [c, a]]) ways(edges, q.clone().sub(p));
+  }
+  if (normals.length === 1) for (const e of edges) ways(normals, normals[0].clone().cross(e));
+  const box = geo.type === "BoxGeometry", { width = 0, height = 0, depth = 0 } = (geo.parameters ?? {}) as Record<string, number>;
+  const size = [width, height, depth], [s0, s1, s2] = [...size].sort((a, b) => a - b), hex = part.material.color?.getHex();
+  const near = (a: number, b: number) => Math.abs(a - b) < 1e-6;
+  const kind = geo.type === "CylinderGeometry" ? "platform"
+    : !box ? "part"
+    : hex === 0x6a665f && near(s0, s1) && s2 > 2 * s1 ? "tube"
+    : hex === 0x6a665f && near(width, 0.14) && near(height, 0.08) && near(depth, 0.2) ? "clamp"
+    : hex === 0x8e8a82 ? "core"
+    : hex === 0x1a1816 && near(width, 19.8) && near(height, 0.04) ? "truss floor"
+    : hex === 0x1a1816 && near(width, 19.8) && height > 0.4 ? "roof"
+    : hex === 0x1a1816 && near(width, 18) && near(height, 7) ? "back wall"
+    : "part";
+  const middle = new THREE.Vector3().setFromMatrixPosition(M), long = size.indexOf(s2), axis = new THREE.Vector3().setFromMatrixColumn(M, long).normalize();
+  const ends = kind === "tube" ? [-1, 1].map((k) => middle.clone().addScaledVector(axis, (k * s2) / 2)) : [];
+  const holds = (p: THREE.Vector3) => { const q = p.clone().applyMatrix4(inverse); return box && Math.abs(q.x) <= width / 2 + 1e-6 && Math.abs(q.y) <= height / 2 + 1e-6 && Math.abs(q.z) <= depth / 2 + 1e-6; };
+  const name = `${kind === "part" ? geo.type.replace("Geometry", "").toLowerCase() : kind}${box ? ` ${size.map((v) => v.toFixed(2)).join(" × ")}` : ""} at (${middle.toArray().map((v: number) => v.toFixed(2)).join(", ")})`;
+  return { name, kind, corners, normals, edges, bounds: new THREE.Box3().setFromPoints(corners), ends, upright: kind === "tube" && Math.abs(axis.y) > 1 - 1e-9, holds };
+}
+// How far two solids pass into each other: the least of their overlaps along each way a plane between them could face (each one's
+// faces' normals and the ways across an edge of each); 0 or less where they touch or stand apart.
+function overlap(a: Solid, b: Solid) {
+  const ways = [...a.normals, ...b.normals];
+  for (const e of a.edges) for (const f of b.edges) { const n = e.clone().cross(f); if (n.lengthSq() > 1e-10) ways.push(n.normalize()); }
+  const span = (ps: THREE.Vector3[], n: THREE.Vector3) => { const d = ps.map((p) => p.dot(n)); return [Math.min(...d), Math.max(...d)]; };
+  let least = Infinity;
+  for (const n of ways) {
+    const [a0, a1] = span(a.corners, n), [b0, b1] = span(b.corners, n);
+    least = Math.min(least, Math.min(a1, b1) - Math.max(a0, b0));
+    if (least <= 0) break;
+  }
+  return least;
+}
+// How far a part may stand into another and only touch it: a tenth of a millimetre. A part that rests on another shares a plane with
+// it, a cabinet on a cabinet, an amplifier on the floor or a standard's top under the roof, and overlaps it by no more than the
+// float's error.
+const SEATED = 1e-4;
+// The joints the stadium's parts are built to meet at, each part standing into the other: each named, and found of the two parts
+// either way round.
+const JOINTS: [string, (a: Solid, b: Solid, all: Solid[]) => boolean][] = [
+  ["a tube's end in the tube it meets, where a clamp holds it: a ledger's or a brace's in its standard, a brace's in the ledger it leaves, a web's in its chord", (a, b) => a.kind === "tube" && b.kind === "tube" && a.ends.some(b.holds)],
+  ["two tubes' ends in one standard, each clamped to it beside the other: a leg's ledgers and braces at its corners", (a, b, all) => a.kind === "tube" && b.kind === "tube" && all.some((c) => c.upright && c !== a && c !== b && a.ends.some(c.holds) && b.ends.some(c.holds))],
+  ["a leg's tubes round its core, the posts' stone, which fills the post's place between them", (a, b) => a.kind === "core" && b.kind === "tube" && b.ends.every((p) => Math.abs(p.x - a.bounds.getCenter(new THREE.Vector3()).x) <= 0.3 + 1e-6 && Math.abs(p.z - a.bounds.getCenter(new THREE.Vector3()).z) <= 0.3 + 1e-6)],
+  ["a clamp on the truss, through the floor between its bottom chords", (a, b) => a.kind === "clamp" && b.kind === "truss floor"],
+  ["the platform's edge round the scaffold under its floor: round the legs, in the posts' places, as round the posts, and round the wings' standards, ledgers and braces at its side", (a, b) => a.kind === "platform" && (b.kind === "tube" || b.kind === "core")],
+  ["the back wall's head in the roof, as on the roof's stage", (a, b) => a.kind === "back wall" && b.kind === "roof"],
+];
+// What of the stadium's still parts passes through what: every two parts that pass into each other by more than SEATED, as the joint
+// they meet at (JOINTS), or, where they meet at none, named.
+function throughOf(date: string) {
+  stageFor(date);
+  const parts = unmerged.parts.map(solidOf), met = new Map(JOINTS.map(([name]) => [name, 0])), loose: string[] = [];
+  for (let i = 0; i < parts.length; i++) for (let j = i + 1; j < parts.length; j++) {
+    const [a, b] = [parts[i], parts[j]];
+    if (!a.bounds.intersectsBox(b.bounds)) continue;
+    const depth = overlap(a, b);
+    if (depth <= SEATED) continue;
+    const joint = JOINTS.find(([, meets]) => meets(a, b, parts) || meets(b, a, parts));
+    if (joint) met.set(joint[0], met.get(joint[0])! + 1);
+    else loose.push(`${a.name} and ${b.name}, ${(depth * 100).toFixed(1)} cm`);
+  }
+  return { parts, met, loose };
 }
 
 describe("the arena's stage", () => {
@@ -689,7 +784,7 @@ describe("the stadium's stage", () => {
   });
 
   // The column's top is the roof's stage's top already, so the roof can be broader but no higher: the scaffold reaches out to the sides.
-  it("stands inside the stage's column, which the walk, the camera and the crowd keep out of (ground.js STAGE_COLUMN): its furthest corner, the roof's front corner over the wing, 10.89 m from the stage's centre, under the 10.95, and its top the roof's stage's, which is the column's", () => {
+  it("stands inside the stage's column, which the walk, the camera and the crowd keep out of (ground.js STAGE_COLUMN): its furthest corner, the outer front corner of a wing's outer front standard, 10.89 m from the stage's centre, under the 10.95, and its top the roof's stage's, which is the column's", () => {
     const at = corners(stageFor(STADIUM_DAY).still), roof = corners(stageFor().still);
     const far = Math.max(...at.map((p) => Math.hypot(p.x, p.z))), top = Math.max(...at.map((p) => p.y));
     expect([far < STAGE_COLUMN.r, Math.round(far * 100) / 100]).toEqual([true, 10.89]);
@@ -767,7 +862,8 @@ describe("the stadium's stage", () => {
   // The scaffold reads as a scaffold by its tubes, read here by rays toward each of a wing's faces, square to it, from 2 m out: the grey
   // a ray meets where it crosses the face's plane. A wing's standards stand 8.5, 9.35 and 10.2 m out from the middle and 3 m behind
   // it, and 0.8, 1.4 and 3.6 m behind and in front (stage.js WING_X, WING_Z), and its lifts are 0.35, 2.05, 3.75, 5.45 and 7.15 m up
-  // (LIFT); the roof's underside is 7.95 m up, its top 8.45, and its end 9.9 m out.
+  // (LIFT); the roof's underside is 7.95 m up, its top 8.45, and its end 9.9 m out, and under it the top bay's braces end at 7.9 m, where
+  // the legs' top ledgers are.
   it("stands a wing of scaffold at each side, from the ground to the roof, an open lattice: its twelve standards each a tube from the ground to the roof's underside and the outer ones, past the roof's end, to its top; along each bay of its four faces a ledger at each lift; across each bay between them a brace, the way it leans alternating from bay to bay and lift to lift; and the bay open either side of the brace", () => {
     const { built, still } = stageFor(STADIUM_DAY), colour = still.geometry!.getAttribute("color"), ray = new THREE.Raycaster();
     const grey = new THREE.Color(0x6a665f), isGrey = (i: number) => Math.abs(colour.getX(i) - grey.r) + Math.abs(colour.getY(i) - grey.g) + Math.abs(colour.getZ(i) - grey.b) < 1e-5;
@@ -800,7 +896,7 @@ describe("the stadium's stage", () => {
           expect([side, n, y0, "ledger", bay.at(y0, bay.u)]).toEqual([side, n, y0, "ledger", true]);
           // The brace across the bay, through its middle; and either side of it, a fifth of the way from the lift's ledger and from
           // the next's, nothing: the bay is open there.
-          const y1 = LIFTS[k + 1] ?? (bay.outer ? 8.4 : 7.95), mid = (y0 + y1) / 2, off = 0.35 * (y1 - y0);
+          const y1 = LIFTS[k + 1] ?? (bay.outer ? 8.4 : 7.9), mid = (y0 + y1) / 2, off = 0.35 * (y1 - y0);
           expect([side, n, y0, "brace", bay.at(mid, bay.u), bay.at(mid - off, bay.u), bay.at(mid + off, bay.u)]).toEqual([side, n, y0, "brace", true, false, false]);
           // The way it leans: up from the bay's first standard (the one nearer the stage's middle across, or further back along), a
           // quarter of the way up the bay a quarter of its width from that standard; or down from it, the other way. It alternates
@@ -842,8 +938,21 @@ describe("the stadium's stage", () => {
     }
   });
 
-  it("stands the arena's backline at the wings: the lead guitar's and the bass's amplifiers at the crowd's left and the rhythm guitar's at its right, each a grille under a head, facing across the stage and turned to the crowd, and none in front of the band", () => {
+  it("stands the arena's amplifiers at the wings, inside the wings' inner standards: the lead guitar's and the bass's at the crowd's left and the rhythm guitar's at its right, each a grille under a head, facing across the stage and turned to the crowd, and none in front of the band", () => {
     backlineAtWings(STADIUM_DAY);
+  });
+
+  // Each still part, read from its own mesh before the merge, is a solid, and two pass through each other where they overlap by more
+  // than SEATED along every way that could part them; what rests on another only touches it. Of every part of the stadium's stage,
+  // the wings' standards, ledgers and braces, the legs and their cores, the truss, its floor and its clamps, the roof and its frame,
+  // the back wall, the flown PA, its bumpers and chains, the subwoofers, the side-fills, the amplifiers, every face and speaker on
+  // them, and the platform: every two that pass through each other meet at a joint the stage is built with (JOINTS), and each joint
+  // is met as often as the stage has it.
+  it("passes no part through another but where they are joined: a tube's end in the tube it meets, two tubes' ends in one standard, a leg's tubes round its core and a clamp on the truss; and, as on the roof's stage, the platform's edge round what stands in it and the back wall's head in the roof", () => {
+    const { parts, met, loose } = throughOf(STADIUM_DAY);
+    expect(loose).toEqual([]);
+    // Of 686 parts: the legs' 48 tubes each round its core, and a clamp over each of the rig's 8 lamps.
+    expect([parts.length, ...met.values()]).toEqual([686, 1612, 164, 2 * 48, 8, 47, 1]);
   });
 
   // Over the band the roof, as the roof's stage's, at the same height, which is the column's top, but broader: from end to end the
