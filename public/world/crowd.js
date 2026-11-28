@@ -1159,8 +1159,6 @@ export const seedOf = (i) => Math.imul(i + 1, 0x9e3779b1) >>> 24;
 /* A figure's own draw, 0 to 1, from its place in the seats' order, for which of the colours as near as each other it wears (dressFor). */
 export const dressPick = (i) => stream(0xc2b2ae35 * (i + 1))();
 
-/* What a figure can be, each list a choice made on its own with these weights, so the people there can be are the product of the
-   lists and not their sum. */
 /* How a crowd wears its hair and what it wears on its head, by the show's era (eraOn, as the clothes are; the 1980s' where no date is
    given), each [from, to, { hair, head }], lists of choices as CHOICES' are. Most go bareheaded in every era, more in the seventies
    and the eighties. The late sixties let their hair down loose over their shoulders, or wear it long behind, maned or in braids, and
@@ -1192,6 +1190,8 @@ export const HEADWEAR = [
 ];
 /* The headwear a show on `date` wears (HEADWEAR), as eraOn finds it: the eighties' where no date is given. */
 export const headwearOn = (date) => (date ? eraOn(HEADWEAR, date) : HEADWEAR[2])[2];
+/* What a figure can be, each list a choice made on its own with these weights, so the people there can be are the product of the
+   lists and not their sum. */
 export const CHOICES = {
   stature: [["child", 6], ["teen", 4], ["short", 22], ["mid", 43], ["tall", 25]],
   build: [["slight", 22], ["average", 32], ["stout", 16], ["broad", 14], ["pear", 16]],

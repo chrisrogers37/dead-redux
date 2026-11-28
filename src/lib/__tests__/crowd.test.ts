@@ -72,7 +72,7 @@ const phone = buildCrowd(new THREE.Scene(), { count: 150, path, line, landmarks,
 const hills = [crowd, buildCrowd(new THREE.Scene(), { count: Infinity, path, line, landmarks: [] }),
   buildCrowd(new THREE.Scene(), { count: Infinity, path, line, landmarks: cubes([[18, 10], [33, -16], [46, 5]]) })];
 // Each crowd's seats, as buildCrowd handed them to parting(), and its people.
-const placedOf = new Map([crowd, phone, hills[1], hills[2]].map((c, k) => [c, kept.placed[k]])), dateOf = new Map<typeof crowd, string>();
+const placedOf = new Map([crowd, phone, hills[1], hills[2]].map((c, k) => [c, kept.placed[k]])), dateOf = new WeakMap<typeof crowd, string>();
 // Three shows' own hills, each named by its date (a place in a list moves as shows are added): the landmarks its songs raise, placed as
 // main.js places them, and the crowd among them as a desktop draws it and as a phone does. The fixed day's second set opens at track
 // 7; the maps do not say where another show's does, so it is taken to open partway, as trees.test.ts takes it.
@@ -1915,11 +1915,11 @@ describe("the crowd's shader", () => {
     const all = Object.values(counted).reduce((sum, n) => sum + n, 0), short = counted.short ?? 0, under = counted["short under"] ?? 0;
     const tenth = Object.entries(counted).filter(([kind]) => kind.endsWith(" 0.1")).reduce((sum, [, n]) => sum + n, 0);
     expect([all > 15000, tenth > 0.01 * all, (short + under) / all < 0.005, under / all < 0.001]).toEqual([true, true, true, true]);
-    // And they are many of a kind: 25.3 % wear the colours they were dealt, 95.6 % of those dealt a patterned top wear one still,
-    // and 17.8 % of them wear the same three colours as another of their crowd, and 17.8 % of those below the quarter (7.6 %) the
-    // same as another such. Where each took the first that stood apart, whoever wore it, it was 45.5 % of them; where those below
-    // the quarter took their era's best, 25.2 % of those; and where a patterned top gave to plain as soon as to another pattern,
-    // 89.5 % kept one.
+    // And they are many of a kind: 24.8 % wear the colours they were dealt, 95.2 % of those dealt a patterned top wear one still,
+    // and 17.2 % of them wear the same three colours as another of their crowd, and 11.9 % of those below the quarter (7.1 %) the
+    // same as another such. (Before the hair and the hats were dealt by era, 25.3 %, 95.6 %, 17.8 %, and 17.8 % of 7.6 %. There,
+    // where each took the first that stood apart, whoever wore it, it was 45.5 % of them; where those below the quarter took their
+    // era's best, 25.2 % of those; and where a patterned top gave to plain as soon as to another pattern, 89.5 % kept one.)
     expect({ keeps: keeps / all > 0.2, patterns: patternKept / patterned > 0.95, twins: twins / all < 0.2, hard: hard / all < 0.1, hardTwins: hardTwins / hard < 0.2 })
       .toEqual({ keeps: true, patterns: true, twins: true, hard: true, hardTwins: true });
     expect(Object.keys(least).length).toBe(SEEDED.length * ERA_SHOWS.length * 2 * HOURS.length);
