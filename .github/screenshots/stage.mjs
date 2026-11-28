@@ -1,10 +1,11 @@
 // The stage's stills on a day of the Wall of Sound (public/world/stage.js STAGES). This file shoots only the Wall's day. Of the era
 // table's other stages, the arena's stands on two of the shoot's days, which are shot elsewhere in shoot.mjs: the fixed day, whose show
 // is 1986-07-04, in its stills of the stage, the crowd and the band; and 2026-05-10, whose show is the catalog's 1977-XX-XX, a 1977
-// recording from various venues. The shoot's other days stand on the roof's stage. The Wall is taken from the back of the crowd
-// (?pose=crowd) and from among it (?pose=among), as the fixed day's stage is, and from the front of the crowd, where the band's stills
-// stand (band.mjs), in first person with the HUD's shelves put away, so the Wall is seen whole at the size a visitor at the front sees
-// it; on a desktop and on a phone. The pages only load and shoot: no 1974 show has a map yet (public/maps), so none plays, and the
+// recording from various venues. Of the shoot's other days, 2026-03-01, whose show is 1992-06-29, stands on the stadium's stage, which
+// its stills, taken where the walk starts, do not show; and 2026-09-29, whose show is 1973-11-17, on the roof's. The Wall is taken
+// from the back of the crowd (?pose=crowd) and from among it (?pose=among), as the fixed day's stage is, and from the front of the
+// crowd, where the band's stills stand (band.mjs), in first person with the HUD's shelves put away, so the Wall is seen whole at the
+// size a visitor at the front sees it; on a desktop and on a phone. The pages only load and shoot: no 1974 show has a map yet (public/maps), so none plays, and the
 // world stands at the hour it opens on. scripts/__tests__/stage-still.test.ts holds the day to its show and the show to the Wall.
 import { bandPose } from "./band.mjs";
 

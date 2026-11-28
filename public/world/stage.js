@@ -8,15 +8,15 @@ import { BEAMS, buildRig, lampOf } from "./rig.js";
 
 /* The stage, on its shelf at the island's north-east edge: a platform whose open front faces the island's middle (ground.js), and on
    it the stage of the show's era (STAGES): a roof on two posts over a back wall, with a PA stack at each side; in 1974, the Wall
-   of Sound; or, from 1975 to 1989, an arena's stage, with a lighting truss, flown PA and a backline; a light panel that plays the
-   sky's liquid light; a light; the rig's beams under the roof's front edge (rig.js); and the band (band.js): the line-up that played
-   the show (lineup.js), five to seven players, lit, dressed in their era's colours and faceless, never likenesses, in its roles (two
-   guitars and a bass, one or two drummers, and the organ, the keys, the piano and a singer as its era had them), with their
-   instruments and the stage's furniture. */
+   of Sound; from 1975 to 1989, an arena's stage, with a lighting truss, flown PA and a backline; or, from 1990, a stadium's stage,
+   a roof on a scaffold with the PA flown on its wings; a light panel that plays the sky's liquid light; a light; the rig's beams
+   under the roof's front edge (rig.js); and the band (band.js): the line-up that played the show (lineup.js), five to seven players,
+   lit, dressed in their era's colours and faceless, never likenesses, in its roles (two guitars and a bass, one or two drummers, and
+   the organ, the keys, the piano and a singer as its era had them), with their instruments and the stage's furniture. */
 
 /* The walk's reach round the stage and the column the third-person camera keeps out of, STAGE_REACH and STAGE_COLUMN, are ground.js's:
-   they follow the platform's edge, the PA stacks', the Wall's and the arena's truss's outer corners and the tops of the roof, the Wall
-   and the arena's truss built here. */
+   they follow the platform's edge, the PA stacks', the Wall's, the arena's truss's and the stadium's wings' outer corners and the tops
+   of the roof, the Wall, the arena's truss and the stadium's roof built here. */
 /* Where the show sounds from: over the platform's centre, 2 m above the shelf, which puts it 0.8 m above the platform's floor (1.2 m
    up); and the way its sound faces: the stage's own. */
 export const STAGE_SOUND = { x: STAGE[0], y: SHELF_Y + 2, z: STAGE[1], facing: [Math.sin(FACING), 0, Math.cos(FACING)] };
@@ -30,8 +30,10 @@ export const FLOOR = 1.2, FLOOR_R = 9, FLOOR_SIDES = 16;
    [from, to, stage], both dates the row's own, in date order and with no two overlapping, and a date takes the last row that starts on
    or before it. "roof" is the roof on its two posts, the back wall and the PA stacks, which every era stood on before this table;
    "wall" is the Wall of Sound; "arena" is the arena years' stage, an arena rock show's: the roof's, its front a lighting truss, its
-   PA flown at its sides, with side-fills and a backline on its floor. A show with no date stands on the roof's stage, as it does on
-   the six (band.js SIX).
+   PA flown at its sides, with side-fills and a backline on its floor; "stadium" is the stadium years' stage, a stadium rock show's of
+   the early nineties: a broader roof on a scaffold, its front the arena's lighting truss, its PA flown on the scaffold's wings, with
+   subwoofers under it, and the arena's side-fills and backline. A show with no date stands on the roof's stage, as it does on the six
+   (band.js SIX).
 
    The Wall's dates are Wikipedia's "Wall of Sound (Grateful Dead)" (https://en.wikipedia.org/wiki/Wall_of_Sound_(Grateful_Dead), read
    2026-11-26): the completed Wall's touring debut, at the Cow Palace on March 23, 1974, to the shows at Winterland of October 16 to 20,
@@ -43,14 +45,17 @@ export const FLOOR = 1.2, FLOOR_R = 9, FLOOR_SIDES = 16;
    one era of the stage, 1975 and 1976 folded in with 1977 to 1989. No source here dates a change of the stage's gear inside it or at
    its end; its edges are the Wall's last show and the year's turn, and both fall between two of the catalog's shows, so they move
    none: after the Wall's last, 1974-10-20, the catalog's next is 1974-12-01 (a studio date), then 1975's; its last show of 1989 is
-   1989-12-31 (Oakland-Alameda County Coliseum), and its next 1990-02-25, at the same hall, which stands on the roof's stage until
-   the nineties have a stage of their own. The table's first row starts on the line-up table's first day, and its last ends on the
-   band's last show. */
+   1989-12-31 (Oakland-Alameda County Coliseum), and its next 1990-02-25, at the same hall.
+
+   The stadium's row runs from the year's turn to the band's last show: the years the research reads as the summer stadium tours and
+   the big arenas, 1990 to 1995, as one era of the stage. Its edges are the catalog's (data/shows.json): its first show is 1990-02-25,
+   at the Oakland-Alameda County Coliseum, the first after the arena's last, and its last 1995-07-09, at Soldier Field in Chicago, the
+   band's last; 430 shows. The table's first row starts on the line-up table's first day, and its last ends on the band's last show. */
 export const STAGES = [
   ["1965-06-01", "1974-03-22", "roof"],
   ["1974-03-23", "1974-10-20", "wall"],
   ["1974-10-21", "1989-12-31", "arena"],
-  ["1990-01-01", "1995-07-09", "roof"],
+  ["1990-01-01", "1995-07-09", "stadium"],
 ];
 
 /* The stage of a show on `date` (YYYY-MM-DD): its row of STAGES, as { from, to, stage }. */
@@ -243,17 +248,23 @@ STILL.arena = function arena(still, group, { dark, stone }) {
       still.add(mesh(new THREE.BoxGeometry(0.04, drop, 0.04), dark, hook.x, hook.y + drop / 2, hook.z));
     }
     bake(still, fly);
-
-    /* The side-fill, facing across the stage. */
-    const fill = new THREE.Group();
-    fill.position.set(side * SIDE_AT[0], FLOOR, SIDE_AT[1]);
-    fill.rotation.y = -side * Math.PI / 2;
-    for (let c = 0; c < SIDE_COLS; c++) for (let r = 0; r < SIDE_ROWS; r++) cabinet(fill, mats, (c + 0.5 - SIDE_COLS / 2) * CAB[0], (r + 0.5) * CAB[1]);
-    bake(still, fill);
+    sideFill(still, mats, side);
   }
+  backline(still, dark);
+};
 
-  /* The backline: each amplifier, its cabinet's face a grille and its head's a panel, facing across the stage and turned toward the
-     crowd. */
+/* The side-fill at one side (SIDE_AT), on the floor at its wing, facing across the stage. */
+function sideFill(still, mats, side, at = SIDE_AT) {
+  const fill = new THREE.Group();
+  fill.position.set(side * at[0], FLOOR, at[1]);
+  fill.rotation.y = -side * Math.PI / 2;
+  for (let c = 0; c < SIDE_COLS; c++) for (let r = 0; r < SIDE_ROWS; r++) cabinet(fill, mats, (c + 0.5 - SIDE_COLS / 2) * CAB[0], (r + 0.5) * CAB[1]);
+  bake(still, fill);
+}
+
+/* The backline (AMPS): each amplifier, its cabinet's face a grille and its head's a panel, facing across the stage and turned toward
+   the crowd. */
+function backline(still, dark) {
   const grille = new THREE.Color(GRILLE), panel = new THREE.Color(TRUSS), [w, h, d, head] = AMP;
   for (const { at: [x, z] } of AMPS) {
     const amp = new THREE.Group(), side = Math.sign(x);
@@ -263,7 +274,7 @@ STILL.arena = function arena(still, group, { dark, stone }) {
     amp.add(face(framed(w, h, 0.06, dark.color, grille), 0, h / 2, d / 2 + FACE), face(framed(w, head, 0.08, dark.color, panel), 0, h + head / 2, d / 2 - 0.05 + FACE));
     bake(still, amp);
   }
-};
+}
 
 /* A face (framed) as a mesh at (x, y, z), its colours its corners'. */
 const face = (geo, x, y, z) => mesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), x, y, z);
@@ -350,4 +361,177 @@ function framed(w, h, b, edge, middle) {
   geo.setAttribute("color", new THREE.Float32BufferAttribute(at.flatMap((_, k) => (k < 4 ? edge : middle).toArray()), 3));
   geo.setIndex([0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7, 4, 5, 6, 4, 6, 7]);
   return geo;
+}
+
+/* ---------- the stadium years ---------- */
+
+/* The stadium's stage, in the stage's own frame: a roof on a scaffold, an open frame of tubes in the truss's grey, at the front of the
+   platform and at its sides, read from the hill by its wings and its roof's frame. The column the walk and the camera keep out of
+   (ground.js STAGE_COLUMN) holds it, 10.95 m round and its top the roof's: so the roof is no higher than the roof's stage's, and the
+   scaffold reaches out to its sides, not up.
+
+   - A scaffold's tubes: its standards (upright) STANDARD m square, its ledgers (level) LEDGER and its braces (across a bay) BRACE.
+   - In each post's place a leg (leg): four standards at the post's corners round the post's own stone, which hides what the post hid
+     of the light panel, a ledger round it at each lift (LEG_LIFTS) and a brace across each of its faces between them.
+   - At each side a wing (wing), a tower of scaffold beside the platform, from the ground to the roof: standards at WING_X by WING_Z, a
+     ledger round its four faces at each lift (LIFT) and a brace across each bay of them, alternating, so its faces read as a lattice;
+     its outer standards stand past the roof's end and rise to its top, with a ledger round them there. Its inner standards stand
+     WING_X[0] m out, clear of the line along which the crowd sees the panel's end past the post from among the crowd.
+   - The roof, the roof's stage's slab and back wall made TRUSS_X m wide, as wide as the arena's truss reaches, which is as far as the
+     column lets its front corners; its front the arena's lighting truss, with a clamp over each of the rig's lamps (rig.js lampOf),
+     so that from every camera it shows the panel as the roof's stage does; and on its top, in its plane, its frame (roofTop).
+   - On each wing, the flown PA (hang): HANG_COLS by HANG_ROWS PA cabinets (CAB) under a bumper, HANG_TOP m up and hung on two chains
+     from the truss's end, its top's middle at HANG_AT ([x, z]), turned HANG_IN rad in toward the crowd's middle; down the hang each
+     row faces HANG_SPLAY rad further down than the one above it, from HANG_TILT, so the hang curves: its top aims up the hill, where
+     the crowd stands above the stage, and its foot at the front of the crowd. Under it, in the wing's front bay, the subwoofers
+     (subs): SUB_COLS by SUB_ROWS cabinets SUB[0] wide, SUB[1] high and SUB[2] deep on the ground, each face the PA's framed face with
+     one woofer, SUB_WOOFER of the smaller of its width and height across.
+   - On the floor, the arena's side-fills, at FILL_AT, further out than the arena's, so that the seven of 1990 to 1992's pianist
+     stands clear of the right one from among the crowd (band-outline.ts), and the arena's backline (AMPS).
+
+   Every tube, the hang and the subwoofers are in the stage's own shades: the truss's grey, the dark, the PA's seams and speakers. */
+const STANDARD = 0.12, LEDGER = 0.1, BRACE = 0.08;
+const LEG_LIFTS = [0.35, 2.05, 3.75, 5.45, 7.15, ROOF_UNDER - LEDGER / 2];
+const WING_X = [8.5, 9.35, 10.2], WING_Z = [-3, -0.8, 1.4, 3.6], LIFT = [0.35, 2.05, 3.75, 5.45, 7.15];
+const HANG_COLS = 2, HANG_ROWS = 5, HANG_AT = [9.2, 3.95], HANG_TOP = 7.7, HANG_IN = 0.2, HANG_TILT = -0.06, HANG_SPLAY = 0.045;
+const SUB = [0.68, 0.58, 0.7], SUB_COLS = 2, SUB_ROWS = 2, SUB_AT = [9.35, 3.45], SUB_WOOFER = 0.84, FILL_AT = [8, 2.7];
+
+/* The roof's top, in its plane at ROOF_TOP, from its back to the truss's back: its frame in the truss's grey, a strip STRIP m wide
+   along its back and down each end, GIRDERS across it GIRDER m wide and PURLINS along it, STRIP wide, and the dark between them. It
+   is tiles laid edge to edge over the slab, whose top is SKIN m under them, so its frame reads from the hill and from among the crowd,
+   who look down on it, as a frame and not a slab, and none of it stands proud of the roof: every tile faces up, away from the stage
+   light under the roof, which lights none of it (a strip a centimetre proud, its sides lit from under the roof, drew a bright broken
+   line along each girder from the stage pose). The girders are wider than the purlins because they run across the view, which sees
+   them foreshortened: at the purlins' width they broke into dashes from among the crowd. */
+const SKIN = 0.01, STRIP = 0.15, GIRDER = 0.25, GIRDERS = [-3.1, -1.7, -0.3, 1.1, 2.5], PURLINS = [0, 3, 6, 8.5];
+
+/* The stadium's stage (STANDARD and the rest): the legs, the roof and its frame, the back wall, the truss and its clamps, and at each
+   side the wing, the flown PA, the subwoofers and the side-fill; and the backline. */
+STILL.stadium = function stadium(still, group, { dark, stone }) {
+  const grey = new THREE.MeshLambertMaterial({ color: TRUSS, flatShading: true });
+  const mats = { dark, seam: new THREE.Color(SEAM), speaker: new THREE.MeshLambertMaterial({ color: SPEAKER, flatShading: true }) };
+  for (const x of [-8, 8]) leg(still, grey, stone, x);
+  const front = [4.5 - TRUSS_D, 4.5], under = ROOF_UNDER - CLAMP[2] + CHORD / 2, skin = ROOF_TOP - SKIN;
+  still.add(mesh(new THREE.BoxGeometry(2 * TRUSS_X, skin - ROOF_UNDER, 9 - TRUSS_D), dark, 0, (ROOF_UNDER + skin) / 2, -TRUSS_D / 2));
+  roofTop(still, grey, dark, front[0]);
+  still.add(mesh(new THREE.BoxGeometry(18, 7, 0.4), dark, 0, 4.7, -4.3));
+  truss(still, grey, -TRUSS_X, TRUSS_X, front, [ROOF_UNDER, ROOF_TOP], ["front", "top"]);
+  still.add(mesh(new THREE.BoxGeometry(2 * TRUSS_X, CHORD / 2, TRUSS_D - 2 * CHORD), dark, 0, ROOF_UNDER + CHORD / 4, (front[0] + front[1]) / 2));
+  for (let i = 0; i < BEAMS; i++) still.add(mesh(new THREE.BoxGeometry(CLAMP[0], CHORD, CLAMP[1]), grey, lampOf(i).x, under, lampOf(i).z));
+  for (const side of [-1, 1]) {
+    wing(still, group, grey, side);
+    hang(still, mats, side);
+    subs(still, group, mats, side);
+    sideFill(still, mats, side, FILL_AT);
+  }
+  backline(still, dark);
+};
+
+/* A tube `size` m square from `a` to `b` ([x, y, z] in the stage's frame), in `mat`. */
+function tube(still, mat, a, b, size) {
+  const from = new THREE.Vector3(...a), along = new THREE.Vector3(...b).sub(from);
+  const m = mesh(new THREE.BoxGeometry(size, size, along.length()), mat, ...from.clone().addScaledVector(along, 0.5).toArray());
+  m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), along.normalize());
+  still.add(m);
+}
+
+/* The ground's height over the shelf at (x, z) in the stage's frame, which there is 3 to 14 cm. */
+const groundAt = (group, x, z) => { const p = group.localToWorld(new THREE.Vector3(x, 0, z)); return height(p.x, p.z) - SHELF_Y; };
+
+/* A leg of scaffold in the post at `x`'s place (STANDARD and the rest). */
+function leg(still, grey, stone, x) {
+  const r = 0.3, z = 4, s = r - STANDARD / 2, l = r - LEDGER / 2, b = r - BRACE / 2;
+  still.add(mesh(new THREE.BoxGeometry(2 * r - 0.04, ROOF_UNDER, 2 * r - 0.04), stone, x, ROOF_UNDER / 2, z));
+  for (const dx of [-s, s]) for (const dz of [-s, s]) tube(still, grey, [x + dx, 0, z + dz], [x + dx, ROOF_UNDER, z + dz], STANDARD);
+  for (const [k, y] of LEG_LIFTS.entries()) {
+    for (const dz of [-l, l]) tube(still, grey, [x - s, y, z + dz], [x + s, y, z + dz], LEDGER);
+    for (const dx of [-l, l]) tube(still, grey, [x + dx, y, z - s], [x + dx, y, z + s], LEDGER);
+    if (k + 1 === LEG_LIFTS.length) continue;
+    const up = k % 2 ? -1 : 1, y1 = LEG_LIFTS[k + 1];
+    for (const dz of [-b, b]) tube(still, grey, [x - s * up, y, z + dz], [x + s * up, y1, z + dz], BRACE);
+    for (const dx of [-b, b]) tube(still, grey, [x + dx, y, z - s * up], [x + dx, y1, z + s * up], BRACE);
+  }
+}
+
+/* The wing at `side` (WING_X and the rest): its standards from the ground, to the roof's underside under the roof and to its top past
+   its end; at each lift a ledger along each bay of its front, its back and its two sides, and over the roof the outer standards'; and
+   in each bay of each face between two lifts a brace, the way it leans alternating from bay to bay and lift to lift. */
+function wing(still, group, grey, side) {
+  const xs = WING_X.map((x) => side * x), front = WING_Z.length - 1, top = (x) => (Math.abs(x) > TRUSS_X ? ROOF_TOP : ROOF_UNDER);
+  const faces = [...[0, front].flatMap((j) => xs.slice(1).map((x, i) => [[xs[i], WING_Z[j]], [x, WING_Z[j]]])), ...[xs[0], xs.at(-1)].flatMap((x) => WING_Z.slice(1).map((z, j) => [[x, WING_Z[j]], [x, z]]))];
+  for (const x of xs) for (const z of WING_Z) tube(still, grey, [x, groundAt(group, x, z), z], [x, top(x), z], STANDARD);
+  for (const y of LIFT) for (const [[x0, z0], [x1, z1]] of faces) tube(still, grey, [x0, y, z0], [x1, y, z1], LEDGER);
+  const over = ROOF_TOP - LEDGER / 2, outer = (x) => Math.abs(x) > TRUSS_X;
+  for (const [[x0, z0], [x1, z1]] of faces) if (outer(x0) && outer(x1)) tube(still, grey, [x0, over, z0], [x1, over, z1], LEDGER);
+  for (const [k, y0] of LIFT.entries()) for (const [n, [[x0, z0], [x1, z1]]] of faces.entries()) {
+    const y1 = Math.min(LIFT[k + 1] ?? over, outer(x0) && outer(x1) ? over : ROOF_UNDER), lean = (n + k) % 2 === 0;
+    tube(still, grey, [x0, lean ? y0 : y1, z0], [x1, lean ? y1 : y0, z1], BRACE);
+  }
+}
+
+/* The roof's top (SKIN and the rest), from its back, 4.5 m behind the platform's middle, to the truss's back at `front`. */
+function roofTop(still, grey, dark, front) {
+  const back = -4.5, tile = (x0, x1, z0, z1, mat) => {
+    const m = mesh(new THREE.PlaneGeometry(x1 - x0, z1 - z0), mat, (x0 + x1) / 2, ROOF_TOP, (z0 + z1) / 2);
+    m.rotation.x = -Math.PI / 2;
+    still.add(m);
+  };
+  // Across the roof, the edges of its strips: its ends', and each purlin's either side of its line. Between two edges, a strip and a
+  // panel of the dark by turns.
+  const xs = [-TRUSS_X, -TRUSS_X + STRIP, ...PURLINS.flatMap((x) => (x ? [-x, x] : [0])).sort((a, b) => a - b).flatMap((x) => [x - STRIP / 2, x + STRIP / 2]), TRUSS_X - STRIP, TRUSS_X];
+  const row = (z0, z1) => { for (let i = 0; i < xs.length - 1; i++) tile(xs[i], xs[i + 1], z0, z1, i % 2 ? dark : grey); };
+  let z = back + STRIP;
+  tile(-TRUSS_X, TRUSS_X, back, z, grey);
+  for (const g of GIRDERS) {
+    row(z, g - GIRDER / 2);
+    tile(-TRUSS_X, TRUSS_X, g - GIRDER / 2, g + GIRDER / 2, grey);
+    z = g + GIRDER / 2;
+  }
+  row(z, front);
+}
+
+/* The flown PA at `side` (HANG_COLS and the rest): the bumper, and under it each row of cabinets hung from the front edge of the row
+   above's foot, turned down by its row's tilt; and the two chains up from the bumper to the truss's underside. */
+function hang(still, mats, side) {
+  const fly = new THREE.Group(), [w, h, d] = CAB;
+  fly.position.set(side * HANG_AT[0], HANG_TOP, HANG_AT[1]);
+  fly.rotation.y = -side * HANG_IN;
+  fly.add(mesh(new THREE.BoxGeometry(HANG_COLS * w + 0.1, 0.08, d), mats.dark, 0, 0.04, 0));
+  let hinge = new THREE.Vector3(0, 0, d / 2);
+  for (let r = 0; r < HANG_ROWS; r++) {
+    const t = HANG_TILT + r * HANG_SPLAY, turn = new THREE.Euler(t, 0, 0);
+    // The cabinet's middle, from its top front edge, and its foot's front edge, the next row's hinge, turned down by t.
+    const middle = hinge.clone().sub(new THREE.Vector3(0, h / 2, d / 2).applyEuler(turn));
+    for (let c = 0; c < HANG_COLS; c++) {
+      const box = new THREE.Group();
+      box.position.set((c + 0.5 - HANG_COLS / 2) * w, middle.y, middle.z);
+      box.rotation.copy(turn);
+      cabinet(box, mats, 0, 0);
+      for (const m of box.children) m.position.z -= d / 2;
+      bake(fly, box);
+    }
+    hinge = middle.clone().add(new THREE.Vector3(0, -h / 2, d / 2).applyEuler(turn));
+  }
+  fly.updateMatrix();
+  for (const u of [-0.5, 0.5]) {
+    const hook = new THREE.Vector3(u * w, 0.08, 0).applyMatrix4(fly.matrix), drop = ROOF_UNDER - hook.y;
+    still.add(mesh(new THREE.BoxGeometry(0.04, drop, 0.04), mats.dark, hook.x, hook.y + drop / 2, hook.z));
+  }
+  bake(still, fly);
+}
+
+/* The subwoofers at `side` (SUB and the rest), on the ground at the wing's front bay, their faces SUB_AT[1] m forward, toward the
+   crowd: each cabinet a box of the dark, its face the PA's (framed), and on it its woofer. The ground there rises outward, by 3 or 4
+   cm across a cabinet, so each column's foot is at the lowest of the ground under its corners: it sits in the ground at its higher
+   corners and floats nowhere. */
+function subs(still, group, mats, side) {
+  const [w, h, d] = SUB, x0 = side * SUB_AT[0], z = SUB_AT[1];
+  for (let c = 0; c < SUB_COLS; c++) {
+    const x = x0 + (c + 0.5 - SUB_COLS / 2) * w, foot = Math.min(...[x - w / 2, x + w / 2].flatMap((u) => [z - d, z].map((v) => groundAt(group, u, v))));
+    for (let r = 0; r < SUB_ROWS; r++) {
+      const y = foot + (r + 0.5) * h;
+      still.add(mesh(new THREE.BoxGeometry(w, h, d - FACE), mats.dark, x, y, z - d / 2 - FACE / 2), face(framed(w, h, BEVEL, mats.seam, mats.dark.color), x, y, z));
+      still.add(mesh(new THREE.CircleGeometry((SUB_WOOFER * Math.min(w, h)) / 2, WOOFER_SIDES), mats.speaker, x, y, z + PROUD));
+    }
+  }
 }
