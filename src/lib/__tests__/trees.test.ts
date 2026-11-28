@@ -1384,7 +1384,8 @@ describe("the trees' shapes", () => {
   it("show no trunk between a desktop pine's whorls from beside it: from 16 ways round, at the stage pose's height 40 m off, level with the crown's middle 40 m off, and from 24 m up 60 m off, the eye sees under a twentieth of the trunk between the crown's base and its top, in the form of every number 0, of every number 1, and those of the fixed day's first three pines", { timeout: 60000 }, () => {
     // Whorls with gaps between them showed the trunk through the crown, so from the stage a pine read as a bare pole with discs on
     // it (1034202: up to two thirds of it from these eyes). Now the whorls reach down over each other round a heart of
-    // needles, and what bark shows is the trunk's last few centimetres into the crown, under its lowest whorl.
+    // needles, and what bark shows is the trunk's lowest 20 cm or so in the crown, from its base up to the heart's skirt, under its
+    // lowest whorl: four of its 101 points, where a fifth would fail.
     const geo = geometryOf("pine", false), ray = new THREE.Ray(), hit = new THREE.Vector3(), base = BASE_FRAC * REF_TALL;
     for (const form of [NONE, NONE.map(() => 1), ...byKind(fixed.trees)[0].slice(0, 3).map((t) => formOf(t) as number[])]) {
       const all = read(geo, form).map((c) => ({ ...c, x: c.x * REF_WIDE, y: c.y * REF_TALL, z: c.z * REF_WIDE })), faces: { leaf: boolean; at: THREE.Vector3[] }[] = [];
