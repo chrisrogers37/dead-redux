@@ -7,17 +7,19 @@ import { eraOn, lineupOn } from "./lineup.js";
 import { BEAMS, buildRig, lampOf } from "./rig.js";
 
 /* The stage, on its shelf at the island's north-east edge: a platform whose open front faces the island's middle (ground.js), and on
-   it the stage of the show's era (STAGES): to 1970, a roof on two posts over a back wall, with a PA stack at each side; from 1971,
-   the early seventies' stage, its PA stacked in columns at the deck's sides and a drape behind the band; in 1974, the Wall of
-   Sound; from 1975 to 1989, an arena's stage, with a lighting truss, flown PA and a backline; or, from 1990, a stadium's stage, a
-   roof on a scaffold with the PA flown on its wings; a light panel that plays the sky's liquid light; a light; the rig's beams
-   under the roof's front edge (rig.js); and the band (band.js): the line-up that played the show (lineup.js), five to seven players,
-   lit, dressed in their era's colours and faceless, never likenesses, in its roles (two guitars and a bass, one or two drummers, and
-   the organ, the keys, the piano and a singer as its era had them), with their instruments and the stage's furniture. */
+   it the stage of the show's era (STAGES): to 1970, a ballroom's stage, a proscenium of stone with its curtains drawn back, an
+   amplifiers' backline at its wings and a small PA of horns at its sides; with no show, a roof on two posts over a back wall, with a
+   PA stack at each side; from 1971, the early seventies' stage, its PA stacked in columns at the deck's sides and a drape behind the
+   band; in 1974, the Wall of Sound; from 1975 to 1989, an arena's stage, with a lighting truss, flown PA and a backline; or, from
+   1990, a stadium's stage, a roof on a scaffold with the PA flown on its wings; a light panel that plays the sky's liquid light; a
+   light; the rig's beams under the roof's front edge (rig.js); and the band (band.js): the line-up that played the show (lineup.js),
+   five to seven players, lit, dressed in their era's colours and faceless, never likenesses, in its roles (two guitars and a bass,
+   one or two drummers, and the organ, the keys, the piano and a singer as its era had them), with their instruments and the stage's
+   furniture. */
 
 /* The walk's reach round the stage and the column the third-person camera keeps out of, STAGE_REACH and STAGE_COLUMN, are ground.js's:
-   they follow the platform's edge, the PA stacks', the hall's deck's and PA's, the Wall's, the arena's truss's and the stadium's
-   wings' outer corners and the tops of the roof, the Wall, the arena's truss and the stadium's roof built here. */
+   they follow the platform's edge, the PA stacks', the ballroom's PA's, the hall's deck's and PA's, the Wall's, the arena's truss's
+   and the stadium's wings' outer corners and the tops of the roof, the Wall, the arena's truss and the stadium's roof built here. */
 /* Where the show sounds from: over the platform's centre, 2 m above the shelf, which puts it 0.8 m above the platform's floor (1.2 m
    up); and the way its sound faces: the stage's own. */
 export const STAGE_SOUND = { x: STAGE[0], y: SHELF_Y + 2, z: STAGE[1], facing: [Math.sin(FACING), 0, Math.cos(FACING)] };
@@ -29,20 +31,31 @@ export const FLOOR = 1.2, FLOOR_R = 9, FLOOR_SIDES = 16;
 
 /* The stage by the show's date, as the band's line-up is (lineup.js LINEUPS, whose rule for a date, eraOn, it shares): each row is
    [from, to, stage], both dates the row's own, in date order and with no two overlapping, and a date takes the last row that starts on
-   or before it. "roof" is the roof on its two posts, the back wall and the PA stacks, which every era stood on before this table;
-   "hall" is the early seventies' stage, a rock stage of the big halls, the theatres and the summer fields before the Wall: its deck
-   wider than the platform, with an edge and a skirt, the PA stacked in columns of cabinets at its sides, the rig's bridge on the
-   posts and a drape behind the band; "wall" is the Wall of Sound; "arena" is the arena years' stage, an arena rock show's: the
-   roof's, its front a lighting truss, its PA flown at its sides, with side-fills and a backline on its floor; "stadium" is the
-   stadium years' stage, a stadium rock show's of the early nineties: a broader roof on a scaffold, its front the arena's lighting
-   truss, its PA flown on the scaffold's wings, with subwoofers under it, and the arena's side-fills and backline. A show with no
-   date stands on the roof's stage, as it does on the six (band.js SIX).
+   or before it. "ballroom" is the late sixties' stage, a rock stage of the ballrooms, the free shows in the parks and the first
+   festivals: the roof's stage made a proscenium, its posts and the face of its roof in the posts' stone, its curtains drawn back to
+   its sides, a backline of amplifiers at its wings and a small PA of horn-loaded cabinets on the ground at its sides; "roof" is the
+   roof on its two posts, the back wall and the PA stacks, which every era stood on before this table and which a show with no date
+   stands on; "hall" is the early seventies' stage, a rock stage of the big halls, the theatres and the summer fields before the
+   Wall: its deck wider than the platform, with an edge and a skirt, the PA stacked in columns of cabinets at its sides, the rig's
+   bridge on the posts and a drape behind the band; "wall" is the Wall of Sound; "arena" is the arena years' stage, an arena rock
+   show's: the roof's, its front a lighting truss, its PA flown at its sides, with side-fills and a backline on its floor; "stadium"
+   is the stadium years' stage, a stadium rock show's of the early nineties: a broader roof on a scaffold, its front the arena's
+   lighting truss, its PA flown on the scaffold's wings, with subwoofers under it, and the arena's side-fills and backline. A show
+   with no date stands on the roof's stage, as it does on the six (band.js SIX).
+
+   The ballroom's row runs from the line-up table's first day to the last day of 1970: the years the stage pass's research reads as
+   one era of the stage, from the first show to 1970, a low deck with no roof and a backline of amplifiers. The ballroom keeps the
+   roof's slab all the same, whose underside the stage light warms over the band and which hides the panel's top from the hill, as
+   the roof does (STILL.ballroom). Its edges are the catalog's (data/shows.json) and fall before its first show and between two of
+   its shows, so they move none: its first show is 1965-11-01 (various, San Francisco), and its last 1970-12-31 (Winterland), after
+   which the catalog's next is 1971-01-21 (Freeborn Hall, in Davis), the hall's first; 311 shows, two of 1970 of unknown day among
+   them, a radio advertisement of December and a studio date.
 
    The hall's row runs from the year's turn to the day before the Wall's first show: the years the stage pass's research reads as
    one era of the stage, 1971 to the Wall. Its edges are the catalog's (data/shows.json) and fall between two of its shows, so they
-   move none: the roof's last show is 1970-12-31 (Winterland) and the hall's first 1971-01-21 (Freeborn Hall, in Davis); its last on
-   a stage is 1974-02-24 (Winterland), then 1974-03-01 (Mars Hotel outtakes, a studio date), and the Wall's first 1974-03-23; 249
-   shows. 1965 to 1970 stay on the roof's stage.
+   move none: the ballroom's last show is 1970-12-31 (Winterland) and the hall's first 1971-01-21 (Freeborn Hall, in Davis); its
+   last on a stage is 1974-02-24 (Winterland), then 1974-03-01 (Mars Hotel outtakes, a studio date), and the Wall's first
+   1974-03-23; 249 shows.
 
    The Wall's dates are Wikipedia's "Wall of Sound (Grateful Dead)" (https://en.wikipedia.org/wiki/Wall_of_Sound_(Grateful_Dead), read
    2026-11-26): the completed Wall's touring debut, at the Cow Palace on March 23, 1974, to the shows at Winterland of October 16 to 20,
@@ -61,7 +74,7 @@ export const FLOOR = 1.2, FLOOR_R = 9, FLOOR_SIDES = 16;
    at the Oakland-Alameda County Coliseum, the first after the arena's last, and its last 1995-07-09, at Soldier Field in Chicago, the
    band's last; 430 shows. The table's first row starts on the line-up table's first day, and its last ends on the band's last show. */
 export const STAGES = [
-  ["1965-06-01", "1970-12-31", "roof"],
+  ["1965-06-01", "1970-12-31", "ballroom"],
   ["1971-01-01", "1974-03-22", "hall"],
   ["1974-03-23", "1974-10-20", "wall"],
   ["1974-10-21", "1989-12-31", "arena"],
@@ -652,9 +665,9 @@ function solid(mat, top, bottom, yTop, yBottom) {
 }
 /* A cloth hung in folds, from `y0` up to `y1`: along a run `length` m long whose back is at place(u, y) ([x, z]) a share u of the way
    along it at a height y, each fold FOLD m or so along it, its two sides from the back at its ends to a ridge `depth` m out at its
-   middle, out the way `out` ([x, z], level) says. Its faces look out. */
-function folds(mat, place, out, y0, y1, length, depth) {
-  const count = Math.max(1, Math.round(length / FOLD)), at = [], index = [];
+   middle, out the way `out` ([x, z], level) says; or `count` folds along it, where it is given. Its faces look out. */
+function folds(mat, place, out, y0, y1, length, depth, count = Math.max(1, Math.round(length / FOLD))) {
+  const at = [], index = [];
   for (let i = 0; i <= 2 * count; i++) for (const y of [y0, y1]) {
     const [x, z] = place(i / (2 * count), y), proud = i % 2 ? depth : 0;
     at.push(x + out[0] * proud, y, z + out[1] * proud);
@@ -804,4 +817,140 @@ function drape(still, grey, dark) {
   const z = DRAPE_Z + PIPE / 2, x = 9 + 0.03 + PIPE / 2;
   still.add(mesh(new THREE.BoxGeometry(2 * x + PIPE, PIPE, PIPE), grey, 0, DRAPE_TOP + PIPE / 2, z));
   for (const side of [-1, 1]) still.add(mesh(new THREE.BoxGeometry(PIPE, DRAPE_TOP + PIPE - FLOOR, PIPE), grey, side * x, (DRAPE_TOP + PIPE + FLOOR) / 2, z));
+}
+
+/* ---------- the late sixties ---------- */
+
+/* The ballroom's stage, in the stage's own frame: a rock stage of the late sixties, of the ballrooms, the free shows in the parks and
+   the first festivals, read from the front by its proscenium and its backline, and from the hill by the PA at its sides. The column
+   the walk and the camera keep out of (ground.js STAGE_COLUMN) holds it, 10.95 m round and its top the roof's.
+
+   - The proscenium: the roof's stage's posts, its slab over the band and its back wall, as on the roof's stage, so that from every
+     camera it shows the panel as the roof's stage does and the stage light warms the slab's underside over the band as it warms the
+     roof's; and on the slab's front, its header, a face of the posts' stone ARCH_FACE m thick, so that the posts and the header are
+     one arch. Under the header, straight over each of the rig's lamps (rig.js lampOf), the arena's clamp.
+   - The curtains, drawn back (curtain): at each side, outboard of the post, from the header's underside down past the platform's
+     edge into the ground, a cloth of the platform's wood in CURTAIN.folds folds CURTAIN.depth m deep, gathered at its tie-back
+     (CURTAIN.tie m up) toward the header's end: CURTAIN.top, CURTAIN.waist and CURTAIN.foot are its run's inner and outer edges
+     across the stage at its head, its tie-back and its foot, and CURTAIN.z its back.
+   - The backline (BACKLINE): on the floor at each wing, beside the players and never behind them, for behind them stands the light
+     panel: a line of amplifiers from the back of the wing toward its front, each facing the crowd and turned in toward its middle by
+     its own `turn`: a stack, cabinets of the dark, each face a grille (the posts' stone, or the truss's grey) in a frame of the
+     tolex, under a head, its face a panel of the truss's grey; a combo, one cabinet with its panel over its grille; and, at the
+     back of the crowd's left wing, beside the organ of the seven of 1968 to 1970, the organ's rotary speaker (rotary), a cabinet of
+     the platform's wood with a louvre over its horn and one over its drum, each a slot of the tolex behind slats of the wood. The
+     right wing's amplifiers are low: from among the crowd (ground.js AMONG_POSE) the panel's end shows past the post over them.
+   - The PA (horns): at each side, on the ground outboard of the curtain, a column of two bass horns (BASS_HORN), each a cabinet of
+     the platform's wood, its face two mouths of the speakers' shade, one each side of its middle; and on them a horn (MULTICELL),
+     a cabinet of the dark, its face a grid of cells of the speakers' shade in the truss's grey; turned PA_IN rad in toward the
+     crowd's middle. The ground there rises outward, so the column's foot is at the lowest of the ground under its corners.
+
+   No part of it passes through another but where they are joined: a post's foot in the platform and its head in the slab, as on the
+   roof's stage, the back wall's head in the slab, and a clamp's head in the slab (stage.test.ts). Every part is in the stage's own
+   shades: the dark, the platform's wood, the posts' stone, the truss's grey, the grilles', and the PA's speakers. */
+const ARCH_FACE = 0.01;
+const CURTAIN = { top: [8.33, 9], waist: [8.68, 9], foot: [8.48, 9.04], tie: 2.6, low: -0.1, z: 4.04, folds: 7, depth: 0.08 };
+const TOLEX = 0x1a1816, STONE = 0x8e8a82;
+/* The backline, from the crowd's left, each { kind, at: [x, z], turn, w, h, d, ...}: `at` is its face's middle at its foot, `turn` how
+   far it is turned in from facing the crowd, rad, `cabs` a stack's cabinets and `head` its head's height. The wing narrows toward the
+   back, where the platform's side runs in, so the amplifiers at the back turn in least. */
+const BACKLINE = [
+  { kind: "rotary", at: [-8.16, -1.85], turn: 0.1, w: 0.56, h: 1.0, d: 0.48 },
+  { kind: "stack", at: [-8.2, -0.8], turn: 0.3, w: 0.62, h: 0.8, d: 0.38, cabs: 2, head: 0.24, grille: STONE },
+  { kind: "stack", at: [-8.17, 0.3], turn: 0.45, w: 0.62, h: 0.7, d: 0.34, cabs: 1, head: 0.24, grille: TRUSS },
+  { kind: "combo", at: [8.17, -1.85], turn: 0.1, w: 0.6, h: 0.56, d: 0.26, grille: GRILLE },
+  { kind: "stack", at: [8.2, -0.8], turn: 0.3, w: 0.6, h: 0.74, d: 0.34, cabs: 1, head: 0.24, grille: STONE },
+  { kind: "combo", at: [8.15, 0.3], turn: 0.45, w: 0.56, h: 0.48, d: 0.26, grille: TRUSS },
+];
+const PA_IN = 0.15, PA_AT = [9.72, 3.3], BASS_HORN = [0.95, 0.9, 0.8], MULTICELL = [0.9, 0.42, 0.65], CELLS = [4, 2];
+
+/* The ballroom's stage (ARCH_FACE and the rest): the roof's stage's posts, slab and back wall, the header's face and the clamps; the
+   curtains; the backline; and the PA. */
+STILL.ballroom = function ballroom(still, group, { dark, stone }) {
+  const grey = new THREE.MeshLambertMaterial({ color: TRUSS, flatShading: true });
+  const wood = new THREE.MeshLambertMaterial({ color: 0x6b4e2e, flatShading: true });
+  const speaker = new THREE.MeshLambertMaterial({ color: SPEAKER, flatShading: true });
+  posts(still, stone);
+  // The roof's slab, its front ARCH_FACE m short of the roof's front edge, and the header's face of stone in front of it, to the edge.
+  still.add(mesh(new THREE.BoxGeometry(18, ROOF_TOP - ROOF_UNDER, 9 - ARCH_FACE), dark, 0, (ROOF_UNDER + ROOF_TOP) / 2, -ARCH_FACE / 2));
+  still.add(mesh(new THREE.BoxGeometry(18, ROOF_TOP - ROOF_UNDER, ARCH_FACE), stone, 0, (ROOF_UNDER + ROOF_TOP) / 2, 4.5 - ARCH_FACE / 2));
+  still.add(mesh(new THREE.BoxGeometry(18, 7, 0.4), dark, 0, 4.7, -4.3));
+  const under = ROOF_UNDER - CLAMP[2] + CHORD / 2;
+  for (let i = 0; i < BEAMS; i++) still.add(mesh(new THREE.BoxGeometry(CLAMP[0], CHORD, CLAMP[1]), grey, lampOf(i).x, under, lampOf(i).z));
+  for (const side of [-1, 1]) curtain(still, wood, side);
+  const mats = { dark, wood, grey, speaker };
+  for (const amp of BACKLINE) amp60(still, mats, amp);
+  for (const side of [-1, 1]) horns(still, group, mats, side);
+};
+
+/* The curtain at `side` (CURTAIN): its folds from the head to the tie-back, gathering, and from the tie-back to the foot. */
+function curtain(still, wood, side) {
+  const { top, waist, foot, tie, low, z, folds: count, depth } = CURTAIN;
+  const run = (y) => (y >= ROOF_UNDER ? top : y >= tie ? waist : foot);
+  const place = (u, y) => { const [a, b] = run(y); return [side * (a + (b - a) * u), z]; };
+  still.add(folds(wood, place, [0, 1], tie, ROOF_UNDER, 0, depth, count));
+  still.add(folds(wood, place, [0, 1], low, tie, 0, depth, count));
+}
+
+/* A face, `w` by `h`, as a mesh in `group` at (x, y, z), facing +z: framed (framed), from `edge` at its rim to `middle` `b` m in. */
+const framedAt = (group, w, h, b, edge, middle, x, y, z) => group.add(face(framed(w, h, b, new THREE.Color(edge), new THREE.Color(middle)), x, y, z));
+
+/* An amplifier of the backline (BACKLINE), on the floor, facing the crowd and turned `turn` rad in to its middle. */
+function amp60(still, { dark, wood }, { kind, at: [x, z], turn, w, h, d, cabs = 1, head = 0, grille = GRILLE }) {
+  const amp = new THREE.Group(), side = Math.sign(x);
+  amp.position.set(x, FLOOR, z);
+  amp.rotation.y = -side * turn;
+  if (kind === "rotary") {
+    // The cabinet, its lid a little over it; on its face a louvre over the horn and one over the drum, each a slot of the dark framed
+    // in the wood, behind three slats of the wood.
+    amp.add(mesh(new THREE.BoxGeometry(w, h, d), wood, 0, h / 2, -d / 2), mesh(new THREE.BoxGeometry(w + 0.04, 0.04, d + 0.04), wood, 0, h + 0.02, -d / 2));
+    for (const [y0, y1] of [[0.62, 0.86], [0.16, 0.46]]) {
+      framedAt(amp, w - 0.1, y1 - y0, 0.025, 0x6b4e2e, TOLEX, 0, y0 + (y1 - y0) / 2, FACE);
+      for (let k = 0; k < 3; k++) amp.add(mesh(new THREE.BoxGeometry(w - 0.1, 0.03, 0.015), wood, 0, y0 + ((k + 0.5) * (y1 - y0)) / 3, FACE + 0.0075 + 0.001));
+    }
+  } else {
+    // A stack's cabinets, each a box of the tolex, its face a grille in a frame of the dark, under its head; or a combo's one cabinet,
+    // its face a grille under a panel.
+    const panel = kind === "combo" ? 0.14 : 0;
+    for (let k = 0; k < cabs; k++) {
+      const y = k * h;
+      amp.add(mesh(new THREE.BoxGeometry(w, h, d - FACE), dark, 0, y + h / 2, -(d + FACE) / 2));
+      framedAt(amp, w, h - panel, 0.05, TOLEX, grille, 0, y + (h - panel) / 2, 0);
+      if (panel) framedAt(amp, w, panel, 0.035, TOLEX, TRUSS, 0, y + h - panel / 2, 0);
+    }
+    if (head) {
+      const y = cabs * h, back = 0.06;
+      amp.add(mesh(new THREE.BoxGeometry(w, head, d - back - FACE), dark, 0, y + head / 2, -(d + back + FACE) / 2));
+      framedAt(amp, w, head, 0.045, TOLEX, TRUSS, 0, y + head / 2, -back);
+    }
+  }
+  bake(still, amp);
+}
+
+/* The PA at `side` (BASS_HORN, MULTICELL): on the ground, the two bass horns, one on the other, and the horn on them, turned PA_IN rad
+   in to the crowd's middle about their face's middle. */
+function horns(still, group, { dark, wood, grey, speaker }, side) {
+  const pa = new THREE.Group(), [w, h, d] = BASS_HORN, [hw, hh, hd] = MULTICELL;
+  pa.position.set(side * PA_AT[0], 0, PA_AT[1]);
+  pa.rotation.y = -side * PA_IN;
+  pa.updateMatrix();
+  const foot = Math.min(...[-w / 2, w / 2].flatMap((u) => [0, -d].map((v) => {
+    const p = new THREE.Vector3(u, 0, v).applyMatrix4(pa.matrix);
+    return groundAt(group, p.x, p.z);
+  })));
+  for (let k = 0; k < 2; k++) {
+    const y = foot + (k + 0.5) * h;
+    pa.add(mesh(new THREE.BoxGeometry(w, h, d), wood, 0, y, -d / 2));
+    // Its two mouths, either side of the divider down its middle.
+    for (const s of [-1, 1]) pa.add(mesh(new THREE.PlaneGeometry(w / 2 - 0.1, h - 0.16), speaker, (s * w) / 4 + s * 0.005, y, PROUD));
+  }
+  // The horn, on the bass horns, its face a grid of cells in the grey.
+  const y = foot + 2 * h + hh / 2;
+  pa.add(mesh(new THREE.BoxGeometry(hw, hh, hd - FACE), dark, 0, y, -(hd + FACE) / 2 - 0.05));
+  pa.add(mesh(new THREE.PlaneGeometry(hw, hh), grey, 0, y, -0.05));
+  const [cols, rows] = CELLS, cw = (hw - 0.08) / cols, ch = (hh - 0.08) / rows;
+  for (let c = 0; c < cols; c++) for (let r = 0; r < rows; r++) {
+    pa.add(mesh(new THREE.PlaneGeometry(cw - 0.03, ch - 0.03), speaker, -hw / 2 + 0.04 + (c + 0.5) * cw, y - hh / 2 + 0.04 + (r + 0.5) * ch, -0.05 + PROUD));
+  }
+  bake(still, pa);
 }

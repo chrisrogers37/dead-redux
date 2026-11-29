@@ -696,12 +696,14 @@ export function filmOf(roles: string[], label: (bits: number) => string, cams: C
 }
 
 // The stage's own parts as stage.js builds them for a show on `day` (its stage of STAGES; with none, the roof's), as triangles in the
-// world, each with what it shows as: the stage's black, as dark as the band (the roof, the back wall and the PA stacks; the hall's
-// bridge, its ceiling, its drape, its PA's cabinets, its deck's skirt and its amplifiers' frames; the Wall of Sound's cabinets and its
-// bridge; the arena's roof, its flown PA, its side-fills and its amplifiers' frames; or the stadium's roof and the dark of its roof's
-// top, its flown PA, its subwoofers, side-fills and amplifiers' frames), the light panel, or the rest of what stands between a camera
-// and what is behind it (the platform, the posts, the hall's deck's edge, pipes, grilles and its PA's frames and speakers' rims, the
-// arena's truss, towers and grilles, and the stadium's scaffold, truss, roof's frame and grilles).
+// world, each with what it shows as: the stage's black, as dark as the band (the roof, the back wall and the PA stacks; the ballroom's
+// slab and back wall, its amplifiers' cabinets, the rotary speaker's louvres and its PA's mouths and horn; the hall's bridge, its
+// ceiling, its drape, its PA's cabinets, its deck's skirt and its amplifiers' frames; the Wall of Sound's cabinets and its bridge; the
+// arena's roof, its flown PA, its side-fills and its amplifiers' frames; or the stadium's roof and the dark of its roof's top, its
+// flown PA, its subwoofers, side-fills and amplifiers' frames), the light panel, or the rest of what stands between a camera and what
+// is behind it (the platform, the posts, the ballroom's header, curtains, clamps, grilles and its PA's wood, the hall's deck's edge,
+// pipes, grilles and its PA's frames and speakers' rims, the arena's truss, towers and grilles, and the stadium's scaffold, truss,
+// roof's frame and grilles).
 function stageParts(day?: string) {
   const scene = new THREE.Scene();
   const built = buildStage(scene, null, false, new THREE.MeshBasicMaterial(), { uC0: { value: null }, uC1: { value: null } }, day);
@@ -931,11 +933,11 @@ const FILM_PLACES = process.env.BAND_FILM === "all" ? PHASES : [[0, 0]];
 const FILM_AT = FILM_PLACES.length === 1 ? "at the shoot's own place of the pixel grid" : `at any of ${FILM_PLACES.length} places of the pixel grid`;
 
 /* The stages a line-up stood on (stage.js STAGES): each stage that any row of lineup.js with its roles overlaps, once, named by the first
-   day of the line-up on it, in date order. The six of 1970 to 1971 played on the roof's stage and, from 1971, the hall's, as the
-   five of 1965 to 1967 did and the five of 1971, who play the same parts; the six of 1972 to 1974 on the hall's and on the Wall of
-   Sound; the seven of 1974 to 1979, whose first show was the Wall's last, on the Wall and the arena's stage; the six of 1979 to 1990
-   on the arena's stage and, from 1990, the stadium's, as the six of 1992 to 1995 did; and the seven of 1990 to 1992 on the
-   stadium's. */
+   day of the line-up on it, in date order. The five of 1965 to 1967 played on the ballroom's stage, and the five of 1971, who play
+   the same parts, on the hall's; the six of 1967 to 1968, and of 1970 to 1971, on the ballroom's and, from 1971, the hall's; the
+   seven of 1968 to 1970 on the ballroom's; the six of 1972 to 1974 on the hall's and on the Wall of Sound; the seven of 1974 to
+   1979, whose first show was the Wall's last, on the Wall and the arena's stage; the six of 1979 to 1990 on the arena's stage and,
+   from 1990, the stadium's, as the six of 1992 to 1995 did; and the seven of 1990 to 1992 on the stadium's. */
 export function stagesOf(roles: string[]) {
   const out: { stage: string; day: string; from: string; to: string }[] = [];
   for (const [from, to, its] of LINEUPS as [string, string, string[]][]) {
@@ -961,8 +963,8 @@ export function looksOf(roles: string[]) {
   return out.sort((a, b) => (a.day < b.day ? -1 : 1));
 }
 // How the tests name a stage, where a line-up stood on more than one, and its black.
-const STAGE_NAMES: Record<string, string> = { roof: "the roof's stage", hall: "the hall's stage", wall: "the Wall of Sound", arena: "the arena's stage", stadium: "the stadium's stage" };
-const STAGE_BLACKS: Record<string, string> = { roof: "the roof, the back wall or a PA stack", hall: "the rig's bridge, the ceiling, the drape, the PA's cabinets, the deck's skirt or an amplifier's frame", wall: "the Wall's cabinets or the rig's bridge over its front", arena: "the roof, the back wall, the flown PA, a side-fill or an amplifier's frame", stadium: "the roof, the back wall, the flown PA, a subwoofer, a side-fill or an amplifier's frame" };
+const STAGE_NAMES: Record<string, string> = { roof: "the roof's stage", ballroom: "the ballroom's stage", hall: "the hall's stage", wall: "the Wall of Sound", arena: "the arena's stage", stadium: "the stadium's stage" };
+const STAGE_BLACKS: Record<string, string> = { roof: "the roof, the back wall or a PA stack", ballroom: "the slab, the back wall, an amplifier's cabinet, the rotary speaker's louvres or the PA's mouths and horn", hall: "the rig's bridge, the ceiling, the drape, the PA's cabinets, the deck's skirt or an amplifier's frame", wall: "the Wall's cabinets or the rig's bridge over its front", arena: "the roof, the back wall, the flown PA, a side-fill or an amplifier's frame", stadium: "the roof, the back wall, the flown PA, a subwoofer, a side-fill or an amplifier's frame" };
 
 /* What a thin part of the band stands before, from the shoot's cameras: a microphone's stand, its base, its boom and its head (band.js
    `voice`), and a kit's pole (`drummer`'s "pole": the crash's, and the hi-hat's in its kit). The outlines' film draws the band flat, and lets a stand touch or
