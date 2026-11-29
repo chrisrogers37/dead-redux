@@ -32,7 +32,7 @@ const HEAD_Y = 1.655, NECK_Y = 1.56, ELBOW = 0.27, HAND_Y = SHOULDER_Y - 0.565, 
    the knee, halfway, the calf (CALF), behind, and the ankle. An arm from the shoulder down (ARM_RINGS, [down, rx, rz, rb]): the upper
    arm, a ring two thirds of the way down it where a short or rolled sleeve ends (SLEEVE_HEM), the elbow, its point behind, and the
    forearm tapering to the wrist, inside the hand. Each hem's ring stands far enough from its joint that, as the shader bends the joint
-   and mitres the ring there, no corner of that ring passes the hem's, in any stance (crowd.test.ts): 4 cm over the knee, the mitre
+   and mitres the ring there, no corner of that ring passes the hem's, in any stance (crowd-fit.test.ts): 4 cm over the knee, the mitre
    folded a seated figure's knee over the hem by up to 12 cm. The cloth ends at the hem: the faces under it are the shin's and the
    forearm's (TINT), bare on those who show them. OPEN is how far those two hems stand open on those who wear them (CUT.SHORTS, CUT.BARE),
    times the limb there, as the shader opens them, and how much narrower than a trouser's hem a bare ankle is. A shoe from its heel to
@@ -49,10 +49,10 @@ export const ARM_RINGS = [[0, 0.056, 0.056, 0.056], [SLEEVE_HEM, 0.048, 0.05, 0.
 export const OPEN = { sleeve: 1.2, shorts: 1.18, ankle: 0.72 };
 /* How much flatter a seated figure's coat's tail lies over its thighs before and under them behind than it hangs standing (a
    skirt's, 0.45 both ways): flat enough to lie on them, and no flatter than leaves them inside it, with room: flattened 0.4
-   behind, it went into a kneeling figure's (crowd.test.ts). */
+   behind, it went into a kneeling figure's (crowd-fit.test.ts). */
 export const COAT_SAT = [0.1, 0.2];
 /* A hood, down, as a rope through five points, each [x, y, z], at its own thickness: from inside one shoulder, over it, round the
-   back of the neck, where it lies on it, and over the other shoulder to inside it (crowd.test.ts). */
+   back of the neck, where it lies on it, and over the other shoulder to inside it (crowd-fit.test.ts). */
 export const HOOD_ROPE = { points: [[-0.135, 1.47, -0.02], [-0.105, 1.53, -0.1], [0, 1.565, -0.12], [0.105, 1.53, -0.1], [0.135, 1.47, -0.02]], radii: [0.035, 0.05, 0.06, 0.05, 0.035] };
 const SHOE_SECTIONS = [[-0.055, 0.075, 0.06], [0.035, 0.108, 0.085], [0.155, 0.08, 0.035]], PLAIN_SHOE = [[-0.055, 0.1, 0.07], [0.155, 0.095, 0.04]];
 const JAW = { narrow: 0.25, chin: 0.8, back: 0.06, nape: 0.2 };
@@ -242,7 +242,7 @@ export const BRIM_OUT = 0.21;
    `hang` under its end. Each point is lower than the one before, so a point droops from the cap and rises nowhere over it; none
    reaches out past a hat's brim (BRIM_OUT) or forward of the head's middle; and each leaves the cap over the crown, before hair
    worn under it stands out from under the cap, so that a point and its bell lie clear of every hair, hood, poncho, shawl, strap and
-   pack it is worn with (crowd.test.ts). Hanging lower, beside or behind the head, they went into long and loose hair, a tail, braids
+   pack it is worn with (crowd-people.test.ts). Hanging lower, beside or behind the head, they went into long and loose hair, a tail, braids
    and a hood worn down. Each bell is as big as the shoulders' reach lets it be at the largest head (reaches): hung past the brim
    from the side points' ends and the one behind, it reaches no further out than the shoulders, so it makes no figure broader. The
    cap is in two dyes (figureGeometry), not the figure's own colours, so that it reads as a jester's from behind and above, its two
@@ -261,7 +261,7 @@ export const JESTER = {
    right round the back to its left), so the locks are of uneven breadths; how far its crease stands out (`ridge`); how far down to
    its end it is still `keep` as broad as at the shoulders (`bend`); how far in toward the spine its end comes (`in`, of its
    crease's) and how far off the standard figure's back it lies (`off`), which the stoutest belly under the smallest head comes
-   within 0.75 cm of (crowd.test.ts). */
+   within 0.75 cm of (crowd-people.test.ts). */
 const LOOSE = [[1.785, 0.105, 0.075, 0.075, -0.035], [1.72, 0.172, 0.1, 0.1, -0.055], [1.62, 0.192, 0.1, 0.106, -0.072], [1.55, 0.17, 0.085, 0.1, -0.098]];
 export const LOOSE_FALL = { y: 1.46, rx: 0.195, rz: 0.04, rb: 0.08, cz: -0.155 };
 export const LOOSE_LOCKS = { desktop: { ends: [1.3, 1.2, 1.245, 1.17, 1.225, 1.32], cuts: [0, 0.15, 0.32, 0.5, 0.65, 0.84, 1], from: 0.58 * Math.PI, to: 1.42 * Math.PI },
@@ -731,7 +731,7 @@ export function groundUnder(at, tall, own, other, worn) {
    as the whole crowd does through Space, but the one held up with a finger, which does not move of itself. It was counted by render,
    with scripts/flash, and those PRs' text holds the counts. Motion owes no count now: a PR may loosen these rules with frames to show it.
    No way of moving carries a hand further from the figure's axis than the bob does as the build-up lifts its arms, so the reaches
-   below bound them all (crowd.test.ts). */
+   below bound them all (crowd-ground.test.ts). */
 const BOB = 0.12, ARM_SWING = 0.5, SWAY = 0.08, JITTER = 0.12;
 export const REST = [0.12, 0.55, 0.35];
 /* One that turns on the spot holds its arms out SPIN_OUT rad from its sides, a little below level, its right higher than its left,
@@ -750,7 +750,7 @@ export const QUIET = 0.34;
    arm round a friend leans LEAN_TO toward them from the hips, and one whose arm is round their waist lays its head HEAD_TO further.
    Its arms (STAND_ARMS) are each [lift, fore, bend, inward] as the arm block takes them (DANCE), for its left arm or its right: an
    arm round a friend's shoulders goes out level and its forearm round behind them, its hand on their back below the shoulders;
-   one round a friend's waist goes out low and behind them, its hand on their back at the waist (crowd.test.ts). A cup's right arm
+   one round a friend's waist goes out low and behind them, its hand on their back at the waist (crowd-people.test.ts). A cup's right arm
    is CUP_ARM. Each is held as far as the figure stands and dances where it stands, so the parting's stillness and a seat let it go,
    like the dance: but a cup is held up seated too, and as the parting lets its arm down it stays upright in the fist. */
 const SHIFT = 0.045, HIP_DROP = 0.025, TILT = 0.06, LEAN_TO = 0.15, HEAD_TO = 0.22;
@@ -794,7 +794,7 @@ const ARM_UP = 2.7, RISE_FROM = 0.3, RISE_SPAN = 0.6, RISE_W = 0.1;
    KNEES out at the most, but all of it low along the ground, where the bear reaches less far (BEAR_LEGS). Whatever a figure wears or
    carries stays inside these: buildCrowd makes each as broad and as tall as they let the largest be, and no more, its feet fitted to
    FEET; KNEES is where the broadest there could be, the stoutest build on the longest legs at the largest's size, then comes to
-   (crowd.test.ts). */
+   (crowd-ground.test.ts). */
 export const HAND = 1.11, TOP = 2.8, HANG = 0.354, FEET = 0.55, KNEES = 0.63;
 /* How far a figure lying back reaches from its axis, in its own units, at the most: its head, behind it, LYING and LYING_BIG more
    for each unit bigger its head is than the standard figure's (aBody.w), and its legs and a skirt over them no further than LYING;
@@ -809,7 +809,7 @@ const PAST = 0.5;
    two the ends of its arms, swung to a run's widest, where they come down to two metres, BEAR_TAIL. That is named for its tail,
    which reached it before the tail was sunk into the rump, and reaches 1.51 m now. The parting keeps its middle `hang` from a seated
    figure's axis (partingOptions), so what of the figure is under a metre up keeps within hang - BEAR_LEGS of its axis, and under two
-   within hang - BEAR_TAIL (crowd.test.ts, from bears.js). */
+   within hang - BEAR_TAIL (crowd-ground.test.ts, from bears.js). */
 const BEAR = 1.98;
 export const BEAR_LEGS = 1.59, BEAR_TAIL = 1.66;
 /* The options buildCrowd hands parting() (seats.js) for figures at `scale`, up to the largest's size. A figure keeps 0.15 m past their
@@ -839,7 +839,7 @@ export function partingOptions(scale) {
    tops. No channel of any colour is brighter than MOST of full light, which is also all a tone can hold (tone), so no shirt is
    white under the stage's light. From every side, the lightest quarter of a figure as the eye sees it stands APART times lighter
    than its darkest, whatever it wears (drawnOf, dressFor), so every figure stands apart from the ground and the sky
-   (crowd.test.ts). Each palette holds as many of each as COLOURS says, so a person is the same person in every era (people deals
+   (crowd-dress.test.ts and crowd-apart.test.ts). Each palette holds as many of each as COLOURS says, so a person is the same person in every era (people deals
    each an index into each list), and only what they wear changes. */
 export const MOST = 0.8;
 export const PATTERN = { PLAIN: 0, TIE: 1, STRIPE: 2, CHECK: 3, VEST: 4, PRINT: 5 }, PATTERNS = 8, SEEDS = 256;
@@ -946,7 +946,7 @@ export function sourceOf(tint, cut) {
 }
 /* How much of a figure the eye sees in each colour from each side, as SOURCES lists them: for each of DRAWN_VIEWS, the share of its
    pixels each fills at rest, DRAWN pixels to a unit, which keeps them inside the bounds 30 did, for under half the pixels
-   (crowd.test.ts). The views span every way an eye looks at a figure, in the figure's own frame, its own height and breadth taken
+   (crowd-dress.test.ts). The views span every way an eye looks at a figure, in the figure's own frame, its own height and breadth taken
    out: from the stage, 0.29 rad under its middle to 0.12 over, the only eye that looks up at one, and from where the stage is round
    it; from the hill (TEST_POSES.crowd), 0.33 to 0.62 over; and from each camera the shoot takes, first and third person on every
    tier, 0.25 to 1.11 over, the most from a phone's boom over a figure 10 m off. Rings of them go round it every 0.4 rad from level
@@ -954,7 +954,7 @@ export function sourceOf(tint, cut) {
    neighbours on a ring stand further apart than the level ring's; and one 0.4 under, toward the stage. Each ring turns from the
    stage's bearing round the figure (`stage`, stageTurn), for a figure that sits in a gathering faces any way. So every eye stands
    between views, the stage's 0.11 rad inside the lowest and the steepest camera's 0.09 inside the highest: a figure seen past the
-   views, under the level ones from the stage and over the steepest from the hill, was where the rule below failed (crowd.test.ts).
+   views, under the level ones from the stage and over the steepest from the hill, was where the rule below failed (crowd-dress.test.ts).
    It is drawn from its tier's own geometry (`kit`, buildCrowd's, of pieces): its body and each part it wears (`parts`) in the
    form it wears it (`forms`) but the thin black poles it holds up or stands by (UNDRAWN), each face in the colour its tint takes
    for its cut (`cut`, sourceOf), and only the faces turned to the eye and, at each pixel, the nearest.
@@ -965,7 +965,7 @@ export function sourceOf(tint, cut) {
    that way of sitting puts them (SIT_POSE), the knees out to the sides and the shins crossed as it does, and its body leaning as it
    does from the hips, its forearms resting as that way of sitting rests them. Standing, its arms hang; and how it stands, what it
    holds and how it moves are left out: drawnOf is for how much of it shows in each colour, and the unit tests hold that to the
-   figures as the shader draws them (crowd.test.ts). Each view is [turn, tilt]: turned `turn` rad round it from the stage's bearing,
+   figures as the shader draws them (crowd-dress.test.ts). Each view is [turn, tilt]: turned `turn` rad round it from the stage's bearing,
    and looking down `tilt` rad. Each ring is [tilt, how many views round it]. It draws DRAWN_VIEWS, or as many other views as
    those (`looks`), as the unit tests draw a figure from where an eye stands. */
 export const DRAWN = 20, DRAWN_RINGS = [[0, 4], [0.4, 4], [0.8, 2], [1.2, 1]];
@@ -977,7 +977,7 @@ export const stageTurn = (x, z, turn) => {
 };
 /* The parts drawnOf leaves out: the pole a figure holds a flag, a pennant, a star or a parasol up on, and a taper's stand. Black and
    thin, a pole fills a tenth or more of a television's figure drawn finely and a twentieth of a desktop's, and the eye's test, which
-   draws a figure 40 pixels across with what it holds, catches it from some sides and misses it on others (crowd.test.ts); so the
+   draws a figure 40 pixels across with what it holds, catches it from some sides and misses it on others (crowd-dress.test.ts); so the
    rule below asks a figure's own colours to stand it apart, and never leans on a stick's black. */
 export const UNDRAWN = PART.POLE | PART.STAND;
 const DRAWN_X = 0.9, DRAWN_LOW = -0.4, DRAWN_HIGH = 3, DRAWN_ACROSS = Math.ceil(2 * DRAWN_X * DRAWN), DRAWN_UP = Math.ceil((DRAWN_HIGH - DRAWN_LOW) * DRAWN);
@@ -1148,7 +1148,7 @@ export function drawnOf(kit, figure, looks = DRAWN_VIEWS) {
 /* Which of its era's colours a person wears (`dress`, an era's palette, DRESS): its top's, its legs' and its things', as indices into
    the palette's lists. From every side the eye sees it (`drawn`, drawnOf's shares for each of DRAWN_VIEWS), the lightest quarter of
    it stands APART times lighter than the darkest quarter (apartOf), so that on any ground the one end of it or the other stands off
-   it: a quarter, more than twice the tenth the eye's test takes (crowd.test.ts), so that the light, which falls on some faces of a
+   it: a quarter, more than twice the tenth the eye's test takes (crowd-apart.test.ts), so that the light, which falls on some faces of a
    colour more than on others, and a side the views fall between leave that tenth inside it. Where the colours it was dealt do that,
    it wears them. Else it wears the nearest that do, one or two of its legs, its things and its top moved, as near as AWAY counts
    it: a step for its legs and one for its things, and more for its top, which shows most of it and its pattern, the more the less
@@ -1163,7 +1163,7 @@ export function drawnOf(kit, figure, looks = DRAWN_VIEWS) {
    skirt. Below the quarter a figure is a hard one, and its colours keep the margin its era's best keep: of all that bring that end
    apart from every side, it wears one of those that bring the end above it apart from as many sides as the best does and stand, at
    its own end from the side they do least from, as far apart as MARGIN of the best. The first that scraped through stood under the
-   eye's bar from the hill or the stage, where the best stood well over it, and so do those within MARGIN of the best (crowd.test.ts).
+   eye's bar from the hill or the stage, where the best stood well over it, and so do those within MARGIN of the best (crowd-apart.test.ts).
    Of those it wears the colours it was dealt where they are among them; else the nearest that no one before it wears whole, a step
    further where it must, and of those as near the one its own draw picks (`pick`, dressPick): where every hard figure took the best,
    two of a crowd's often wore the same. And where none do even the tenth, as from steeply over one in a hat and a poncho, which show
@@ -1657,7 +1657,7 @@ export function people(placed, date = null) {
 const NEIGHBOUR = 1.6, PAIRS = 1, FREE = ["watch", "sway", "nod", "shift"];
 /* Where the middle of the hand of an arm round a friend rests, the figure standing still: [out to the friend's side, up, behind], in
    its own units, for the standard figure's shoulders and legs; out further by SHOULDER_X for each unit wider its shoulders (aBody.y),
-   and up by LEG for each unit longer its legs (aBody.z), as the shader poses it (crowd.test.ts holds these to it). One that shifts its
+   and up by LEG for each unit longer its legs (aBody.z), as the shader poses it (crowd-people.test.ts holds these to it). One that shifts its
    weight from foot to foot stands, still, with its hips shifted, and its hand round a waist rests lower and nearer (`shifted`). */
 export const FRIEND_HAND = { round: [0.754, 1.199, -0.12], waist: [0.8, 1.092, -0.14], shifted: [0.7675, 1.0554, -0.14] };
 /* Where on its friend's back that hand may rest, in the friend's own units: how high, between the hips and the shoulder blades for
@@ -1824,7 +1824,7 @@ export function formsOf(p) {
    figure's own numbers widen it; a stoop carries what is on the head forward, and a lean back carries a pack back. It is a bound
    on the safe side, and not a tight one: a figure's breadth is its build's before it is the reach's (buildCrowd), so most figures
    stand some 10 cm inside HANG, and a number here that fell a little short would pass unseen on them. The unit tests stand every
-   figure through every pose against the same bounds (crowd.test.ts), which catches a short number where the fit binds. */
+   figure through every pose against the same bounds (crowd-ground.test.ts and crowd-fit.test.ts), which catches a short number where the fit binds. */
 export function reaches(p, wear, forms = formsOf(p)) {
   const has = (name) => (wear.parts & PART[name]) !== 0, forward = Math.max(p.stoop, 0) * 0.95, back = Math.max(-p.stoop, 0) * 0.6;
   const form = (name) => (has(name) ? forms[PART[name]] ?? 0 : -1);
@@ -1839,7 +1839,7 @@ export function reaches(p, wear, forms = formsOf(p)) {
   if (has("BRIM")) reach(0.21 * p.brim * p.big + forward);
   if (form("CROWN") === FORM.CROWN.knit) reach(0.18 * p.big + forward);
   /* A jester's points stand no further out than a hat's brim (BRIM_OUT), and its bells than the shoulders at the largest head
-     (JESTER): inside the shoulders' reach on every figure, so this count holds none of them in (crowd.test.ts). It is the reach its
+     (JESTER): inside the shoulders' reach on every figure, so this count holds none of them in (crowd-people.test.ts). It is the reach its
      points had when they curled out, kept so that no figure is built broader than it was: it narrows a narrow-shouldered or stooped
      jester a little more than its cap needs. */
   if (form("CROWN") === FORM.CROWN.jester) reach(0.33 * p.big + forward);
@@ -1925,7 +1925,7 @@ uniform float uSit;
 varying vec4 vDress;
 varying vec4 vSecond;`;
 /* In the figure's own units, after begin_vertex. It is written with plain numbers alone, one to a name, so that the unit tests can
-   read it as it stands and stand every figure through every pose (crowd.test.ts).
+   read it as it stands and stand every figure through every pose (crowd-build.test.ts and crowd-ground.test.ts).
    First the figure's own shape: what its head wears (aCut), its
    belly, its shoulders (aBody), its legs' length and thickness, a skirt's hem. Then the pose, as far as the figure dances where it
    stands (aPart.w: still 1, at its seat 0): its arms, each turned at the shoulder and bent at the elbow, the ring at the elbow cut on
@@ -2175,7 +2175,7 @@ float rig = aMark.x, bit = aMark.y, parts = aWear.x, form = floor(aMark.z / ${n(
       float atZ = t > 0.5 ? mix(kneeZ, 0.0, 2.0 * t - 1.0) : mix(footZ, kneeZ, 2.0 * t), atY = t > 0.5 ? mix(kneeY, hipY, 2.0 * t - 1.0) : mix(footY, kneeY, 2.0 * t);
       /* Seated, a skirt lies flatter over the thighs and under them than it hangs round them standing; a coat's tail, which hangs
          round both outside them, less so (COAT_SAT): as flat as a skirt, its corners over and under the middle of a thigh went 8 mm
-         into it, every way of sitting (crowd.test.ts). */
+         into it, every way of sitting (crowd-fit.test.ts). */
       float deep = skirtRig ? z * (1.0 - (${is("form", FORM.SKIRT.coat)} ? (z > 0.0 ? ${f(COAT_SAT[0])} : ${f(COAT_SAT[1])}) : 0.45) * sit) : z;
       z = atZ + deep * overZ; y = atY + deep * overY;
       /* Out to the side with its knee, the knee all the way and the hip and the foot not at all. A skirt goes with the knees as far
@@ -2295,7 +2295,7 @@ gl_Position = projectionMatrix * mvPosition;`;
    it). So from the hill, the stage beyond the figures, their outlines are lit all round; from the side, only the stage's side,
    and fainter; and from the stage, which stands before them, nothing. RIM_TO is the stage's middle at its lit panel's height
    (stage.js PANEL), RIM_TINT a warm white. At its brightest the rim adds under a tenth of full white's luminance to a pixel, and
-   in the deep of the night more than the sky's and the house lights give back from the brightest shirt (crowd.test.ts). Its weight is written in plain numbers, after
+   in the deep of the night more than the sky's and the house lights give back from the brightest shirt (crowd-dress.test.ts). Its weight is written in plain numbers, after
    a line that takes the three dot products, so that the unit tests run it. */
 export const RIM = 0.1, RIM_LEAST = 0.45, RIM_EDGE = 4, RIM_SIDE = 0.5, RIM_TINT = [1, 0.74, 0.46], RIM_TO = [STAGE[0], SHELF_Y + 3.7, STAGE[1]];
 /* Before opaque_fragment, where the light the face reflects is summed: its normal in the view's space (`normal`, which three's flat

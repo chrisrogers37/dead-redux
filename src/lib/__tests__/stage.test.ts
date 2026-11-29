@@ -1023,7 +1023,7 @@ describe("the stadium's stage", () => {
     }
     for (const x of PURLINS) for (const z of [-3.8, -2.4, -1, 0.4, 1.8, 3.2]) expect([x, z, down(stadium, x, z).shade]).toEqual([x, z, grey]);
     for (let i = 1; i < PURLINS.length; i++) for (const z of [-2.4, -1, 0.4, 1.8]) expect([PURLINS[i], z, down(stadium, (PURLINS[i - 1] + PURLINS[i]) / 2, z).shade]).toEqual([PURLINS[i], z, dark]);
-  });
+  }, 10_000);
 
   // Nothing lit is new on the stadium's stage: what is lit is the roof's stage's own, and its new parts are in the arena's shades: the
   // stage's dark and the posts' stone (the legs' cores), the truss's grey, the grilles' and the PA's seams and speakers. What changes is

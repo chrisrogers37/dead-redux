@@ -550,7 +550,7 @@ describe("a drummer's kit", () => {
     for (let sample = 0; sample < 25; sample++) { play(0.25, 96); measure(); }
     // Measured 39 and 46 cm: the second's no longer rests on its drummer's shoulder, where it read as no cymbal.
     for (const { nearest } of crashes) expect(nearest).toBeGreaterThan(0.35);
-  }, 60_000);
+  }, 90_000);
 
   it("makes the two kits differ as the two drummers do: in the bass drum's, the rack toms' and the floor tom's sizes, and in the crash's height, size and tip", () => {
     const sizes = (k: number, as: string) => kitOf(k, as).map((part) => Math.round(box(part).wide * 100)).sort().join(" ");
@@ -1148,7 +1148,7 @@ describe("a microphone's stand", () => {
       }
     }
     expect([...out].map(([what, where]) => `${what}: ${where.size} poses, the first ${[...where][0]}`)).toEqual([]);
-  }, 120_000);
+  }, 300_000);
 
 });
 

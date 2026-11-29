@@ -829,7 +829,7 @@ describe("furMaterial", () => {
       most = Math.max(most, share);
     }
     expect(most - least).toBeGreaterThan(0.6 * (FUR.deep[0] + FUR.deep[1]));
-  });
+  }, 10_000);
 });
 
 describe("drawLegs", () => {

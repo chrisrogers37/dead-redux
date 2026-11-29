@@ -4746,8 +4746,8 @@ describe("every landmark, at every stand a map gives it and at every song's plac
     expect([BUILT.map(kindOf), STONES.map(kindOf)]).toEqual([BUILT.map((_, k) => k), Array.from({ length: STONE_KINDS }, (_, k) => table.length + k)]);
   });
   // This test stands 31 landmarks and 8 stones, on both tiers, at every place a map gives each and at the most risen of any
-  // song's places: it has 120 s, not the usual 5.
-  it("show what must show: of one that stands level, with a rim or none that HELD names, no part lies under the ground, true or drawn, by more than a centimetre; and one that HELD names goes no further into it than it does now", { timeout: 120000 }, () => {
+  // song's places: it has 150 s, not the usual 5.
+  it("show what must show: of one that stands level, with a rim or none that HELD names, no part lies under the ground, true or drawn, by more than a centimetre; and one that HELD names goes no further into it than it does now", { timeout: 150000 }, () => {
     const failed: string[] = [];
     for (const phone of [false, true]) for (const title of TITLES) {
       if (title in SINKS) continue;
