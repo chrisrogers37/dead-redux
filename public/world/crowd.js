@@ -16,7 +16,7 @@ import { gathering, keepOuts, parting, PERSON, seats, wholeGroups } from "./seat
    Why one mesh and not instances of one figure: a frame's cost goes with the triangles sent to be drawn. An instance draws the whole
    geometry, so every figure sent every part, 1,117 triangles to show 513 of them, the rest folded away by the shader; and the
    shoot's renderer pays some 4 microseconds for each instance of a mesh besides, so a mesh for each kind of part cost more than it
-   saved (counted, crowd alone, in that renderer). The price is memory: each corner repeats its figure's numbers, 172 bytes a corner. */
+   saved (counted, crowd alone, in that renderer). The price is memory: each corner repeats its figure's numbers, 184 bytes a corner. */
 
 /* One figure in its own units, standing on y = 0 and facing +z, TALL to the top of its head: two legs LEG tall on their shoes HIP_X
    either side, a torso with hips, a waist, a chest and shoulders that slope up to a neck, a head, and two arms at its sides ending in
@@ -122,10 +122,73 @@ const STAND = Object.fromEntries(STANDS.map((name, k) => [name, k])), SITTING = 
    fewer kinds than the next one's place, and the whole of it is a whole number a float holds exactly. */
 const STYLE = { ARMS: 8, CUT: 64, STANCE: 16384, SITS: 16 };
 
+/* How sharp a turn between two faces of a piece of a figure is an edge, and not a curve the light rounds over (smoothed): an edge
+   is where the faces turn further from each other than CREASE, so a brim's rim, a box's corners and a cap's top keep theirs, while
+   a six-sided leg, a five-sided arm and an icosahedron's head round over theirs; and ROUND for a piece that is round all over,
+   whatever its few sides: a tube's sides and a rope's, a hand, a ring of cloth or flowers, each of whose lids keeps its edge. */
+export const CREASE = (80 * Math.PI) / 180, ROUND = (130 * Math.PI) / 180;
+/* A beanie's cuff turns up off its crown at an edge, sharper than a six-sided ring's turns and less sharp than CREASE. */
+const CUFF = (65 * Math.PI) / 180;
+/* A piece that is round all over, edges and all, whatever groups three built it in. */
+const rounded = (geo) => { geo.clearGroups(); geo.userData.crease = ROUND; return geo; };
+/* A cylinder whose foot is hidden, in the head or the hand: its foot rounds into its side, and its top keeps its edge. */
+const footed = (geo) => { const [side, top, foot] = geo.groups; geo.clearGroups(); geo.addGroup(side.start, side.count, 0); geo.addGroup(top.start, top.count, 1); geo.addGroup(foot.start, foot.count, 0); geo.userData.crease = ROUND; return geo; };
+/* A piece of the corners `out`, in groups that `cuts` ends (each a count of corners), the last running on to the end, which meet
+   at an edge whatever their turn (smoothed); its sides round over at `crease`. */
+function grouped(out, cuts, crease) {
+  const g = new THREE.BufferGeometry().setAttribute("position", new THREE.BufferAttribute(new Float32Array(out), 3));
+  [...cuts, out.length / 3].reduce((from, to) => { if (to > from) g.addGroup(from, to - from, g.groups.length); return to; }, 0);
+  g.userData.crease = crease;
+  return g;
+}
+/* Each corner's normal, for the light to round a figure's parts over (the crowd's smooth shading): the faces that meet at a corner
+   are one surface there, with one normal, where each turns from the next no more sharply than `crease` and both are of one group of
+   the piece's (three's own: a cylinder's side and its two caps, a box's six faces; grouped's: a tube's sides and its lids). That
+   normal is the mean of their own, each weighed by its angle at the corner, so it does not lean to the side a quad was cut on. Faces
+   that turn more sharply, or are of two groups, meet at an edge, and each side of it keeps its own. */
+function smoothed(g, crease) {
+  const p = g.getAttribute("position"), count = p.count, faces = count / 3, least = Math.cos(crease);
+  const group = new Int32Array(faces);
+  for (const { start, count: many, materialIndex } of g.groups) group.fill(materialIndex, start / 3, (start + many) / 3);
+  const key = Array.from({ length: count }, (_, k) => `${Math.round(p.getX(k) * 1e6)} ${Math.round(p.getY(k) * 1e6)} ${Math.round(p.getZ(k) * 1e6)}`);
+  const own = new Float64Array(3 * faces), angle = new Float64Array(count), at = (k, j) => p.getComponent(k, j);
+  for (let t = 0; t < faces; t++) {
+    const k = 3 * t, u = [0, 1, 2].map((j) => at(k + 1, j) - at(k, j)), w = [0, 1, 2].map((j) => at(k + 2, j) - at(k, j));
+    const n = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]], area = Math.hypot(...n);
+    if (!(area > 1e-12)) continue;
+    own.set(n.map((v) => v / area), 3 * t);
+    for (let c = 0; c < 3; c++) {
+      const a = k + c, b = k + ((c + 1) % 3), d = k + ((c + 2) % 3), e = [0, 1, 2].map((j) => at(b, j) - at(a, j)), f = [0, 1, 2].map((j) => at(d, j) - at(a, j));
+      angle[a] = Math.acos(Math.max(-1, Math.min(1, (e[0] * f[0] + e[1] * f[1] + e[2] * f[2]) / (Math.hypot(...e) * Math.hypot(...f)))));
+    }
+  }
+  /* The corners that are one: at each place, those of faces that turn from each other no more than that, and those of the faces
+     they turn so from in turn. */
+  const root = Int32Array.from({ length: count }, (_, k) => k), find = (k) => { while (root[k] !== k) k = root[k] = root[root[k]]; return k; };
+  const places = new Map();
+  for (let k = 0; k < count; k++) if (angle[k] > 0) { if (!places.has(key[k])) places.set(key[k], []); places.get(key[k]).push(k); }
+  for (const list of places.values()) for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) {
+    const s = Math.floor(list[i] / 3), t = Math.floor(list[j] / 3);
+    if (group[s] !== group[t] || own[3 * s] * own[3 * t] + own[3 * s + 1] * own[3 * t + 1] + own[3 * s + 2] * own[3 * t + 2] < least) continue;
+    root[find(list[i])] = find(list[j]);
+  }
+  const sum = new Float64Array(3 * count);
+  for (let k = 0; k < count; k++) for (let j = 0; j < 3; j++) sum[3 * find(k) + j] += angle[k] * own[3 * Math.floor(k / 3) + j];
+  const normal = new Float32Array(3 * count);
+  for (let k = 0; k < count; k++) {
+    const r = 3 * find(k), length = Math.hypot(sum[r], sum[r + 1], sum[r + 2]);
+    normal.set(length > 0 ? [sum[r] / length, sum[r + 1] / length, sum[r + 2] / length] : [0, 1, 0], 3 * k);
+  }
+  g.setAttribute("normal", new THREE.BufferAttribute(normal, 3));
+  g.clearGroups();
+  return g;
+}
+
 /* A tube of rings from the top down, each { y, rx, rz, rb, cx, cz } and `sides` round, facing out: `rx` out to either side, `rz` ahead
    and `rb` behind (`rz` where it has none), so a body's front and back can differ; `dy(turn)` lets a ring's edge rise and fall round it,
-   and `open` leaves that many sides out either side of straight ahead, a coat's open front. */
-function tube(rings, sides, { top = false, bottom = false, dy = null, open = 0 } = {}) {
+   and `open` leaves that many sides out either side of straight ahead, a coat's open front. Its lids meet its sides at an edge, but
+   `sealed`, where they are hidden inside the body, which so keeps fewer corners (smoothed). */
+function tube(rings, sides, { top = false, bottom = false, dy = null, open = 0, sealed = false } = {}) {
   const at = (r, j, last) => {
     const a = (2 * Math.PI * j) / sides, deep = Math.cos(a) < 0 ? r.rb ?? r.rz ?? r.rx : r.rz ?? r.rx;
     return [(r.cx ?? 0) + r.rx * Math.sin(a), r.y + (last && dy ? dy(a) : 0), (r.cz ?? 0) + deep * Math.cos(a)];
@@ -137,11 +200,13 @@ function tube(rings, sides, { top = false, bottom = false, dy = null, open = 0 }
     out.push(...a, ...c, ...b, ...b, ...c, ...d);
   }
   const lid = (r, up) => { for (let j = 0; j < sides; j++) out.push((r.cx ?? 0), r.y, (r.cz ?? 0), ...at(r, up ? j : j + 1, false), ...at(r, up ? j + 1 : j, false)); };
+  const round = out.length / 3;
   if (top) lid(rings[0], true);
+  const capped = out.length / 3;
   if (bottom) lid(rings[rings.length - 1], false);
-  return new THREE.BufferGeometry().setAttribute("position", new THREE.BufferAttribute(new Float32Array(out), 3));
+  return grouped(out, sealed ? [] : [round, capped], ROUND);
 }
-/* A rope along `points`, `radii[i]` thick at each and `sides` round, closed at its far end. */
+/* A rope along `points`, `radii[i]` thick at each and `sides` round, closed at its far end, which the light rounds over (smoothed). */
 function rope(points, radii, sides) {
   const P = points.map((p) => new THREE.Vector3(...p)), out = [], push = (...vs) => { for (const v of vs) out.push(v.x, v.y, v.z); };
   const rings = P.map((p, i) => {
@@ -153,7 +218,7 @@ function rope(points, radii, sides) {
   });
   for (let i = 0; i + 1 < rings.length; i++) for (let j = 0; j < sides; j++) push(rings[i][j], rings[i][j + 1], rings[i + 1][j], rings[i][j + 1], rings[i + 1][j + 1], rings[i + 1][j]);
   for (let j = 0; j < sides; j++) push(P[P.length - 1], rings[rings.length - 1][j], rings[rings.length - 1][j + 1]);
-  return new THREE.BufferGeometry().setAttribute("position", new THREE.BufferAttribute(new Float32Array(out), 3));
+  return grouped(out, [], ROUND);
 }
 
 /* A flat piece cut to the outline `points` ([x, y] each, in turn round it), `thick` through about the depth `z`. */
@@ -194,8 +259,9 @@ function torsoAt(rings, y, a, off) {
   return [rx * s + (off * n[0]) / len, y + (off * n[1]) / len, r * c + (off * n[2]) / len];
 }
 /* A closed band through `rings` (loops, each as many points), facing out from each ring's middle, with a lid at either end to its
-   `ends` ([corner, up or down]), or none. */
-function band(rings, ends = [null, null]) {
+   `ends` ([corner, up or down]), or none; its lids meet its sides at an edge, but `sealed`, and the turns over its sides that the light
+   rounds are those under `crease` (smoothed). */
+function band(rings, ends = [null, null], { sealed = false, crease = CREASE } = {}) {
   const tris = [], middle = (ring) => ring.reduce((m, p) => m.map((v, k) => v + p[k] / ring.length), [0, 0, 0]);
   for (let i = 0; i + 1 < rings.length; i++) {
     const m = middle([...rings[i], ...rings[i + 1]]);
@@ -205,26 +271,33 @@ function band(rings, ends = [null, null]) {
       tris.push([a, c, b, way], [b, c, d, way]);
     }
   }
+  const sides = 3 * tris.length, lids = [];
   for (const [end, ring] of [[ends[0], rings[0]], [ends[1], rings[rings.length - 1]]]) if (end) {
     const [corner, up] = end;
     for (let j = 0; j < ring.length; j++) tris.push([corner, ring[j], ring[(j + 1) % ring.length], [0, up, 0]]);
+    lids.push(3 * tris.length);
   }
-  return faced(tris);
+  const g = faced(tris);
+  if (!sealed) [sides, ...lids].reduce((from, to) => { g.addGroup(from, to - from, g.groups.length); return to; }, 0);
+  g.userData.crease = crease;
+  return g;
 }
 
 /* A shoe at `x`, from its heel to its toe through `sections` ([z, wide, high] each, from the back forward): each a pentagon standing
-   on the flat sole, its top a ridge along the middle, or, `square`, a box's end; closed at the heel and the toe. */
+   on the flat sole, its top a ridge along the middle, or, `square`, a box's end; closed at the heel and the toe. Its upper is
+   leather, round over the heel and the toe, and meets its sole at an edge (smoothed); but a plain figure's, a phone's and a TV's,
+   which they draw a few pixels long, is round all over, and keeps the corners of its sole's edge. */
 function shoe(x, sections, square = false) {
   const ring = ([z, w, h]) => (square ? [[-w / 2, 0], [w / 2, 0], [w / 2, h], [-w / 2, h]] : [[-w / 2, 0], [w / 2, 0], [w / 2, 0.6 * h], [0, h], [-w / 2, 0.6 * h]])
     .map(([u, v]) => [x + u, v, z]);
   const rings = sections.map(ring), m = rings[0].length, out = [];
-  for (let i = 0; i + 1 < rings.length; i++) for (let j = 0; j < m; j++) {
+  for (const sole of [true, false]) for (let i = 0; i + 1 < rings.length; i++) for (let j = 0; j < m; j++) if ((j === 0) === sole) {
     const a = rings[i][j], b = rings[i][(j + 1) % m], c = rings[i + 1][j], d = rings[i + 1][(j + 1) % m];
     out.push(...a, ...b, ...c, ...b, ...d, ...c);
   }
   const heel = rings[0], toe = rings[rings.length - 1];
   for (let j = 1; j + 1 < m; j++) out.push(...toe[0], ...toe[j], ...toe[j + 1], ...heel[0], ...heel[j + 1], ...heel[j]);
-  return new THREE.BufferGeometry().setAttribute("position", new THREE.BufferAttribute(new Float32Array(out), 3));
+  return grouped(out, square ? [] : [6 * (rings.length - 1)], ROUND);
 }
 
 /* Where the hair starts on a head and a tail on its back, the foot of a hat's crown, a tail's place to one side, and how far a big
@@ -272,7 +345,7 @@ const COWBOY_BRIM = [0.265, 0.285];
    to its size as the arm goes up. */
 const TUCK = 0.25;
 /* How far a head's vertex is hair, 0 at the face and 1 over the top and the back: where a big round head of hair grows from. */
-const hairy = (x, y, z) => Math.min(1, Math.max(0, 0.5 + ((y - HEAD_Y) * 0.9 - z) / 0.12));
+const HAIRLINE = [0.9, 0.12], hairy = (x, y, z) => Math.min(1, Math.max(0, 0.5 + ((y - HEAD_Y) * HAIRLINE[0] - z) / HAIRLINE[1]));
 
 /* The figure's geometry: the body, then every form of every part of PART, each vertex marked (aMark) with how it hangs (RIG), its
    part's bit (0 for the body), whose colour its face takes (TINT) and which form of its part it is (FORMS), and, where a part bends or
@@ -282,10 +355,11 @@ export function figureGeometry(plain = false) {
   const parts = [], leftOut = new Set(plain ? PLAIN_LEAVES_OUT.map((name) => PART[name]) : []);
   /* Adds a piece, of its part's form `form`: its corners alone, each marked. A face's colour is `tint`, or what `tint` makes of the
      middle of the face. A plain figure takes no piece of a part it leaves out. */
-  const add = (geo, rig, bit, tint, weight = null, form = 0) => {
+  const add = (geo, rig, bit, tint, weight = null, form = 0, crease = geo.userData.crease ?? CREASE) => {
     if (leftOut.has(bit)) return;
     const g = geo.index ? geo.toNonIndexed() : geo;
     for (const name of ["uv", "normal"]) g.deleteAttribute(name);
+    smoothed(g, crease);
     const p = g.attributes.position, m = new Float32Array(4 * p.count), middle = (t, k) => (p.getComponent(t, k) + p.getComponent(t + 1, k) + p.getComponent(t + 2, k)) / 3;
     for (let t = 0; t < p.count; t += 3) {
       const tone = (typeof tint === "function" ? tint(middle(t, 0), middle(t, 1), middle(t, 2)) : tint) + TINTS * form;
@@ -315,14 +389,14 @@ export function figureGeometry(plain = false) {
        halfway up it, where the shader bends it. Its top is closed: seated, the thigh's top turns to face back under the seat. Six
        sides on every tier, one straight behind: seated, a figure rests on the backs of its thighs, and with five a television's seats
        stood 1.5 cm higher. */
-    add(tube(LEG_RINGS.filter(([y]) => !plain || (y !== CALF && y !== SHORTS_HEM)).map(([y, rx, rz, rb]) => ({ y, rx, rz, rb, cx: side * HIP_X })), 6, { top: true }), RIG.LEG, 0, (x, y) => (y > (plain ? LEG / 2 : SHORTS_HEM) - 0.005 ? TINT.LEGS : TINT.SHIN));
+    add(tube(LEG_RINGS.filter(([y]) => !plain || (y !== CALF && y !== SHORTS_HEM)).map(([y, rx, rz, rb]) => ({ y, rx, rz, rb, cx: side * HIP_X })), 6, { top: true, sealed: true }), RIG.LEG, 0, (x, y) => (y > (plain ? LEG / 2 : SHORTS_HEM) - 0.005 ? TINT.LEGS : TINT.SHIN));
     add(shoe(side * HIP_X, plain ? PLAIN_SHOE : SHOE_SECTIONS, plain), RIG.FOOT, 0, TINT.SHOE);
     /* An arm, from the shoulder down: the upper arm, a ring over the elbow where a short or rolled sleeve ends, which the
        shader opens for them (OPEN), the elbow, and the forearm down to the wrist; and the hand, a mitten turned in to the thigh, its
        thumb ahead of it, or on a phone and a television eight faces and no thumb. */
     add(tube(ARM_RINGS.filter(([down]) => !plain || down !== SLEEVE_HEM).map(([down, rx, rz, rb]) => ({ y: SHOULDER_Y - down, rx, rz, rb, cx: side * SHOULDER_X })), round(6, 5)), arm, 0,
       (x, y) => (y > SHOULDER_Y - (plain ? ELBOW : SLEEVE_HEM) - 0.005 ? TINT.TOP : TINT.FOREARM));
-    add(new (plain ? THREE.OctahedronGeometry : THREE.IcosahedronGeometry)(0.05, 0).scale(0.6, 1, 0.95).translate(side * SHOULDER_X, HAND_Y, 0), arm, 0, TINT.SELF);
+    add(rounded(new (plain ? THREE.OctahedronGeometry : THREE.IcosahedronGeometry)(0.05, 0).scale(0.6, 1, 0.95).translate(side * SHOULDER_X, HAND_Y, 0)), arm, 0, TINT.SELF);
     if (!plain) add(rope([[side * (SHOULDER_X - 0.008), HAND_Y + 0.018, 0.028], [side * (SHOULDER_X - 0.014), HAND_Y - 0.022, 0.05]], [0.014, 0.009], 3), arm, 0, TINT.SELF);
     /* The shoulder: a ball at the arm's pivot, part of the body, which the torso's top runs into and the arm's open top turns
        inside, so an arm that swings or lifts stays joined to its figure and shows no hollow from above. */
@@ -331,17 +405,17 @@ export function figureGeometry(plain = false) {
   /* The torso, one piece from the seat to the neck, closed under the seat, which a seated figure shows: the hips, the waist, the
      chest, the shoulders sloping up to the neck, and the neck, its skin, up into the head. Its back stands as far behind the spine
      as backOf says, and its waist is where a top meets what is worn on the legs. */
-  add(tube(plain ? TORSO.filter(({ y }) => y !== 1.535 && y !== 1.17) : TORSO, round(10, 8), { bottom: true }), RIG.BODY, 0, (x, y) => (y > NECK_FOOT ? TINT.SELF : y > WAIST ? TINT.TOP : TINT.LEGS));
+  add(tube(plain ? TORSO.filter(({ y }) => y !== 1.535 && y !== 1.17) : TORSO, round(10, 8), { bottom: true, sealed: true }), RIG.BODY, 0, (x, y) => (y > NECK_FOOT ? TINT.SELF : y > WAIST ? TINT.TOP : TINT.LEGS));
 
   /* On the head. A hat is a brim and a crown, which the figure's own numbers widen, droop and raise into a brimmed hat, a floppy one
      or a top hat (aCut.zw); a cap is the crown and a bill. A band goes round the brow, with a knot's tail behind for a bandana; a
      wreath sits on the crown of the head, lumpy as flowers are. */
   add(new THREE.CylinderGeometry(0.21, 0.21, 0.02, round(10, 8)).translate(0, HEAD_Y + 0.055, 0), RIG.HEAD, PART.BRIM, TINT.THING);
-  add(new THREE.CylinderGeometry(0.118, 0.137, 0.1, round(8, 6)).translate(0, TALL - 0.05, 0), RIG.HEAD, PART.CROWN, TINT.THING);
+  add(footed(new THREE.CylinderGeometry(0.118, 0.137, 0.1, round(8, 6)).translate(0, TALL - 0.05, 0)), RIG.HEAD, PART.CROWN, TINT.THING);
   add(new THREE.BoxGeometry(0.2, 0.016, 0.15).translate(0, 1.712, 0.195), RIG.HEAD, PART.BILL, TINT.THING);
   add(new THREE.CylinderGeometry(0.143, 0.143, 0.04, round(8, 6), 1, true).scale(1, 1, 1.05).translate(0, HEAD_Y + 0.05, 0), RIG.HEAD, PART.BAND, TINT.THING);
   add(new THREE.ConeGeometry(0.04, 0.14, 3).rotateX(Math.PI).translate(0, 1.63, -0.165), RIG.HEAD, PART.KNOT, TINT.THING);
-  const wreath = new THREE.TorusGeometry(0.118, 0.03, 3, 6).rotateX(Math.PI / 2), ring = wreath.attributes.position;
+  const wreath = rounded(new THREE.TorusGeometry(0.118, 0.03, 3, 6).rotateX(Math.PI / 2)), ring = wreath.attributes.position;
   for (let k = 0; k < ring.count; k++) {
     const lump = 1 + 0.16 * Math.cos(3 * Math.atan2(ring.getZ(k), ring.getX(k)));
     ring.setXYZ(k, ring.getX(k) * lump, ring.getY(k) * lump, ring.getZ(k) * lump);
@@ -350,10 +424,10 @@ export function figureGeometry(plain = false) {
   /* Hair down the back of the head to the shoulders, which the figure's own length (aCut.x) crops to a bob or lets down to its waist;
      and two tails down its back, braids, or one of them alone, moved to the middle, a ponytail. */
   add(tube([{ y: HAIR_TOP, rx: 0.118, rz: 0.075, cz: -0.055 }, { y: 1.62, rx: 0.158, rz: 0.095, cz: -0.075 }, { y: 1.42, rx: 0.14, rz: 0.08, cz: -0.13 }],
-    round(8, 6), { top: true, bottom: true }), RIG.HEAD, PART.HAIR, TINT.HAIR);
+    round(8, 6), { top: true, bottom: true, sealed: true }), RIG.HEAD, PART.HAIR, TINT.HAIR);
   for (const [side, bit] of [[1, PART.TAIL], [-1, PART.TAIL2]]) {
     add(tube([{ y: TAIL_TOP, rx: 0.034, cx: side * TAIL_X, cz: -0.15 }, { y: 1.38, rx: 0.038, cx: side * TAIL_X, cz: -0.2 }, { y: 1.14, rx: 0.022, cx: side * TAIL_X, cz: -0.19 }],
-      4, { top: true, bottom: true }), RIG.HEAD, bit, TINT.HAIR);
+      4, { top: true, bottom: true, sealed: true }), RIG.HEAD, bit, TINT.HAIR);
   }
 
   /* A skirt, from the waist down round the legs to a hem that the figure's own number sets anywhere from the ankle to the thigh
@@ -384,7 +458,7 @@ export function figureGeometry(plain = false) {
   add(rope(HOOD_ROPE.points, HOOD_ROPE.radii, round(6, 4)), RIG.BODY, PART.HOOD, TINT.TOP);
   /* On the back: a pack, and a bedroll across the top of it or alone. */
   add(new THREE.BoxGeometry(0.27, 0.36, 0.13).translate(0, 1.26, -0.205), RIG.BODY, PART.PACK, TINT.THING);
-  add(new THREE.CylinderGeometry(0.062, 0.062, 0.36, 6).rotateZ(Math.PI / 2).translate(0, 1.5, -0.19), RIG.BODY, PART.ROLL, TINT.LEGS);
+  add(rounded(new THREE.CylinderGeometry(0.062, 0.062, 0.36, 6).rotateZ(Math.PI / 2).translate(0, 1.5, -0.19)), RIG.BODY, PART.ROLL, TINT.LEGS);
 
   /* A plain figure, which a phone draws from the hill a few of its pixels across, holds up what it holds up on a pole as thick as a
      pixel of the phone's there, 40 m off (POLE_R; the same distance inside the hand, IN, so it reaches no farther out), so that no
@@ -412,10 +486,10 @@ export function figureGeometry(plain = false) {
   add(new THREE.CylinderGeometry(0.036, 0.028, 0.1, round(6, 5)).rotateX(Math.PI / 2).rotateY(cupWay)
     .translate(SHOULDER_X + 0.045 * Math.sin(cupWay), HAND_Y, 0.045 * Math.cos(cupWay)), RIG.ARM_R, PART.CUP, TINT.THING);
   /* A hoop in the hands at the hips, which a dancer lifts and swings; a hand drum at the left hip. */
-  add(new THREE.TorusGeometry(0.305, 0.022, 3, 10).rotateX(Math.PI / 2).translate(0, 0.9, 0), RIG.BODY, PART.HOOP, TINT.THING);
+  add(rounded(new THREE.TorusGeometry(0.305, 0.022, 3, 10).rotateX(Math.PI / 2).translate(0, 0.9, 0)), RIG.BODY, PART.HOOP, TINT.THING);
   add(new THREE.CylinderGeometry(0.105, 0.065, 0.3, 6).rotateX(-0.45).translate(-0.12, 1.0, 0.15), RIG.BODY, PART.DRUM, TINT.THING);
   /* A child on the shoulders, behind the head: a body, a head, legs down over the chest and arms up. */
-  add(tube([{ y: 1.84, rx: 0.1, rz: 0.075, cz: -0.1 }, { y: 1.56, rx: 0.085, rz: 0.07, cz: -0.1 }], 6, { top: true, bottom: true }), RIG.BODY, PART.RIDER, TINT.THING);
+  add(tube([{ y: 1.84, rx: 0.1, rz: 0.075, cz: -0.1 }, { y: 1.56, rx: 0.085, rz: 0.07, cz: -0.1 }], 6, { top: true, bottom: true, sealed: true }), RIG.BODY, PART.RIDER, TINT.THING);
   add(new THREE.SphereGeometry(0.098, 6, 4).translate(0, 1.955, -0.09), RIG.BODY, PART.RIDER, (x, y, z) => (z > -0.06 && y < 1.99 ? TINT.SELF : TINT.HAIR));
   for (const side of [-1, 1]) {
     add(rope([[side * 0.06, 1.58, -0.06], [side * 0.115, 1.57, 0.11], [side * 0.115, 1.33, 0.16]], [0.04, 0.036, 0.03], 3), RIG.BODY, PART.RIDER, TINT.LEGS);
@@ -425,7 +499,7 @@ export function figureGeometry(plain = false) {
      tall knit cap whose tip bends back, with a bobble on it; a jester's cap of two dyes, its three points drooping from it to
      either side and behind, each with a bell (JESTER); and a hat's crown with a plume standing up from its band and curling back. */
   add(tube([{ y: 2.02, rx: 0.025, cz: -0.12 }, { y: 1.95, rx: 0.07, cz: -0.06 }, { y: 1.85, rx: 0.12, rz: 0.125, cz: -0.015 }, { y: 1.72, rx: 0.145, rz: 0.152 }],
-    round(8, 6), { top: true }), RIG.HEAD, PART.CROWN, TINT.THING, null, FORM.CROWN.knit);
+    round(8, 6), { top: true, sealed: true }), RIG.HEAD, PART.CROWN, TINT.THING, null, FORM.CROWN.knit);
   add(new THREE.IcosahedronGeometry(0.042, 0).translate(0, 2.035, -0.135), RIG.HEAD, PART.CROWN, TINT.LEGS, null, FORM.CROWN.knit);
   {
     const cap = JESTER.cap.map(([y, rx, rz, cz]) => ({ y, rx, rz, cz }));
@@ -433,23 +507,23 @@ export function figureGeometry(plain = false) {
        left in the second (CLOTH2); each point in the other from the half of the cap it leaves, the one behind halved the other way
        about; and each bell in the other from its point. */
     const one = TINT.CLOTH, other = TINT.CLOTH2, halved = (left, right) => (x) => (x < 0 ? left : right);
-    add(tube(cap, round(8, 6), { top: true }), RIG.HEAD, PART.CROWN, halved(other, one), null, FORM.CROWN.jester);
+    add(tube(cap, round(8, 6), { top: true, sealed: true }), RIG.HEAD, PART.CROWN, halved(other, one), null, FORM.CROWN.jester);
     const keep = (_, j) => !plain || j !== 3;
     JESTER.points.forEach((point, k) => {
       add(rope(point.filter(keep), JESTER.r.filter(keep), round(4, 3)), RIG.HEAD, PART.CROWN, [other, one, halved(one, other)][k], null, FORM.CROWN.jester);
       const [x, y, z] = point[point.length - 1];
-      add(new (plain ? THREE.TetrahedronGeometry : THREE.OctahedronGeometry)(JESTER.bell, 0).translate(x, y - JESTER.hang, z), RIG.HEAD, PART.CROWN,
+      add(rounded(new (plain ? THREE.TetrahedronGeometry : THREE.OctahedronGeometry)(JESTER.bell, 0).translate(x, y - JESTER.hang, z)), RIG.HEAD, PART.CROWN,
         [one, other, halved(other, one)][k], null, FORM.CROWN.jester);
     });
   }
-  add(new THREE.CylinderGeometry(0.118, 0.137, 0.1, round(8, 6)).translate(0, TALL - 0.05, 0), RIG.HEAD, PART.CROWN, TINT.THING, null, FORM.CROWN.plume);
+  add(footed(new THREE.CylinderGeometry(0.118, 0.137, 0.1, round(8, 6)).translate(0, TALL - 0.05, 0)), RIG.HEAD, PART.CROWN, TINT.THING, null, FORM.CROWN.plume);
   add(rope([[0.11, 1.78, -0.03], [0.14, 1.9, -0.08], [0.15, 2.0, -0.16], [0.13, 2.05, -0.24]], [0.02, 0.03, 0.022, 0.006], round(4, 3)), RIG.HEAD, PART.CROWN, TINT.LEGS,
     null, FORM.CROWN.plume);
   /* Flowers on the crown of the head: a thin ring and seven blooms standing up and out from it. */
-  add(new THREE.TorusGeometry(0.118, 0.02, 3, round(7, 6)).rotateX(Math.PI / 2).translate(0, HEAD_Y + 0.11, 0), RIG.HEAD, PART.WREATH, TINT.LEGS, null, FORM.WREATH.flowers);
+  add(rounded(new THREE.TorusGeometry(0.118, 0.02, 3, round(7, 6)).rotateX(Math.PI / 2).translate(0, HEAD_Y + 0.11, 0)), RIG.HEAD, PART.WREATH, TINT.LEGS, null, FORM.WREATH.flowers);
   for (let k = 0; k < 7; k++) {
     const a = (2 * Math.PI * k) / 7 + 0.22;
-    add(new THREE.OctahedronGeometry(0.044, 0).translate(0.125 * Math.sin(a), HEAD_Y + 0.15, 0.125 * Math.cos(a)), RIG.HEAD, PART.WREATH, TINT.THING, null, FORM.WREATH.flowers);
+    add(rounded(new THREE.OctahedronGeometry(0.044, 0).translate(0.125 * Math.sin(a), HEAD_Y + 0.15, 0.125 * Math.cos(a))), RIG.HEAD, PART.WREATH, TINT.THING, null, FORM.WREATH.flowers);
   }
   /* Dreadlocks, from round the back and sides of the head out and down: the long ones behind, which the figure's own length lets down
      (their weight, aMark.w), and the short ones at the sides, which end over the shoulders whatever it. A high bun on the crown. */
@@ -492,7 +566,7 @@ export function figureGeometry(plain = false) {
   const fisted = (geo) => geo.translate(-SHOULDER_X, -HAND_Y, 0).scale(TUCK, TUCK, TUCK).translate(SHOULDER_X, HAND_Y, 0);
   add(fisted(new THREE.CylinderGeometry(0.12, 0.12, 0.014, round(10, 8)).translate(SHOULDER_X, HAND_Y - 0.13, 0)), RIG.ARM_R, PART.FINGER, TINT.THING, null, FORM.FINGER.aloft);
   add(fisted(new THREE.CylinderGeometry(0.07, 0.078, 0.075, round(8, 6)).translate(SHOULDER_X, HAND_Y - 0.175, 0)), RIG.ARM_R, PART.FINGER, TINT.THING, null, FORM.FINGER.aloft);
-  add(fisted(new THREE.TorusGeometry(0.085, 0.018, 3, round(10, 8)).translate(SHOULDER_X, HAND_Y - 0.11, 0)), RIG.ARM_R, PART.FINGER, TINT.THING, null, FORM.FINGER.tambourine);
+  add(fisted(rounded(new THREE.TorusGeometry(0.085, 0.018, 3, round(10, 8)).translate(SHOULDER_X, HAND_Y - 0.11, 0))), RIG.ARM_R, PART.FINGER, TINT.THING, null, FORM.FINGER.tambourine);
 
   /* Hair let down loose: from over the crown down round the back and the sides of the head, behind the face (its front behind
      the skin's), wider than the head at the temples and full behind the nape (LOOSE, open under it); and from the nape in locks
@@ -502,7 +576,7 @@ export function figureGeometry(plain = false) {
      down, and lies LOOSE_LOCKS.off off the back as this tier's torso curves (TORSO). It is of no length but its own (people). A
      desktop's is of six locks, a phone's and a TV's of four. */
   const looseSides = round(8, 6), looseRings = LOOSE.map(([y, rx, rz, rb, cz]) => loop(looseSides, { y, rx, rz, rb, cz }));
-  add(band(looseRings, [[[0, 1.8, -0.035], 1], null]), RIG.HEAD, PART.HAIR, TINT.HAIR, null, FORM.HAIR.loose);
+  add(band(looseRings, [[[0, 1.8, -0.035], 1], null], { sealed: true, crease: ROUND }), RIG.HEAD, PART.HAIR, TINT.HAIR, null, FORM.HAIR.loose);
   {
     const nape = looseRings[looseRings.length - 1], step = (2 * Math.PI) / looseSides, torso = plain ? TORSO.filter(({ y }) => y !== 1.535 && y !== 1.17) : TORSO;
     /* The point at turn `a` round the nape's ring, on its edges; the point at turn `a` round LOOSE_FALL, `out` further out; and the
@@ -545,7 +619,7 @@ export function figureGeometry(plain = false) {
   }
   /* A beanie, snug over the crown of the head from a turned-up cuff over the brow, a little slouched behind, with a bobble on top. */
   const BEANIE = [[1.852, 0.03, 0.03, -0.035], [1.835, 0.088, 0.094, -0.025], [1.79, 0.128, 0.136, -0.01], [1.73, 0.138, 0.146, 0], [1.727, 0.147, 0.156, 0], [1.692, 0.145, 0.153, 0]];
-  add(band(BEANIE.map(([y, rx, rz, cz]) => loop(round(8, 6), { y, rx, rz, cz })), [[[0, 1.858, -0.035], 1], [[0, 1.692, 0], -1]]), RIG.HEAD, PART.CROWN, TINT.THING, null,
+  add(band(BEANIE.map(([y, rx, rz, cz]) => loop(round(8, 6), { y, rx, rz, cz })), [[[0, 1.858, -0.035], 1], [[0, 1.692, 0], -1]], { sealed: true, crease: CUFF }), RIG.HEAD, PART.CROWN, TINT.THING, null,
     FORM.CROWN.beanie);
   add(new THREE.IcosahedronGeometry(0.05, plain ? 0 : 1).translate(0, 1.888, -0.03), RIG.HEAD, PART.CROWN, TINT.THING, null, FORM.CROWN.beanie);
   /* A cowboy hat: a tall crown, as broad at its top as at its foot nearly, creased deep along its middle from the front to the back,
@@ -576,7 +650,7 @@ export function figureGeometry(plain = false) {
   {
     const tip = -0.5, c = Math.cos(tip), s = Math.sin(tip), tipped = (p) => [c * p[0] - s * (p[1] - 1.75), 1.75 + s * p[0] + c * (p[1] - 1.75), p[2]];
     const BERET = [[1.87, 0.06, 0.06, 0.04], [1.845, 0.175, 0.165, 0.045], [1.808, 0.235, 0.215, 0.045], [1.772, 0.205, 0.19, 0.028], [1.748, 0.135, 0.142, 0.008]];
-    add(band(BERET.map(([y, rx, rz, cx]) => loop(round(10, 8), { y, rx, rz, cx }).map(tipped)), [[tipped([0.04, 1.876, 0]), 1], [tipped([0.008, 1.748, 0]), -1]]), RIG.HEAD, PART.CROWN,
+    add(band(BERET.map(([y, rx, rz, cx]) => loop(round(10, 8), { y, rx, rz, cx }).map(tipped)), [[tipped([0.04, 1.876, 0]), 1], [tipped([0.008, 1.748, 0]), -1]], { sealed: true, crease: ROUND }), RIG.HEAD, PART.CROWN,
       TINT.THING, null, FORM.CROWN.beret);
   }
   /* A bag behind the right of the waist, over a skirt's top and a coat's back and under the ribs (BAG_BOX); on a strap from it
@@ -592,26 +666,31 @@ export function figureGeometry(plain = false) {
       on(1.49, -118), on(1.44, -145), on(1.36, -168), on(1.27, 170), on(1.2, 152), [0.12, 1.16, -0.175]], Array(16).fill(0.012), 3), RIG.BODY, PART.PACK, TINT.THING, null, FORM.PACK.bag);
   }
 
-  /* The corners and their marks are all a figure's geometry holds. The material shades each face flat, from the face itself, so it
-     reads no normal to light one, and none is kept. */
+  /* The corners, their marks and their normals are all a figure's geometry holds. */
   return mergeGeometries(parts);
 }
 
 /* The faces of a figure's geometry that are one form of one part's (`bit`, 0 for the body, and `form`), with their corners shared: a
-   corner that several faces meet at with one mark is kept once, and worked out once a frame and not once for each face. `position`
-   and `mark` are the corners, three and four numbers each, `index` three corners to a face, and `tints` each face's tint. */
+   corner that several faces meet at with one mark and one normal is kept once, and worked out once a frame and not once for each
+   face. `position`, `mark` and `normal` are the corners, three, four and three numbers each, `index` three corners to a face, and
+   `tints` each face's tint. */
 export const formOfMark = (z) => Math.floor(z / TINTS);
 export function pieces(figure, bit, form = 0) {
-  const position = figure.getAttribute("position"), mark = figure.getAttribute("aMark"), at = [], marks = [], index = [], seen = new Map();
+  const position = figure.getAttribute("position"), mark = figure.getAttribute("aMark"), normal = figure.getAttribute("normal"), at = [], marks = [], normals = [], index = [];
+  const seen = new Map();
   for (let k = 0; k < position.count; k++) {
     if (mark.getY(k - (k % 3)) !== bit || formOfMark(mark.getZ(k - (k % 3))) !== form) continue;
-    const corner = [position.getX(k), position.getY(k), position.getZ(k), mark.getX(k), mark.getY(k), mark.getZ(k), mark.getW(k)], key = corner.join();
-    if (!seen.has(key)) { seen.set(key, at.length / 3); at.push(corner[0], corner[1], corner[2]); marks.push(corner[3], corner[4], corner[5], corner[6]); }
+    const corner = [position.getX(k), position.getY(k), position.getZ(k), mark.getX(k), mark.getY(k), mark.getZ(k), mark.getW(k), normal.getX(k), normal.getY(k), normal.getZ(k)];
+    const key = corner.join();
+    if (!seen.has(key)) {
+      seen.set(key, at.length / 3);
+      at.push(corner[0], corner[1], corner[2]); marks.push(corner[3], corner[4], corner[5], corner[6]); normals.push(corner[7], corner[8], corner[9]);
+    }
     index.push(seen.get(key));
   }
   /* And each face's tint, as drawnOf reads it. */
   const tints = Int8Array.from({ length: index.length / 3 }, (_, t) => marks[4 * index[3 * t] + 2] % TINTS);
-  return { position: new Float32Array(at), mark: new Float32Array(marks), index, tints };
+  return { position: new Float32Array(at), mark: new Float32Array(marks), normal: new Float32Array(normals), index, tints };
 }
 
 /* A leg is two bones of the same length, the thigh and the shin, from the hip down to the knee and on to the foot. The knee stands
@@ -1947,6 +2026,10 @@ const DANCE = `
 float rig = aMark.x, bit = aMark.y, parts = aWear.x, form = floor(aMark.z / ${n(TINTS)});
 {
   float x = transformed.x, y = transformed.y, z = transformed.z;
+  /* And its normal (smoothed in figureGeometry), which each move below turns as it turns the corner, and which each stretch tips the
+     other way: drawn out along a way, a face turns from it (the stretch's cofactor, which needs no division). The few moves of a
+     corner that hang on where it is, a ring's hem opened or a pole's flag waving, leave it as it was. */
+  float nX = objectNormal.x, nY = objectNormal.y, nZ = objectNormal.z;
   float kind = mod(aWear.y, ${n(STYLE.ARMS)}), arms = mod(floor(aWear.y / ${n(STYLE.ARMS)}), ${n(STYLE.CUT / STYLE.ARMS)});
   float cuts = mod(floor(aWear.y / ${n(STYLE.CUT)}), ${n(STYLE.STANCE / STYLE.CUT)}), stance = floor(aWear.y / ${n(STYLE.STANCE)});
   float st = mod(stance, ${n(STYLE.SITS)}), se = floor(stance / ${n(STYLE.SITS)});
@@ -1989,29 +2072,52 @@ float rig = aMark.x, bit = aMark.y, parts = aWear.x, form = floor(aMark.z / ${n(
 
   if (headRig) {
     /* Dreadlocks are let down as far as each lock's weight says, and the rest of the hair all the way. */
-    if (bit == ${B.HAIR}) y = ${f(HAIR_TOP)} - (${f(HAIR_TOP)} - y) * (${is("form", FORM.HAIR.dreads)} ? mix(1.0, aCut.x, aMark.w) : aCut.x);
-    if (bit == ${B.TAIL} || bit == ${B.TAIL2}) {
-      y = ${f(TAIL_TOP)} - (${f(TAIL_TOP)} - y) * min(aCut.x, 1.5);
-      if (mod(floor(parts / ${B.TAIL2}), 2.0) < 0.5) { x = (x - ${f(TAIL_X)}) * 1.6; y += 0.07; }
+    if (bit == ${B.HAIR}) {
+      float grown = ${is("form", FORM.HAIR.dreads)} ? mix(1.0, aCut.x, aMark.w) : aCut.x;
+      y = ${f(HAIR_TOP)} - (${f(HAIR_TOP)} - y) * grown; nX *= grown; nZ *= grown;
     }
-    if (bit == ${B.CROWN}) y = ${f(CROWN_FOOT)} + (y - ${f(CROWN_FOOT)}) * aCut.z;
+    if (bit == ${B.TAIL} || bit == ${B.TAIL2}) {
+      float grown = min(aCut.x, 1.5);
+      y = ${f(TAIL_TOP)} - (${f(TAIL_TOP)} - y) * grown; nX *= grown; nZ *= grown;
+      if (mod(floor(parts / ${B.TAIL2}), 2.0) < 0.5) { x = (x - ${f(TAIL_X)}) * 1.6; y += 0.07; nY *= 1.6; nZ *= 1.6; }
+    }
+    if (bit == ${B.CROWN}) { y = ${f(CROWN_FOOT)} + (y - ${f(CROWN_FOOT)}) * aCut.z; nX *= aCut.z; nZ *= aCut.z; }
     if (bit == ${B.BRIM}) {
       float rim = x * x + z * z > 0.01 ? 1.0 : 0.0;
       x *= aCut.w; z *= aCut.w; y -= rim * 0.22 * max(aCut.w - 1.2, 0.0);
+      /* A brim widened past 1.2 droops at its rim, so its faces slope from the crown down to it, as a cone's do. */
+      float droop = rim * 0.22 * max(aCut.w - 1.2, 0.0) / max(x * x + z * z, 0.0001);
+      nY *= aCut.w; nX += nY * droop * x; nZ += nY * droop * z;
     }
     if (afro && aMark.w > 0.0) {
       float puff = 1.0 + ${f(AFRO)} * aCut.x * aMark.w;
-      x *= puff; z *= puff; y = ${f(HEAD_Y)} + (y - ${f(HEAD_Y)}) * puff;
+      /* Across the hairline, where the head's weight climbs (hairy), the hair puffs out further the further up and back it lies, so
+         its faces there turn up and back with it. */
+      float climb = bit < 0.5 && aMark.w < 1.0 ? ${f(AFRO)} * aCut.x / ${f(HAIRLINE[1])} : 0.0, upBy = climb * ${f(HAIRLINE[0])}, hy = y - ${f(HEAD_Y)};
+      float across = puff + upBy * hy - climb * z, along = x * nX + hy * nY + z * nZ;
+      nX *= across; nY = across * nY - upBy * along; nZ = across * nZ + climb * along;
+      x *= puff; z *= puff; y = ${f(HEAD_Y)} + hy * puff;
     }
     x *= aBody.w; z *= aBody.w; y = ${f(NECK_Y)} + (y - ${f(NECK_Y)}) * aBody.w;
   }
   if (core || strapped || bit == ${B.SKIRT} || bit == ${B.PONCHO}) {
     float belly = (girth - 1.0) * clamp(1.0 - abs(y - 1.02) / 0.4, 0.0, 1.0);
+    /* The belly swells out ahead and to the sides, most at its middle, so the faces over its middle turn up and those under it down:
+       how fast it swells up the body (swell), out to the sides (wideBy) and ahead (deepBy, by ahead of it). */
+    float swell = abs(y - 1.02) < 0.4 ? (girth - 1.0) * (y > 1.02 ? -2.5 : 2.5) : 0.0, ahead = z < 0.0 ? 0.35 : bit == ${B.PONCHO} ? 0.5 : 1.5;
+    float wideBy = bit != ${B.PONCHO} ? 1.0 + belly : 1.0, deepBy = 1.0 + belly * ahead, sideways = bit != ${B.PONCHO} ? x * swell : 0.0;
+    float bellyY = wideBy * deepBy * nY - sideways * deepBy * nX - wideBy * z * ahead * swell * nZ;
+    nX *= deepBy; nZ *= wideBy; nY = bellyY;
     if (bit != ${B.PONCHO}) x *= 1.0 + belly;
     z *= 1.0 + belly * (z < 0.0 ? 0.35 : bit == ${B.PONCHO} ? 0.5 : 1.5);
   }
-  if (core || strapped || bit == ${B.HOOD}) x *= 1.0 + (aBody.y - 1.0) * smoothstep(1.2, ${f(SHOULDER_Y)}, y);
-  if (bit == ${B.PONCHO} && shawl) y = 1.43 - (1.43 - y) * (1.0 - 0.58 * aMark.w);
+  if (core || strapped || bit == ${B.HOOD}) {
+    /* Broad or narrow shoulders, from the ribs up, the faces between turned as the body widens or narrows up them. */
+    float rising = clamp((y - 1.2) / ${f(SHOULDER_Y - 1.2)}, 0.0, 1.0), broad = 1.0 + (aBody.y - 1.0) * smoothstep(1.2, ${f(SHOULDER_Y)}, y);
+    nY = broad * nY - x * (aBody.y - 1.0) * 6.0 * rising * (1.0 - rising) / ${f(SHOULDER_Y - 1.2)} * nX; nZ *= broad;
+    x *= broad;
+  }
+  if (bit == ${B.PONCHO} && shawl) { float shawled = 1.0 - 0.58 * aMark.w; y = 1.43 - (1.43 - y) * shawled; nX *= shawled; nZ *= shawled; }
   /* Which side a corner of a leg or a foot is on, as it is built, where every one of them is on its own leg's side: a flared cuff
      opens past the middle, and its inner corner, taken for the other leg's, was thrown across with the other shin as a figure sat
      cross-legged. */
@@ -2022,6 +2128,11 @@ float rig = aMark.x, bit = aMark.y, parts = aWear.x, form = floor(aMark.z / ${n(
     /* Shorts' hems stand open round the thigh, and the ankle under them is bare (OPEN). */
     if (legRig && shortLegs && abs(y - ${f(SHORTS_HEM)}) < 0.001) flare = ${f(OPEN.shorts)};
     if (legRig && shortLegs && y < 0.001) flare = ${f(OPEN.ankle)};
+    /* A leg as thick as its figure is stout, and as long; a flared one widening to its cuff, its faces turned down as they widen. */
+    if (legRig) {
+      float flaring = bells && y < ${f(LEG / 2)} ? -${f(0.9 / (LEG / 2))} * thick : 0.0;
+      nY = thick * flare * nY - flaring * ((x - legSide * ${f(HIP_X)}) * nX + z * nZ); nX *= aBody.z; nZ *= aBody.z;
+    }
     x = legSide * ${f(HIP_X)} * (0.5 + 0.5 * thick) + (x - legSide * ${f(HIP_X)}) * (legRig ? thick * flare : 1.0);
     if (legRig) { z *= thick * flare; y *= aBody.z; }
   }
@@ -2033,13 +2144,16 @@ float rig = aMark.x, bit = aMark.y, parts = aWear.x, form = floor(aMark.z / ${n(
          dress's hem, a few centimetres under it, rose past it and folded the skirt up over itself. */
       float flare = 0.62 + 0.38 * (1.0 - hem) / 0.907, spread = sqrt(x * x + z * z) * flare * swirl;
       x *= flare * (1.0 + swirl); z *= flare * (1.0 + swirl); y = hem * ${f(LEG)} + min(0.3 * spread, max((mid - hem) * ${f(LEG)} - 0.02, 0.0));
+      nY *= flare * (1.0 + swirl);
     } else if (y < 0.6) {
       float full = (0.62 + 0.38 * clamp((1.0 - mid) / 0.5, 0.0, 1.0)) * (1.0 + 0.5 * swirl);
       x *= full; z *= full; y = mid * ${f(LEG)};
+      nY *= full;
     }
     /* A coat's tail hangs outside the thighs, which a stout figure's are thicker: under the hips, it is as much broader (a skirt,
        which the hips' and the knees' rings shape, is not). */
-    if (${is("form", FORM.SKIRT.coat)} && y < ${f(LEG - 0.001)}) { float thick = 1.0 + 0.5 * (girth - 1.0); x *= thick; z *= thick; }
+    if (${is("form", FORM.SKIRT.coat)} && y < ${f(LEG - 0.001)}) { float thick = 1.0 + 0.5 * (girth - 1.0); x *= thick; z *= thick; nY *= thick; }
+    if (y <= ${f(LEG - 0.001)}) { nX *= aBody.z; nZ *= aBody.z; }
     y = y > ${f(LEG - 0.001)} ? y + up : y * aBody.z;
   }
   if (!legRig && !footRig && !skirtRig && !groundRig) y += up;
@@ -2056,10 +2170,10 @@ float rig = aMark.x, bit = aMark.y, parts = aWear.x, form = floor(aMark.z / ${n(
     if (form > 0.5) {
       float grow = mix(1.0, ${f(1 / TUCK)}, moves);
       x = ${f(SHOULDER_X)} + (x - ${f(SHOULDER_X)}) * grow; y = ${f(HAND_Y)} + (y - ${f(HAND_Y)}) * grow; z *= grow;
-    } else y = ${f(HAND_Y)} + (y - ${f(HAND_Y)}) * mix(0.37, 1.0, moves);
+    } else { float sunk = mix(0.37, 1.0, moves); y = ${f(HAND_Y)} + (y - ${f(HAND_Y)}) * sunk; nX *= sunk; nZ *= sunk; }
   }
   if (bit == ${B.BALLOON}) { x += 0.03 * dance * aMark.w * stride; z += 0.05 * dance * aMark.w * stride; }
-  if (bit == ${B.HOOP}) y += (1.0 - sit) * (0.13 * going + 0.28 * min(dance, 1.2) * x * stride);
+  if (bit == ${B.HOOP}) { float tipped = (1.0 - sit) * 0.28 * min(dance, 1.2) * stride; y += (1.0 - sit) * (0.13 * going + 0.28 * min(dance, 1.2) * x * stride); nX -= tipped * nY; }
 
   if (armRig) {
     float side = ${is("rig", RIG.ARM_L)} ? -1.0 : 1.0, stand = standing, aloft = going * (1.0 - sit);
@@ -2105,6 +2219,8 @@ float rig = aMark.x, bit = aMark.y, parts = aWear.x, form = floor(aMark.z / ${n(
       float along = px * cx + pz * cz - 0.045, down = ${f(HAND_Y - SHOULDER_Y)} - py, cu = cos(up2), su = sin(up2);
       float along2 = along * cu + down * su, down2 = down * cu - along * su;
       px += (along2 - along) * cx; pz += (along2 - along) * cz; py = ${f(HAND_Y - SHOULDER_Y)} - down2;
+      float nAlong = nX * cx + nZ * cz, nDown = -nY, nAlong2 = nAlong * cu + nDown * su;
+      nX += (nAlong2 - nAlong) * cx; nZ += (nAlong2 - nAlong) * cz; nY = nAlong * su - nDown * cu;
     }
     float below = -py - ${f(ELBOW)};
     if (below > -0.001 && bend > 0.0) {
@@ -2113,19 +2229,27 @@ float rig = aMark.x, bit = aMark.y, parts = aWear.x, form = floor(aMark.z / ${n(
       float along2 = below > 0.001 ? below * sb + along * cb : along;
       float below2 = below > 0.001 ? below * cb - along * sb : -along * min(tan(0.5 * bend), 1.2);
       px += (along2 - along) * ix; pz += (along2 - along) * iz; py = -${f(ELBOW)} - below2;
+      /* The normal turns with the forearm, and at the elbow's ring, cut on the mitre, half as far. */
+      float cbn = below > 0.001 ? cb : sqrt(0.5 + 0.5 * cb), sbn = below > 0.001 ? sb : sqrt(max(0.5 - 0.5 * cb, 0.0));
+      float nAlong = nX * ix + nZ * iz, nBelow = -nY, nAlong2 = nBelow * sbn + nAlong * cbn;
+      nX += (nAlong2 - nAlong) * ix; nZ += (nAlong2 - nAlong) * iz; nY = nAlong * sbn - nBelow * cbn;
     }
     float cf = cos(fore), sf = sin(fore), qz = pz * cf - py * sf, qy = pz * sf + py * cf;
     float cl = cos(side * lift), sl = sin(side * lift);
     x = sx + cl * px - sl * qy; y = sy + sl * px + cl * qy; z = qz;
+    float nqZ = nZ * cf - nY * sf, nqY = nZ * sf + nY * cf, nlX = cl * nX - sl * nqY;
+    nY = sl * nX + cl * nqY; nX = nlX; nZ = nqZ;
   }
   if (headRig && nodder) {
     float nod = 0.24 * dance * bounce * (1.0 - rise), cn = cos(nod), sn = sin(nod), hy = y - ${f(NECK_Y)} - up;
     y = ${f(NECK_Y)} + up - z * sn + hy * cn; z = z * cn + hy * sn;
+    float nnY = nY * cn - nZ * sn; nZ = nZ * cn + nY * sn; nY = nnY;
   }
   if (headRig) {
     /* Its head toward a friend whose waist its arm is round. */
     float lay = ${is("st", STAND.waist)} || ${is("st", STAND.waistLeft)} ? -${f(HEAD_TO)} * friend : 0.0, cy = cos(lay), sy = sin(lay), hy = y - ${f(NECK_Y)} - up;
     y = ${f(NECK_Y)} + up + x * sy + hy * cy; x = x * cy - hy * sy;
+    float nlX = nX * cy - nY * sy; nY = nX * sy + nY * cy; nX = nlX;
   }
 
   /* The knees: one that bobs bends them on its stride, one that sways a little, and the rest not at all; as the build-up lifts them,
@@ -2158,6 +2282,7 @@ float rig = aMark.x, bit = aMark.y, parts = aWear.x, form = floor(aMark.z / ${n(
       /* A kneeling figure's foot is turned about its own middle to point back. */
       float middle = sideL * ${f(HIP_X)} * (0.75 + 0.25 * girth), about = 3.1416 * kneel * sit, cu = cos(about), su = sin(about), mx = x - middle;
       x = middle + cu * mx + su * z; z = cu * z - su * mx;
+      float nfX = cu * nX + su * nZ; nZ = cu * nZ - su * nX; nX = nfX;
       z += footZ; y += footY;
       x -= sideL * sitCross * sit;
     } else {
@@ -2166,23 +2291,31 @@ float rig = aMark.x, bit = aMark.y, parts = aWear.x, form = floor(aMark.z / ${n(
       float thighZ = -(kneeY - hipY) / thighL, thighY = kneeZ / thighL, shinZ = -(footY - kneeY) / shinL, shinY = (footZ - kneeZ) / shinL;
       float mitre = max(thighZ * (thighZ + shinZ) + thighY * (thighY + shinY), 0.4);
       float overZ = t > 0.51 ? thighZ : t < 0.49 ? shinZ : (thighZ + shinZ) / mitre, overY = t > 0.51 ? thighY : t < 0.49 ? shinY : (thighY + shinY) / mitre;
-      /* A trouser's hem, the ring at the foot, stays level however the shin slants, so it never dips into the ground. */
+      /* The normal turns as the bone it lies along does, the thigh or the shin, and at the knee halfway between them. */
+      float boneZ = overZ, boneY = overY;
+      /* A trouser's hem, the ring at the foot, stays level however the shin slants, so it never dips into the ground (its normal still
+         turns with the shin, whose faces those of the ring are). */
       if (t < 0.01 && legRig) { overZ = 1.0; overY = 0.0; }
       /* And a skirt's rings under the knee hang level while the figure stands, as cloth does: tipped with the shin, the back of a
          dress's hem a centimetre or two under its knee stood as high as the ring at the knee, or higher, and higher still as the
          skirt flared turning. Seated, they go with the shins. */
-      if (t < 0.49 && skirtRig) { overZ = mix(1.0, overZ, sit); overY *= sit; }
+      if (t < 0.49 && skirtRig) { overZ = mix(1.0, overZ, sit); overY *= sit; boneZ = overZ; boneY = overY; }
       float atZ = t > 0.5 ? mix(kneeZ, 0.0, 2.0 * t - 1.0) : mix(footZ, kneeZ, 2.0 * t), atY = t > 0.5 ? mix(kneeY, hipY, 2.0 * t - 1.0) : mix(footY, kneeY, 2.0 * t);
       /* Seated, a skirt lies flatter over the thighs and under them than it hangs round them standing; a coat's tail, which hangs
          round both outside them, less so (COAT_SAT): as flat as a skirt, its corners over and under the middle of a thigh went 8 mm
          into it, every way of sitting (crowd-fit.test.ts). */
-      float deep = skirtRig ? z * (1.0 - (${is("form", FORM.SKIRT.coat)} ? (z > 0.0 ? ${f(COAT_SAT[0])} : ${f(COAT_SAT[1])}) : 0.45) * sit) : z;
+      float lie = skirtRig ? 1.0 - (${is("form", FORM.SKIRT.coat)} ? (z > 0.0 ? ${f(COAT_SAT[0])} : ${f(COAT_SAT[1])}) : 0.45) * sit : 1.0, deep = z * lie;
       z = atZ + deep * overZ; y = atY + deep * overY;
+      float boneL = max(sqrt(boneZ * boneZ + boneY * boneY), 1e-5), bz = boneZ / boneL, by = boneY / boneL, lnY = lie * nY;
+      nX *= lie; nY = lnY * bz + nZ * by; nZ = nZ * bz - lnY * by;
       /* Out to the side with its knee, the knee all the way and the hip and the foot not at all. A skirt goes with the knees as far
          as it hangs over a leg, and half as far at its sides, which so stand just past the knees and no further; but a coat's tail,
          open before and hanging outside the thighs, goes with them all the way at its sides, for half as far left its hem's sides 4 cm
          inside the thighs of one sitting cross-legged. */
       float spread = skirtRig ? min(abs(x) / ${f(HIP_X)}, 1.0) * (${is("form", FORM.SKIRT.coat)} ? 1.0 : 1.0 - 0.5 * clamp((abs(x) - ${f(HIP_X)}) / ${f(SKIRT_X - HIP_X)}, 0.0, 1.0)) : 1.0;
+      /* Both carry the leg's faces aside as they go down it, by sheer, so those turn from the way the leg goes. */
+      float sheer = ((x > 0.0 ? 1.0 : -1.0) * spread * wide * (t > 0.5 ? -2.0 : 2.0) + (t < 0.5 ? 2.0 * sideL * sitCross * sit : 0.0) + ${f(SHIFT)} * weight) / legL;
+      nY -= sheer * bz * nX; nZ += sheer * by * nX;
       x += (x > 0.0 ? 1.0 : -1.0) * spread * wide * (t > 0.5 ? 2.0 - 2.0 * t : 2.0 * t);
       /* Crossed, the shin goes over to the other side, the foot all the way and the knee not at all; and the hip goes out over the
          foot the weight is on, the hip all the way and the foot not at all. */
@@ -2194,8 +2327,10 @@ float rig = aMark.x, bit = aMark.y, parts = aWear.x, form = floor(aMark.z / ${n(
        friend; and seated, leaning forward or back from the hips as its stance sits it. */
     float hip = legL - lower, tilt = ${f(TILT)} * weight - ${f(LEAN_TO)} * friend, ch = cos(tilt), sh = sin(tilt), hx = x, hy = y - hip;
     x = ch * hx - sh * hy + ${f(SHIFT)} * weight; y = hip - ${f(HIP_DROP / 2)} * abs(weight) + sh * hx + ch * hy;
+    float nhX = ch * nX - sh * nY; nY = sh * nX + ch * nY; nX = nhX;
     float pitch = sit * sitPitch, cp = cos(pitch), sp = sin(pitch), py = y - hip;
     y = hip + py * cp - z * sp; z = z * cp + py * sp;
+    float npY = nY * cp - nZ * sp; nZ = nZ * cp + nY * sp; nY = npY;
   }
 
   if (!groundRig) {
@@ -2213,10 +2348,14 @@ float rig = aMark.x, bit = aMark.y, parts = aWear.x, form = floor(aMark.z / ${n(
       float ck = cos(back), sk = sin(back);
       z += aWear.z * over * (1.0 - abs(friend));
       y += sk * x + (ck - 1.0) * over; x = ck * x - sk * over;
+      nY -= (over > 0.0 ? aWear.z * (1.0 - abs(friend)) : 0.0) * nZ;
+      float nkX = ck * nX - sk * nY; nY = sk * nX + ck * nY; nX = nkX;
     }
     float pivot = onLeg ? 0.0 : sit * (legL - lower), cs = cos(tilt), ss = sin(tilt), tx = cs * x - ss * (y - pivot), ty = ss * x + cs * (y - pivot) + pivot;
     float turn = spin * 1.6 * min(dance, 1.3) * turned * (1.0 - sit), cr = cos(turn), sr = sin(turn);
     x = cr * tx + sr * z; y = ty; z = cr * z - sr * tx + sit * sitAhead;
+    float ntX = cs * nX - ss * nY, ntY = ss * nX + cs * nY;
+    nX = cr * ntX + sr * nZ; nZ = cr * nZ - sr * ntX; nY = ntY;
   }
   /* The ground under the figure falls or rises ahead of its seat as far as its seated feet follow it, and rises across it. Standing,
      the legs lean with it, ahead and across, as low says. Seated, the whole figure goes down with it ahead, each corner as far as
@@ -2228,6 +2367,8 @@ float rig = aMark.x, bit = aMark.y, parts = aWear.x, form = floor(aMark.z / ${n(
   /* Pressed onto the ground, a hand or a knee leans with it as far as it then is near it: leaning as far as it was before, a hand
      a reclining figure lay on stood 5 cm over a steep slope across it. */
   if (armRig || legRig) { y -= seated * nigh * (armRig ? sitHands * ${f(PRESS[0])} : kneel * ${f(PRESS[1])}); nigh = clamp(1.0 - y / ${f(GROUNDED)}, 0.0, 1.0); }
+  float acrossBy = mix(low, nigh, seated) * rises, aheadBy = fall / ${f(FOOT[0])} * mix(low, 1.0, seated);
+  nX -= acrossBy * nY; nZ += aheadBy * nY;
   y += mix(low, nigh, seated) * rises * x - fall * z / ${f(FOOT[0])} * mix(low, 1.0, seated);
   if (skirtRig) y = max(y, 0.012 - fall * z / ${f(FOOT[0])} + rises * x);
   else if (groundRig) y -= max(fall * ${f(STAND_Z)} / ${f(FOOT[0])} - rises * ${f(STAND_X)}, 0.0);
@@ -2236,6 +2377,7 @@ float rig = aMark.x, bit = aMark.y, parts = aWear.x, form = floor(aMark.z / ${n(
      sitting through Space, it stands aSize.w higher, as far as it has gone that way. A taper's stand stays on the ground. */
   if (!groundRig) y += (aFig.x > 0.5 ? 1.0 - sit : sit) * aSize.w;
   transformed.x = x; transformed.y = y; transformed.z = z;
+  objectNormal.x = nX; objectNormal.y = nY; objectNormal.z = nZ;
 }`;
 /* After color_vertex, where the colour is the corner's own, its figure's numbers for its top (buildCrowd): the top's colour as a tone
    (tone), its second colour's, and its pattern with PATTERNS times the figure's own seed for it (PATTERN, under SEEDS). Every face takes a
@@ -2282,7 +2424,11 @@ float turnC = cos(aSize.z), turnS = sin(aSize.z);
 float wide = transformed.x * aSize.x, deep = transformed.z * aSize.x;
 float putX = aPlace.x + turnC * wide + turnS * deep + aPart.x, putY = aPlace.y + aSize.y * transformed.y + aPart.y, putZ = aPlace.z - turnS * wide + turnC * deep + aPart.z;
 vec4 mvPosition = modelViewMatrix * vec4(putX, putY, putZ, 1.0);
-gl_Position = projectionMatrix * mvPosition;`;
+gl_Position = projectionMatrix * mvPosition;
+#ifndef FLAT_SHADED
+float normalX = objectNormal.x * aSize.y, normalZ = objectNormal.z * aSize.y;
+vNormal = normalize(normalMatrix * vec3(turnC * normalX + turnS * normalZ, objectNormal.y * aSize.x, turnC * normalZ - turnS * normalX));
+#endif`;
 
 /* The rim: a thin edge of light on each figure's stage side, as a stage lights a crowd from behind, which parts the figures from
    one another and from the ground at night. It is light added to what the figure reflects, and the night alone gives it: RIM at
@@ -2298,8 +2444,8 @@ gl_Position = projectionMatrix * mvPosition;`;
    in the deep of the night more than the sky's and the house lights give back from the brightest shirt (crowd-dress.test.ts). Its weight is written in plain numbers, after
    a line that takes the three dot products, so that the unit tests run it. */
 export const RIM = 0.1, RIM_LEAST = 0.45, RIM_EDGE = 4, RIM_SIDE = 0.5, RIM_TINT = [1, 0.74, 0.46], RIM_TO = [STAGE[0], SHELF_Y + 3.7, STAGE[1]];
-/* Before opaque_fragment, where the light the face reflects is summed: its normal in the view's space (`normal`, which three's flat
-   shading takes from the face's own plane), and the way to the eye (`vViewPosition`). */
+/* Before opaque_fragment, where the light the face reflects is summed: its normal in the view's space (`normal`, three's, the
+   corners' own normals as the vertex shader moved them, rounded across the face), and the way to the eye (`vViewPosition`). */
 const RIM_LIGHT = `
 vec3 toEye = normalize(vViewPosition), toStage = normalize((viewMatrix * vec4(uStage, 1.0)).xyz + vViewPosition);
 float facing = dot(normal, toEye), stageward = dot(normal, toStage), behind = -dot(toEye, toStage);
@@ -2428,7 +2574,7 @@ export function buildCrowd(scene, { count, path, line, landmarks, plain = false,
   const scale = PERSON / TALL, big = scale * 1.08;
   const uniforms = { uBeat: { value: 0 }, uDance: { value: 0 }, uRise: { value: 0 }, uSit: { value: 0 }, uRim: { value: 0 }, uStage: { value: new THREE.Vector3(...RIM_TO) },
     uLamp: { value: new THREE.Vector3(...LAMP_TO) }, uLit: { value: 0 }, uHouse: { value: 0 }, uSky: { value: 1 } };
-  const mat = new THREE.MeshLambertMaterial({ flatShading: true, vertexColors: true });
+  const mat = new THREE.MeshLambertMaterial({ flatShading: false, vertexColors: true });
   mat.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = shader.vertexShader
@@ -2574,7 +2720,7 @@ export function buildCrowd(scene, { count, path, line, landmarks, plain = false,
     corners[i + 1] = corners[i]; faces[i + 1] = faces[i];
     for (const bit of wornBy(i)) { corners[i + 1] += kit.get(bit).position.length / 3; faces[i + 1] += kit.get(bit).index.length; }
   }
-  const all = corners[n], rows = { position: 3, aMark: 4, color: 3, aPlace: 4, aSize: 4, aFig: 4, aBody: 4, aWear: 4, aCut: 4, aTone: 4, aPart: 4, aRise: 1 };
+  const all = corners[n], rows = { position: 3, normal: 3, aMark: 4, color: 3, aPlace: 4, aSize: 4, aFig: 4, aBody: 4, aWear: 4, aCut: 4, aTone: 4, aPart: 4, aRise: 1 };
   const held = Object.fromEntries(Object.entries(rows).map(([name, size]) => [name, new Float32Array(size * all)]));
   const index = all > 65535 ? new Uint32Array(faces[n]) : new Uint16Array(faces[n]);
   for (let i = 0; i < n; i++) {
@@ -2582,6 +2728,7 @@ export function buildCrowd(scene, { count, path, line, landmarks, plain = false,
     for (const bit of wornBy(i)) {
       const piece = kit.get(bit);
       held.position.set(piece.position, 3 * v);
+      held.normal.set(piece.normal, 3 * v);
       held.aMark.set(piece.mark, 4 * v);
       for (let k = 0; k < piece.index.length; k++) index[f + k] = v + piece.index[k];
       v += piece.position.length / 3; f += piece.index.length;

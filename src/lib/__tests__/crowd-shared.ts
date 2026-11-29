@@ -180,11 +180,13 @@ export const GLSL: Record<string, (...v: number[]) => number> = {
   smoothstep: (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); },
   atan: (y, x) => (x === undefined ? Math.atan(y) : Math.atan2(y, x)),
 };
-export const READS = ["transformed", "vColor", "aMark", "aFig", "aPart", "aRise", "aBody", "aWear", "aCut", "aTone", "uBeat", "uDance", "uRise", "uSit", "aPlace", "aSize", "vDress", "vSecond"];
+export const READS = ["transformed", "vColor", "aMark", "aFig", "aPart", "aRise", "aBody", "aWear", "aCut", "aTone", "uBeat", "uDance", "uRise", "uSit", "aPlace", "aSize", "vDress", "vSecond",
+  "objectNormal"];
 // The GLSL functions are handed over once, as the made function's own names, and never with each of its millions of calls. What the
-// tones hand the fragment shader of a top's pattern (vDress.w, vSecond) is written to objects of their own where a call passes none.
+// tones hand the fragment shader of a top's pattern (vDress.w, vSecond) is written to objects of their own where a call passes none;
+// and a call that asks only where a corner goes hands the dance a normal of no figure's, of its own, which it turns (put's).
 export const asJs = (glsl: string) =>
-  new Function(...Object.keys(GLSL), `return function (${READS.map((name) => (name.startsWith("v") && name !== "vColor" ? `${name} = {}` : name)).join(", ")}) {${glsl.replace(/\b(?:float|bool)\s+/g, "let ")}\n};`)(...Object.values(GLSL)) as (...reads: unknown[]) => void;
+  new Function(...Object.keys(GLSL), `return function (${READS.map((name) => (name === "objectNormal" ? `${name} = { x: 0, y: 1, z: 0 }` : name.startsWith("v") && name !== "vColor" ? `${name} = {}` : name)).join(", ")}) {${glsl.replace(/\b(?:float|bool)\s+/g, "let ")}\n};`)(...Object.values(GLSL)) as (...reads: unknown[]) => void;
 export const runDance = asJs(dance), runTones = asJs(tones);
 // The fragment shader is three's own with the crowd's lines added (crowd.js): its uniforms and varyings after common, a top's pattern
 // after color_fragment, three's lights but for the point lights, the sky's light without the music's share after lights_fragment_end,
@@ -255,14 +257,16 @@ export function figuresOf(c: typeof crowd): Figure[] {
 export const carries = (f: Figure, bit: number, form = 0) => Math.floor(f.wear.x / bit) % 2 === 1 && (f.forms?.[bit] ?? 0) === form;
 export const wears = (f: Figure, v: Vertex) => v.mark.y === 0 || carries(f, v.mark.y, formOfMark(v.mark.z));
 // Where the shader puts a vertex of a figure in a pose, in the figure's own units. The pose's build-up and sit are the figure's own:
-// the uniforms are set so that this figure has risen `rise` and sat `sit`, whatever its row and its turn.
-export const moved = { x: 0, y: 0, z: 0 }, part: Vec = { x: 0, y: 0, z: 0, w: 0 }, flat: Vec = { x: 0, y: 0, z: 0, w: 0 };
-export function put(f: Figure, v: Vertex, pose: Pose) {
+// the uniforms are set so that this figure has risen `rise` and sat `sit`, whatever its row and its turn. Given the vertex's normal,
+// it turns that too, as the shader does (`turned`, not of unit length: three's normalises it).
+export const moved = { x: 0, y: 0, z: 0 }, part: Vec = { x: 0, y: 0, z: 0, w: 0 }, flat: Vec = { x: 0, y: 0, z: 0, w: 0 }, turned = { x: 0, y: 1, z: 0 };
+export function put(f: Figure, v: Vertex, pose: Pose, normal?: ArrayLike<number>) {
   moved.x = v.x; moved.y = v.y; moved.z = v.z;
+  if (normal) { turned.x = normal[0]; turned.y = normal[1]; turned.z = normal[2]; }
   part.w = pose.still ?? 0;
   const rise = pose.rise ?? 0, sit = pose.sit ?? 0;
   runDance(moved, null, v.mark, f.fig, part, pose.rising ?? 1, f.body, f.wear, f.cut, f.tone, pose.beat, pose.dance,
-    rise > 0 ? 0.3 + 0.6 * f.fig.z + 0.1 * rise : 0, sit > 0 ? (sit + 0.5 * f.fig.y) / 1.5 : 0, f.place ?? flat, f.size ?? flat);
+    rise > 0 ? 0.3 + 0.6 * f.fig.z + 0.1 * rise : 0, sit > 0 ? (sit + 0.5 * f.fig.y) / 1.5 : 0, f.place ?? flat, f.size ?? flat, undefined, undefined, normal ? turned : undefined);
   return moved;
 }
 // The beats a figure is looked at through a cycle: 16 across it, and those where each of its moves' waves stands at its ends.
@@ -394,7 +398,7 @@ export const BUILD_ENDS = [null, [1.6, 0.95], [1.4, 0.8], [0.82, 0.8], [1.12, 1.
 // Solids, for how far one part of a figure stands in another: a piece's corners as the shader stands a figure in a pose (posed),
 // its faces as triangles (trisOf), and how far a point stands inside a closed solid of them (depth).
 export type Tri = { a: number[]; b: number[]; c: number[]; n: number[]; lo: number[]; hi: number[] };
-export type Piece = { position: Float32Array; mark: Float32Array; index: number[] };
+export type Piece = { position: Float32Array; mark: Float32Array; normal?: Float32Array; index: number[] };
 export const posed = (f: Figure, piece: Piece, pose: Pose, keep: (k: number) => boolean = () => true) => piece.index.length && Array.from({ length: piece.position.length / 3 }, (_, k) => {
   if (!keep(k)) return [NaN, NaN, NaN];
   const m = piece.mark, q = put(f, { x: piece.position[3 * k], y: piece.position[3 * k + 1], z: piece.position[3 * k + 2], mark: { x: m[4 * k], y: m[4 * k + 1], z: m[4 * k + 2], w: m[4 * k + 3] } }, pose);
