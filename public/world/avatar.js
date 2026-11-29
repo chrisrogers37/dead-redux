@@ -13,7 +13,7 @@ import { goRound, HAIR, LEAST, NIL, pressed, rise, standOff } from "./boom.js";
 /* The five walk at 2.5 m/s, their legs at 6 rad/s; the walk is 12 m/s and the run 1.6 times that. */
 const WALK = 2.5, STRIDE = 12, RUN = 19.2;
 /* How far the visitor's bear swings its legs each way at `speed`, in radians: 0.5 at a walk and up to 0.7 at a run (the crowd parts
-   round it at the widest, crowd.test.ts). */
+   round it at the widest, crowd-ground.test.ts). */
 export const swingAt = (speed) => 0.5 + 0.2 * Math.min(1, Math.max(0, (speed - STRIDE) / (RUN - STRIDE)));
 /* The walk's camera climbs over the crowd, and comes down after it, at CLIMB m/s at most, looking AHEAD s along its way, LOOKS times. */
 const CLIMB = 3, AHEAD = 2.2, LOOKS = 22;
