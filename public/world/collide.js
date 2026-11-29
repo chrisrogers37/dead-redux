@@ -50,9 +50,15 @@ export function enterColumn(o, d, { x, z, r, top }) {
    above, counter-clockwise as `hull` gives one, standing from the ground up to `top`. The line enters the outline where it has
    crossed in past every edge it crosses in by, and leaves it where it first crosses out by one; Infinity if it never does, if it
    runs level outside an edge, or if the outline stands around `o`, as for enterColumn: from inside, the line has crossed in by
-   every edge it crosses in by behind `o`. Nothing is made: the frame's camera calls it (boom.js). */
-export function enterPrism(o, d, { poly, top }) {
-  if (d.x * d.x + d.z * d.z < 1e-9) return Infinity;
+   every edge it crosses in by behind `o`. Where the prism says how far its corners stand from (x, z) (`prism`), a line is not
+   tried against its edges if, seen from above, it misses the circle `r` round (x, z), or starts outside that circle heading away
+   from (x, z): it meets no corner's circle ahead. A prism that does not say is taken to reach every line, and is tried. Nothing
+   is made: the frame's camera calls it (boom.js). */
+export function enterPrism(o, d, { x = 0, z = 0, r = Infinity, poly, top }) {
+  const a = d.x * d.x + d.z * d.z;
+  if (a < 1e-9) return Infinity;
+  const ox = o.x - x, oz = o.z - z, b = ox * d.x + oz * d.z, c = ox * ox + oz * oz - r * r;
+  if (b * b < a * c || (c > 0 && b >= 0)) return Infinity;
   let t0 = -Infinity, t1 = Infinity;
   for (let i = 0; i < poly.length; i++) {
     const a = poly[i], b = poly[(i + 1) % poly.length], nx = b[1] - a[1], nz = a[0] - b[0];
@@ -64,6 +70,16 @@ export function enterPrism(o, d, { poly, top }) {
   if (t0 > t1 || t0 < 0) return Infinity;
   if (o.y + d.y * t0 <= top) return t0;
   return o.y + d.y * t1 <= top ? (top - o.y) / d.y : Infinity;
+}
+
+/* A prism as the walk's camera keeps out of one (boom.js): the convex outline `poly` round (x, z), counter-clockwise as `hull` gives
+   one, standing from the ground up to `top`; and `r`, how far from (x, z) its furthest corner stands, so that a line that misses
+   the circle `r` round (x, z) (enterPrism), or a place further from (x, z) than that and the camera's room more (boom.js), is
+   not tried against its edges. */
+export function prism(x, z, poly, top) {
+  let r = 0;
+  for (const [px, pz] of poly) r = Math.max(r, Math.hypot(px - x, pz - z));
+  return { x, z, r, top, poly };
 }
 
 /* A convex outline `by` m in from `poly` all round, or out from it where `by` is less than 0: each edge moved in along its own square,

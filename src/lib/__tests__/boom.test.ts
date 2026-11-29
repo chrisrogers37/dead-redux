@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { goRound, nearest, pressed, rise, standOff } from "../../../public/world/boom.js";
-import { enterPrism, outside, ring } from "../../../public/world/collide.js";
+import { enterPrism, outside, prism, ring } from "../../../public/world/collide.js";
 import { STAGE_COLUMN } from "../../../public/world/ground.js";
 
 // The boom as the walk camera hangs it (public/world/avatar.js): 11 m behind the head on a desktop, 0.35 rad above it.
@@ -592,8 +592,8 @@ describe("goRound", () => {
 // whose room is the prism, ROOM round its sides and rounded at its corners, and over its top. Here a 10 m square from (5, -5) to
 // (15, 5), and a ring of 64 edges, which the camera goes round as it goes round a column of the ring's round.
 describe("a prism column", () => {
-  type Prism = { x: number; z: number; top: number; poly: number[][] };
-  const square = (top: number): Prism => ({ x: 10, z: 0, top, poly: [[5, -5], [15, -5], [15, 5], [5, 5]] });
+  type Prism = { x: number; z: number; r?: number; top: number; poly: number[][] };
+  const square = (top: number): Prism => prism(10, 0, [[5, -5], [15, -5], [15, 5], [5, 5]], top);
   const inPrism = (p: V, c: Prism, slack = 0) => outside(c.poly, p.x, p.z) < ROOM - slack && p.y < c.top + ROOM - slack;
   // As goRound's `go`: a place that goes `step` m toward its goal each frame and is sent round what it meets.
   function go(from: V, goal: V, columns: (Prism | Column)[], step: number) {
@@ -614,14 +614,14 @@ describe("a prism column", () => {
     for (let k = 0; k < 8; k++) {
       const bearing = (k * Math.PI) / 4 + 0.2;
       for (const side of [1.3, 2, 2.6]) for (const r of [3, STAGE_COLUMN.r]) for (const top of [5, 12]) {
-        const c = column(bearing, side, r, top), prism: Prism = { x: c.x, z: c.z, top, poly: ring(c.x, c.z, r, 64) }, dir = line(bearing);
-        expect(nearest(HEAD, dir, [], [prism])).toBe(enterPrism(HEAD, dir, prism));
-        expect(nearest(HEAD, dir, [], [prism])).toBeLessThan(3);
-        const { lift, room } = rise(HEAD, dir, LEN, [], [prism], 0, 1);
+        const c = column(bearing, side, r, top), ringed: Prism = prism(c.x, c.z, ring(c.x, c.z, r, 64), top), dir = line(bearing);
+        expect(nearest(HEAD, dir, [], [ringed])).toBe(enterPrism(HEAD, dir, ringed));
+        expect(nearest(HEAD, dir, [], [ringed])).toBeLessThan(3);
+        const { lift, room } = rise(HEAD, dir, LEN, [], [ringed], 0, 1);
         const reach = LEN * room, camera = { x: HEAD.x + dir.x * reach, y: HEAD.y + dir.y * reach, z: HEAD.z + dir.z * reach };
         expect(lift).toBeGreaterThan(0);
-        expect(outside(prism.poly, camera.x, camera.z) >= 0 || camera.y > top).toBe(true);
-        expect(nearest(HEAD, dir, [], [prism])).toBeGreaterThanOrEqual(reach + 0.5 - 1e-9);
+        expect(outside(ringed.poly, camera.x, camera.z) >= 0 || camera.y > top).toBe(true);
+        expect(nearest(HEAD, dir, [], [ringed])).toBeGreaterThanOrEqual(reach + 0.5 - 1e-9);
         if (top === 5) expect(camera.y).toBeGreaterThan(top);
       }
     }
@@ -708,7 +708,7 @@ describe("a prism column", () => {
 
   it("goes up out of the corner between two whose rooms overlap, where the way round each leads into the other: it neither stands there nor swings, and comes to its goal", () => {
     // The tower and the wall of the boxes' test as prisms: the way round the tower is south, into the corner the wall makes with it.
-    const tower: Prism = { x: 10, z: 0, top: 12, poly: [[8, -2], [12, -2], [12, 2], [8, 2]] }, wall: Prism = { x: 7, z: 4, top: 7, poly: [[2, 3], [12, 3], [12, 5], [2, 5]] };
+    const tower = prism(10, 0, [[8, -2], [12, -2], [12, 2], [8, 2]], 12), wall = prism(7, 4, [[2, 3], [12, 3], [12, 5], [2, 5]], 7);
     for (const columns of [[tower, wall], [wall, tower]]) for (const step of [0.3, 0.55, 1]) {
       const { frames, most, inside, way } = go({ x: 4, y: 3, z: 1 }, { x: 18, y: 3, z: 1.5 }, columns, step), at = `${columns.indexOf(tower)}, ${step} m a frame`;
       expect(frames, at).toBeLessThan(400);
@@ -723,12 +723,37 @@ describe("a prism column", () => {
   });
 
   it("goes round a ring of 64 edges as round a column of its round: the same frames, and within 2 cm of the column's way in each, where its corners stand 6 mm out", () => {
-    const col: Column = { x: 10, z: 0, r: 5, top: 20 }, prism: Prism = { x: 10, z: 0, top: 20, poly: ring(10, 0, 5, 64) };
+    const col: Column = { x: 10, z: 0, r: 5, top: 20 }, ringed = prism(10, 0, ring(10, 0, 5, 64), 20);
     for (const z of [0.5, -0.5, 3]) for (const step of [0.3, 0.5]) {
-      const a = go({ x: 0, y: 4, z }, { x: 20, y: 4, z: 0 }, [col], step), b = go({ x: 0, y: 4, z }, { x: 20, y: 4, z: 0 }, [prism], step), at = `z ${z}, ${step} m a frame`;
+      const a = go({ x: 0, y: 4, z }, { x: 20, y: 4, z: 0 }, [col], step), b = go({ x: 0, y: 4, z }, { x: 20, y: 4, z: 0 }, [ringed], step), at = `z ${z}, ${step} m a frame`;
       expect(b.inside, at).toBe(false);
       expect(Math.abs(a.frames - b.frames), at).toBeLessThanOrEqual(1);
       for (let k = 0; k < Math.min(a.way.length, b.way.length); k++) expect(apart(a.way[k], b.way[k]), `${at}, frame ${k}`).toBeLessThan(0.02);
     }
+  });
+
+  it("tries its edges only for a place or a line that comes within its furthest corner and the room of its middle: each way and each line the same as with every edge tried", () => {
+    // A prism that does not say how far its corners stand (`r`) is tried at every place. The ways start on all sides, by its
+    // corners too, where a place within the room stands further from the middle than any corner; and they go round it, over it and
+    // out of the corner of two.
+    const towers = [prism(10, 0, [[8, -2], [12, -2], [12, 2], [8, 2]], 12), prism(7, 4, [[2, 3], [12, 3], [12, 5], [2, 5]], 7)];
+    const shapes = [[square(20)], [square(9)], [prism(10, 0, ring(10, 0, 5, 64), 20)], towers, [towers[1], towers[0]]];
+    const bare = (c: Prism): Prism => ({ x: c.x, z: c.z, top: c.top, poly: c.poly });
+    let ways = 0;
+    for (const columns of shapes) for (let k = 0; k < 16; k++) for (const step of [0.3, 1]) {
+      const a = (k * Math.PI) / 8 + 0.1, from = { x: 10 + 14 * Math.sin(a), y: 3, z: 14 * Math.cos(a) }, goal = { x: 20 - from.x, y: 4, z: -from.z };
+      const tried = go(from, goal, columns.map(bare), step), cut = go(from, goal, columns, step), at = `${shapes.indexOf(columns)}, ${k}, ${step} m a frame`;
+      expect(cut.way, at).toEqual(tried.way);
+      ways += 1;
+      for (let j = 0; j < 12; j++) {
+        const dir = line((j * Math.PI) / 6 + 0.05);
+        expect(nearest(from, dir, [], columns), `${at}, line ${j}`).toBe(nearest(from, dir, [], columns.map(bare)));
+      }
+    }
+    expect(ways).toBe(160);
+    // A place out by a corner, further from the middle than the corner, yet in the room: it is put out of it all the same.
+    const tall = square(20), d = ROOM * Math.SQRT1_2, by = { x: 15 + d * 0.5, y: 4, z: 5 + d * 0.5 };
+    expect(Math.hypot(by.x - 10, by.z) > tall.r! && outside(tall.poly, by.x, by.z) < ROOM).toBe(true);
+    expect(pressed(by, AWAY, AWAY, [], [tall], ROOM)).toBe(true);
   });
 });

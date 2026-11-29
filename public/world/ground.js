@@ -1,5 +1,5 @@
 /* eslint-disable */
-import { hull, inset, ring } from "./collide.js";
+import { hull, inset, prism, ring } from "./collide.js";
 
 /* The island's ground and the stage's place on it, as plain numbers: no three import, so the unit tests load it beside collide.js and
    boom.js. */
@@ -36,7 +36,7 @@ export const PLATFORM_REACH = ring(STAGE[0], STAGE[1], STAGE_REACH, 64, FACING);
    past it at the ballroom's PA, the boom met the column's face and the camera went round it, at a quarter to a half of the
    stands where the bear turns round at the stage's edge (camera-stage.test.ts). Every reach takes in PLATFORM_REACH, so the
    prism takes in STAGE_COLUMN. */
-export const stageColumn = (reach) => ({ x: STAGE[0], z: STAGE[1], top: STAGE_COLUMN.top, poly: hull(inset(reach, STAGE_REACH - STAGE_COLUMN.r)) });
+export const stageColumn = (reach) => prism(STAGE[0], STAGE[1], hull(inset(reach, STAGE_REACH - STAGE_COLUMN.r)), STAGE_COLUMN.top);
 /* The test hook ?pose=stage: on the slope in front of the stage, on its axis 34 m from its centre and 8 m above its floor, facing it and
    looking a little down. In third person the look down raises the boom, so the stage stands over the bear's head. */
 export const STAGE_POSE = { x: 47.5, z: -41.3, heading: -0.855, pitch: -0.2 };

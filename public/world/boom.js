@@ -100,34 +100,44 @@ const out = (p, side, by) => {
    standing from the ground up to `top`. Its room is the prism, `room` m round its sides, rounded at its corners, and over its top;
    what is said of a column's side and the way round it is said of the room's side here, and of the way along it. On a circle
    this is the column's own rule: the nearest place on the side is the one at the point's bearing, and the way along the side is
-   the way round. What `side` answers: one object, written anew at each call. */
-const SIDE = { d: 0, x: 0, z: 0, nx: 0, nz: 0, u: 0, all: 0 };
+   the way round. What `side` and `alongOf` answer: one object, written anew at each call. */
+const SIDE = { d: 0, x: 0, z: 0, nx: 0, nz: 0, k: 0, t: 0, u: 0, all: 0 };
+/* Whether the point `p` stands further from a prism's middle than its furthest corner and `room` more (collide.js prism), where
+   it is in no part of the prism's room and its edges need no trying: as the camera stands everywhere on the island but near the
+   stage. A prism that does not say how far its corners stand is tried. */
+const beyond = (p, c, room) => c.r !== undefined && (p.x - c.x) * (p.x - c.x) + (p.z - c.z) * (p.z - c.z) >= (c.r + room) * (c.r + room);
 /* How far the point (x, z) stands outside the outline `poly`, or, negative, how deep in it (SIDE.d); the nearest point of the
-   outline's edge (x, z) and the way out from there (nx, nz), which is the way to the point from outside and the edge's own square
-   from inside; how far along the room's side, from the start of the first edge's and counter-clockwise, the place on it nearest
-   the point is (u); and how far it is round in all (all). The way out at a corner turns as the room's side turns there, `room`
-   times as far along it. */
-function side(poly, x, z, room) {
-  const n = poly.length, f = poly[0], g = poly[1 % n], fl = Math.sqrt((g[0] - f[0]) * (g[0] - f[0]) + (g[1] - f[1]) * (g[1] - f[1])) || 1;
+   outline's edge (x, z), on its edge `k`, `t` of the way along it; and the way out from there (nx, nz), which is the way to the
+   point from outside and the edge's own square from inside. Each edge costs a few sums and no root: near the stage, the frame's
+   camera asks this of its 49 to 60 edges several times a step. */
+function side(poly, x, z) {
+  const n = poly.length;
+  let best = Infinity, inside = n > 2, k = 0, kt = 0;
+  for (let i = 0; i < n; i++) {
+    const a = poly[i], b = poly[(i + 1) % n], ex = b[0] - a[0], ez = b[1] - a[1], wx = x - a[0], wz = z - a[1];
+    if (ex * wz - ez * wx < 0) inside = false;
+    const t = Math.max(0, Math.min(1, (wx * ex + wz * ez) / (ex * ex + ez * ez || 1))), dx = wx - ex * t, dz = wz - ez * t, dd = dx * dx + dz * dz;
+    if (dd < best) { best = dd; k = i; kt = t; }
+  }
+  const a = poly[k], b = poly[(k + 1) % n], ex = b[0] - a[0], ez = b[1] - a[1], l = Math.sqrt(ex * ex + ez * ez) || 1, d = Math.sqrt(best);
+  SIDE.x = a[0] + ex * kt; SIDE.z = a[1] + ez * kt; SIDE.k = k; SIDE.t = kt;
+  if (!inside && d > NIL) { SIDE.nx = (x - SIDE.x) / d; SIDE.nz = (z - SIDE.z) / d; } else { SIDE.nx = ez / l; SIDE.nz = -ex / l; }
+  SIDE.d = inside ? -d : d;
+}
+/* How far along the room's side, from the start of the first edge's and counter-clockwise, the place on it nearest the point that
+   `side` last measured stands (SIDE.u); and how far it is round in all (SIDE.all). At a corner the room's side turns as the way
+   out does, `room` times as far along it. Only a place that goes round the stage asks it. */
+function alongOf(poly, room) {
+  const n = poly.length, k = SIDE.k, f = poly[0], g = poly[1 % n], fl = Math.sqrt((g[0] - f[0]) * (g[0] - f[0]) + (g[1] - f[1]) * (g[1] - f[1])) || 1;
   const fx = (g[1] - f[1]) / fl, fz = (f[0] - g[0]) / fl;
-  let best = Infinity, inside = n > 2, along = 0, turned = 0, px = fx, pz = fz;
+  let along = 0, turned = 0, px = fx, pz = fz;
   for (let i = 0; i < n; i++) {
     const a = poly[i], b = poly[(i + 1) % n], ex = b[0] - a[0], ez = b[1] - a[1], l = Math.sqrt(ex * ex + ez * ez) || 1, nx = ez / l, nz = -ex / l;
     turned += Math.atan2(px * nz - pz * nx, px * nx + pz * nz);
-    const wx = x - a[0], wz = z - a[1], t = Math.max(0, Math.min(1, (wx * ex + wz * ez) / (l * l))), qx = a[0] + ex * t, qz = a[1] + ez * t;
-    if (ex * wz - ez * wx < 0) inside = false;
-    const dd = (x - qx) * (x - qx) + (z - qz) * (z - qz);
-    if (dd < best) { best = dd; SIDE.x = qx; SIDE.z = qz; SIDE.nx = nx; SIDE.nz = nz; SIDE.u = along + room * turned + t * l; }
+    if (i === k) SIDE.u = along + room * turned + SIDE.t * l + room * Math.atan2(nx * SIDE.nz - nz * SIDE.nx, nx * SIDE.nx + nz * SIDE.nz);
     along += l; px = nx; pz = nz;
   }
   turned += Math.atan2(px * fz - pz * fx, px * fx + pz * fz);
-  const d = Math.sqrt(best);
-  if (!inside && d > NIL) {
-    const ux = (x - SIDE.x) / d, uz = (z - SIDE.z) / d;
-    SIDE.u += room * Math.atan2(SIDE.nx * uz - SIDE.nz * ux, SIDE.nx * ux + SIDE.nz * uz);
-    SIDE.nx = ux; SIDE.nz = uz;
-  }
-  SIDE.d = inside ? -d : d;
   SIDE.all = along + room * turned;
 }
 /* Puts the point `p` on the room's side of the outline `poly`, `u` m along it as `side` measures, of `all` m round. */
@@ -164,10 +174,10 @@ function stoodOff(p, head, hangs, boxes, columns, room, back) {
   for (let i = 0; i < columns.length; i++) {
     const c = columns[i];
     if (c.poly) {
-      if (p.y >= c.top + room) continue;
-      side(c.poly, head.x, head.z, room);
+      if (p.y >= c.top + room || beyond(p, c, room)) continue;
+      side(c.poly, head.x, head.z);
       if (SIDE.d < 0) continue;
-      side(c.poly, p.x, p.z, room);
+      side(c.poly, p.x, p.z);
       if (SIDE.d >= room) continue;
       if (c.top + room - p.y < room - SIDE.d) p.y = c.top + room;
       else { p.x = SIDE.x + SIDE.nx * room; p.z = SIDE.z + SIDE.nz * room; }
@@ -189,10 +199,10 @@ function stoodOff(p, head, hangs, boxes, columns, room, back) {
   for (let i = 0; i < columns.length; i++) {
     const c = columns[i];
     if (c.poly) {
-      if (p.y >= c.top + room - SKIN) continue;
-      side(c.poly, head.x, head.z, room);
+      if (p.y >= c.top + room - SKIN || beyond(p, c, room)) continue;
+      side(c.poly, head.x, head.z);
       if (SIDE.d < 0) continue;
-      side(c.poly, p.x, p.z, room);
+      side(c.poly, p.x, p.z);
       if (SIDE.d < room - SKIN) { p.y = c.top + room; up = true; }
       continue;
     }
@@ -325,13 +335,14 @@ export function goRound(p, was, goal, head, hangs, boxes, columns, room, given =
     if (c.poly) {
       /* The prism, as the column below: the way out from the outline to where the place stood, and the room's side along. */
       const top = c.top + room;
-      if (p.y >= top) continue;
-      side(c.poly, p.x, p.z, room);
+      if (p.y >= top || beyond(p, c, room)) continue;
+      side(c.poly, p.x, p.z);
       const d = SIDE.d, qx = SIDE.x + SIDE.nx * room, qz = SIDE.z + SIDE.nz * room;
       if (d >= room) continue;
       if (step < 0) step = far(px, py, pz, was);
       met += 1;
-      side(c.poly, was.x, was.z, room);
+      side(c.poly, was.x, was.z);
+      alongOf(c.poly, room);
       const wd = SIDE.d, ux = SIDE.nx, uz = SIDE.nz, wx = SIDE.x + ux * room, wz = SIDE.z + uz * room, wu = SIDE.u, all = SIDE.all, over = wd < room - SKIN;
       if (over && was.y < top - SKIN) {
         const deep = Math.min(room - wd, top - was.y);
@@ -342,7 +353,7 @@ export function goRound(p, was, goal, head, hangs, boxes, columns, room, given =
         continue;
       }
       let gd = 0, gu = wu;
-      if (goal !== null) { side(c.poly, goal.x, goal.z, room); gd = SIDE.d; gu = SIDE.u; }
+      if (goal !== null) { side(c.poly, goal.x, goal.z); alongOf(c.poly, room); gd = SIDE.d; gu = SIDE.u; }
       const on = goal !== null && (gd >= room - SKIN || goal.y >= top - SKIN);
       const high = was.y >= top - SKIN, byTop = over || (high && top - p.y < room - d);
       if (on) short = true;
@@ -437,11 +448,11 @@ export function goRound(p, was, goal, head, hangs, boxes, columns, room, given =
     const c = columns[i];
     if (c.poly) {
       const top = c.top + room;
-      if (p.y >= top - SKIN) continue;
-      side(c.poly, p.x, p.z, room);
+      if (p.y >= top - SKIN || beyond(p, c, room)) continue;
+      side(c.poly, p.x, p.z);
       const d = SIDE.d;
       if (d >= room - SKIN) continue;
-      side(c.poly, was.x, was.z, room);
+      side(c.poly, was.x, was.z);
       up = SIDE.d >= room - SKIN || was.y >= top - SKIN || Math.min(room - d, top - p.y) >= Math.min(room - SIDE.d, top - was.y);
       continue;
     }
@@ -461,8 +472,8 @@ export function pressed(p, head, hangs, boxes, columns, room) {
   for (let i = 0; i < columns.length; i++) {
     const c = columns[i];
     if (c.poly) {
-      if (p.y >= c.top + room - SKIN) continue;
-      side(c.poly, p.x, p.z, room);
+      if (p.y >= c.top + room - SKIN || beyond(p, c, room)) continue;
+      side(c.poly, p.x, p.z);
       if (SIDE.d < room - SKIN) return true;
       continue;
     }

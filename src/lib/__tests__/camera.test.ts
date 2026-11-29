@@ -4,7 +4,7 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 import * as THREE from "three";
 import { boomLength, buildAvatar, crane, eyeRoom, GATHER, GRACE, HEAD, keepOutBox, LAND, PAN, SLACK, swift } from "../../../public/world/avatar.js";
 import { LEAST, nearest } from "../../../public/world/boom.js";
-import { inset, outside } from "../../../public/world/collide.js";
+import { inset, outside, prism } from "../../../public/world/collide.js";
 import { BOUND, height, PLATFORM_REACH, STAGE, STAGE_REACH, stageColumn } from "../../../public/world/ground.js";
 import { confine, walkLimits } from "../../../public/world/modes.js";
 import { TREE_REACH } from "../../../public/world/trees.js";
@@ -551,7 +551,7 @@ describe("the walk's camera at a landmark and the stage", () => {
   function barriers(w: World, camera: THREE.PerspectiveCamera) {
     const room = eyeRoom(camera) - 0.01, from = new THREE.Vector3(), way = new THREE.Vector3(), near = new THREE.Vector3();
     const rooms = w.marks.map((mark) => { const b = keepOutBox(mark as never) as unknown as Box; return { min: { x: b.min.x - room, y: -1e6, z: b.min.z - room }, max: { x: b.max.x + room, y: b.max.y + room, z: b.max.z + room } }; });
-    const stage = { ...COLUMN, poly: inset(COLUMN.poly, -room), top: COLUMN.top + room };
+    const stage = prism(COLUMN.x, COLUMN.z, inset(COLUMN.poly, -room), COLUMN.top + room);
     // Whether any of them stands between the point (x, y, z) and `to`, or around the point.
     return (x: number, y: number, z: number, to: THREE.Vector3, head: THREE.Vector3) => {
       from.set(x, y, z);
@@ -1140,7 +1140,7 @@ describe("the walk's camera at a landmark and the stage", () => {
     // was: a root in its place is another number.)
     const made0 = /\bnew\b|=>|\bfunction\b.*\bfunction\b|\bfor \([^;)]*\bof\b|\.\.\.|return \{|[=(,] \[|= \{|\.(map|filter|some|every|forEach|slice|concat)\(/;
     const boomJs = readFileSync(new URL("../../../public/world/boom.js", import.meta.url), "utf8"), avatarJs = readFileSync(new URL("../../../public/world/avatar.js", import.meta.url), "utf8");
-    const bodies = ["nearest", "enters", "side", "pointAt", "stoodOff", "standOff", "goRound", "pressed", "crest", "rise"].map((name) => { const from = boomJs.indexOf(`function ${name}(`); return [name, boomJs.slice(from, boomJs.indexOf("\n}\n", from))]; });
+    const bodies = ["nearest", "enters", "side", "alongOf", "pointAt", "stoodOff", "standOff", "goRound", "pressed", "crest", "rise"].map((name) => { const from = boomJs.indexOf(`function ${name}(`); return [name, boomJs.slice(from, boomJs.indexOf("\n}\n", from))]; });
     bodies.push(["boom", avatarJs.slice(avatarJs.indexOf("  function boom(camera, walker, dt, cut) {"), avatarJs.indexOf("  /* Another camera placed the view"))]);
     // clear, and floored, strays, hang, seek and chase, which stand after it down to the boom's own comment.
     const helpers = avatarJs.slice(avatarJs.indexOf("  function clear(p) {"), avatarJs.indexOf("  /* The walk's camera. Its place and its aim ease after the bear"));

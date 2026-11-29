@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import * as THREE from "three";
 import { buildAvatar, eyeRoom, HEAD, SLACK } from "../../../public/world/avatar.js";
 import { LEAST, nearest } from "../../../public/world/boom.js";
-import { inset, outside } from "../../../public/world/collide.js";
+import { inset, outside, prism } from "../../../public/world/collide.js";
 import { height, PLATFORM_REACH, STAGE, STAGE_COLUMN, STAGE_REACH, stageColumn } from "../../../public/world/ground.js";
 import { confine, walkLimits } from "../../../public/world/modes.js";
 import { buildStage } from "../../../public/world/stage.js";
@@ -86,7 +86,7 @@ function stopsOf(): Walk[] {
 // least round its head.
 function barriers({ column }: Era, camera: THREE.PerspectiveCamera) {
   const room = eyeRoom(camera) - 0.01, from = new THREE.Vector3(), way = new THREE.Vector3(), near = new THREE.Vector3();
-  const stage = { ...column, poly: inset(column.poly, -room), top: column.top + room };
+  const stage = prism(column.x, column.z, inset(column.poly, -room), column.top + room);
   return (x: number, y: number, z: number, to: THREE.Vector3, head: THREE.Vector3) => {
     from.set(x, y, z);
     const far = from.distanceTo(to);

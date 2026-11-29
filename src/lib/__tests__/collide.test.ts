@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BODY_REACH, CLEAR, enterColumn, enterPrism, hull, inset, keepOut, keepOutside, outside, ring, standClear } from "../../../public/world/collide.js";
+import { BODY_REACH, CLEAR, enterColumn, enterPrism, hull, inset, keepOut, keepOutside, outside, prism as prismOf, ring, standClear } from "../../../public/world/collide.js";
 
 // keepOut's own tests use any reach (REACH); BODY_REACH (public/world/collide.js) is the one the world keeps a walk from each bear's
 // centre, in either view.
@@ -305,6 +305,40 @@ describe("enterPrism", () => {
       expect(t).toBeGreaterThan(enterColumn(o, d, round) - 0.02);
       expect(outside(poly, o.x + d.x * t, o.z + d.z * t)).toBeCloseTo(0, 9);
     }
+  });
+
+  it("meets a prism that says how far its corners stand where it meets one that does not, on every line: by the corners, where a line passes further from the middle than an edge does, past them, and from just outside them", () => {
+    // From 16 points round it, 72 ways each, level and slanting: lines that miss it, that pass the corners within their reach
+    // from the middle and outside it, and that come down on its top.
+    const said = prismOf(0, 0, prism.poly, prism.top);
+    let met = 0, missed = 0;
+    for (let i = 0; i < 16; i++) for (let k = 0; k < 72; k++) for (const y of [-0.3, 0, 0.4]) {
+      const a = (i * Math.PI) / 8 + 0.03, b = (k * Math.PI) / 36, o = { x: 16 * Math.sin(a), y: 6, z: 16 * Math.cos(a) }, l = Math.hypot(1, y);
+      const d = { x: Math.sin(b) / l, y: y / l, z: Math.cos(b) / l }, t = enterPrism(o, d, said);
+      expect(t, `${i}, ${k}, ${y}`).toBe(enterPrism(o, d, prism));
+      if (t < Infinity) met += 1; else missed += 1;
+    }
+    expect([met > 400, missed > 2000]).toEqual([true, true]);
+    // And from just outside its corners' circle, by a corner of a ring of 64 like the stage's, at every heading: some lines that
+    // pass the corner close, heading a few degrees in from along the circle, meet its edges beside the corner.
+    const poly = ring(10, 20, 11, 64, 0.3), round = prismOf(10, 20, poly, 8);
+    let close = 0;
+    for (let i = 0; i < 64; i += 7) for (const out of [0.001, 0.01, 0.05]) for (let k = 0; k < 720; k++) {
+      const [cx, cz] = poly[i], l = Math.hypot(cx - 10, cz - 20), o = { x: cx + ((cx - 10) / l) * out, y: 2, z: cz + ((cz - 20) / l) * out };
+      const b = (k * Math.PI) / 360, d = { x: Math.sin(b), y: 0, z: Math.cos(b) }, t = enterPrism(o, d, round);
+      expect(t, `${i}, ${out}, ${k}`).toBe(enterPrism(o, d, { poly, top: 8 }));
+      if (t < Infinity && (o.x - 10) * d.x + (o.z - 20) * d.z > -1) close += 1;
+    }
+    expect(close).toBeGreaterThan(10);
+  });
+});
+
+describe("prism", () => {
+  it("says how far its furthest corner stands from its middle, wherever the middle stands, and keeps the outline and top it is given", () => {
+    const poly = [[-10, -10], [10, -10], [10, 10], [-10, 10]];
+    expect(prismOf(0, 0, poly, 8)).toEqual({ x: 0, z: 0, r: 10 * Math.SQRT2, top: 8, poly });
+    expect(prismOf(2, 0, poly, 8).r).toBeCloseTo(Math.hypot(12, 10), 12);
+    expect(prismOf(2, 0, poly, 8).poly).toBe(poly);
   });
 });
 
