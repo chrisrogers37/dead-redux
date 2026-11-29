@@ -2,8 +2,9 @@
 // table's other stages, the arena's stands on two of the shoot's days, which are shot elsewhere in shoot.mjs: the fixed day, whose show
 // is 1986-07-04, in its stills of the stage, the crowd and the band; and 2026-05-10, whose show is the catalog's 1977-XX-XX, a 1977
 // recording from various venues. Of the shoot's other days, 2026-03-01, whose show is 1992-06-29, stands on the stadium's stage, which
-// its stills, taken where the walk starts, do not show; and 2026-09-29, whose show is 1973-11-17, on the hall's, as 2026-11-27's,
-// 1973-03-30, does, which the band's stills show from the front of the crowd (band.mjs). The Wall is taken
+// its stills, taken where the walk starts, do not show; 2026-09-29, whose show is 1973-11-17, on the hall's, as 2026-11-27's,
+// 1973-03-30, does, which the band's stills show from the front of the crowd (band.mjs); and 2026-11-24, whose show is 1969-04-17,
+// on the ballroom's, which the band's stills show likewise. The Wall is taken
 // from the back of the crowd (?pose=crowd) and from among it (?pose=among), as the fixed day's stage is, and from the front of the
 // crowd, where the band's stills stand (band.mjs), in first person with the HUD's shelves put away, so the Wall is seen whole at the
 // size a visitor at the front sees it; on a desktop and on a phone. The pages only load and shoot: no 1974 show has a map yet
