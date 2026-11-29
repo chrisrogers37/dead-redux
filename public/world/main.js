@@ -1,7 +1,7 @@
 /* eslint-disable */
 import * as THREE from "three";
 import { BAND_GLOW, buildIsland, surfaceOf } from "./island.js";
-import { FIRST_EYE, height, STAGE_COLUMN, TEST_POSES } from "./ground.js";
+import { FIRST_EYE, height, stageColumn, TEST_POSES } from "./ground.js";
 import { bandMask, buildPath, layout, nearStand, outline, placeLandmarks, buildWalkLine } from "./path.js";
 import { makeBuilders, mergeLandmarks } from "./landmarks.js";
 import { buildBears, drawLegs, stride } from "./bears.js";
@@ -180,8 +180,10 @@ function start(gl) {
 
   /* ---------- the visitor's bear ---------- */
   /* The walk's camera keeps out of the landmarks and the stage's column, climbs over the crowd, and among the trees slides round a
-     trunk and dips under a crown (trees.js). */
-  const avatar = buildAvatar(scene, landmarks, { phone, reduced, columns: [STAGE_COLUMN], over: crowd.over, ahead: crowd.ahead, slide: trees.slide, ceiling: trees.ceiling });
+     trunk and dips under a crown (trees.js). The stage's column follows the walk's reach round the era's stage, which is built
+     after the sky (ground.js stageColumn): it goes in `columns` there, before the first frame. */
+  const columns = [];
+  const avatar = buildAvatar(scene, landmarks, { phone, reduced, columns, over: crowd.over, ahead: crowd.ahead, slide: trees.slide, ceiling: trees.ceiling });
   /* Every bear's legs, the visitor's too, as one mesh (bears.js). */
   drawLegs(scene, [...bears, avatar]);
   /* The landmarks' still parts become one mesh across the path, once the camera's keep-out boxes and the crowd's are read from them. */
@@ -192,6 +194,7 @@ function start(gl) {
 
   /* ---------- the stage ---------- */
   const stage = buildStage(scene, sun, quality.shadows, panelMat, skyMat.uniforms, data.showDate);
+  columns.push(stageColumn(stage.reach));
   /* The canvas's pixel, in rad of the view's height at its middle, which the band's thin parts are fitted to (band.js `fit`): the crashes'
      poles, the microphones' stands, the keyboard players' lifted forearms and hands, and the tips of the guitars' and the bass's necks
      hold together from the back of the crowd as the render scale falls (stepDown). */

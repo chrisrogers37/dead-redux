@@ -4,8 +4,8 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 import * as THREE from "three";
 import { boomLength, buildAvatar, crane, eyeRoom, GATHER, GRACE, HEAD, keepOutBox, LAND, PAN, SLACK, swift } from "../../../public/world/avatar.js";
 import { LEAST, nearest } from "../../../public/world/boom.js";
-import { outside } from "../../../public/world/collide.js";
-import { BOUND, height, PLATFORM_REACH, STAGE, STAGE_COLUMN, STAGE_REACH } from "../../../public/world/ground.js";
+import { inset, outside } from "../../../public/world/collide.js";
+import { BOUND, height, PLATFORM_REACH, STAGE, STAGE_REACH, stageColumn } from "../../../public/world/ground.js";
 import { confine, walkLimits } from "../../../public/world/modes.js";
 import { TREE_REACH } from "../../../public/world/trees.js";
 import { type Avatar, crossings, DT, landmarksOf, pace, path, stride, tracksOf, treesOf, type Walker, walkCamera, within } from "./world-walks";
@@ -64,8 +64,11 @@ type Box = { min: Point; max: Point; containsPoint(p: unknown): boolean };
 type Walk = { of: string; name: string; start: Walker; frames: number; swings?: boolean; keys(f: number, walker: Walker): number[] };
 type Mark = { position: Point; rotation: { y: number }; userData: { reach?: number }; updateMatrixWorld(force: boolean): void; traverse(see: (o: Part) => void): void };
 type Part = { isMesh?: boolean; matrixWorld: unknown; geometry: { index: { count: number; getX(i: number): number } | null; attributes: { position: { count: number } } } };
+// The stage's column, the camera's, as main.js makes it for the walk's reach: here the platform's (ground.js stageColumn).
+// camera-stage.test.ts walks each era's.
+const COLUMN = stageColumn(PLATFORM_REACH);
 const avatarOf = (marks: unknown[], phone: boolean, more: Record<string, unknown> = {}) =>
-  buildAvatar(new THREE.Scene(), marks as never[], { phone, reduced: false, columns: [STAGE_COLUMN] as never[], ...more }) as unknown as Avatar;
+  buildAvatar(new THREE.Scene(), marks as never[], { phone, reduced: false, columns: [COLUMN] as never[], ...more }) as unknown as Avatar;
 // A camera that nothing is in the way of: no landmark and no column.
 const bareOf = (phone: boolean) => buildAvatar(new THREE.Scene(), [], { phone, reduced: false }) as unknown as Avatar;
 const cameraOf = (phone: boolean) => new THREE.PerspectiveCamera(phone ? 75 : 60, phone ? 390 / 844 : 1440 / 900, 0.5, 900);
@@ -239,7 +242,7 @@ function measure(w: World, walks: Walk[]) {
       const ground = height(x, z), from = Math.hypot(x - walker.x, Math.max(0, y - hy), z - walker.z);
       if (y < ground) told.under += 1;
       if (y < ground + 1.2 - 1e-6) told.low += 1;
-      if (Math.hypot(x - STAGE_COLUMN.x, z - STAGE_COLUMN.z) < STAGE_COLUMN.r && y < STAGE_COLUMN.top) told.inColumn += 1;
+      if (outside(COLUMN.poly, x, z) < 0 && y < COLUMN.top) told.inColumn += 1;
       if (from < LEAST - 1e-6) told.nearer += 1;
       told.nearest = Math.min(told.nearest, from);
       let hidden = false, headIn = false;
@@ -548,14 +551,14 @@ describe("the walk's camera at a landmark and the stage", () => {
   function barriers(w: World, camera: THREE.PerspectiveCamera) {
     const room = eyeRoom(camera) - 0.01, from = new THREE.Vector3(), way = new THREE.Vector3(), near = new THREE.Vector3();
     const rooms = w.marks.map((mark) => { const b = keepOutBox(mark as never) as unknown as Box; return { min: { x: b.min.x - room, y: -1e6, z: b.min.z - room }, max: { x: b.max.x + room, y: b.max.y + room, z: b.max.z + room } }; });
-    const stage = { ...STAGE_COLUMN, r: STAGE_COLUMN.r + room, top: STAGE_COLUMN.top + room };
+    const stage = { ...COLUMN, poly: inset(COLUMN.poly, -room), top: COLUMN.top + room };
     // Whether any of them stands between the point (x, y, z) and `to`, or around the point.
     return (x: number, y: number, z: number, to: THREE.Vector3, head: THREE.Vector3) => {
       from.set(x, y, z);
       const far = from.distanceTo(to);
       if (far < 1e-6) return false;
       if (rooms.some((b) => x >= b.min.x && x <= b.max.x && z >= b.min.z && z <= b.max.z && y <= b.max.y)) return true;
-      if (Math.hypot(x - stage.x, z - stage.z) < stage.r && y < stage.top) return true;
+      if (outside(stage.poly, x, z) < 0 && y < stage.top) return true;
       way.subVectors(to, from).divideScalar(far);
       if (nearest(from, way, rooms as never[], [stage] as never[]) < far) return true;
       return near.copy(from).addScaledVector(way, Math.max(0, Math.min(far, way.dot(near.subVectors(head, from))))).distanceTo(head) < LEAST - 0.01;
@@ -1137,7 +1140,7 @@ describe("the walk's camera at a landmark and the stage", () => {
     // was: a root in its place is another number.)
     const made0 = /\bnew\b|=>|\bfunction\b.*\bfunction\b|\bfor \([^;)]*\bof\b|\.\.\.|return \{|[=(,] \[|= \{|\.(map|filter|some|every|forEach|slice|concat)\(/;
     const boomJs = readFileSync(new URL("../../../public/world/boom.js", import.meta.url), "utf8"), avatarJs = readFileSync(new URL("../../../public/world/avatar.js", import.meta.url), "utf8");
-    const bodies = ["nearest", "enters", "stoodOff", "standOff", "goRound", "pressed", "crest", "rise"].map((name) => { const from = boomJs.indexOf(`function ${name}(`); return [name, boomJs.slice(from, boomJs.indexOf("\n}\n", from))]; });
+    const bodies = ["nearest", "enters", "side", "pointAt", "stoodOff", "standOff", "goRound", "pressed", "crest", "rise"].map((name) => { const from = boomJs.indexOf(`function ${name}(`); return [name, boomJs.slice(from, boomJs.indexOf("\n}\n", from))]; });
     bodies.push(["boom", avatarJs.slice(avatarJs.indexOf("  function boom(camera, walker, dt, cut) {"), avatarJs.indexOf("  /* Another camera placed the view"))]);
     // clear, and floored, strays, hang, seek and chase, which stand after it down to the boom's own comment.
     const helpers = avatarJs.slice(avatarJs.indexOf("  function clear(p) {"), avatarJs.indexOf("  /* The walk's camera. Its place and its aim ease after the bear"));

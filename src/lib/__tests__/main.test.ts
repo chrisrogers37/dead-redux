@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { BODY_REACH, outside, ring } from "../../../public/world/collide.js";
-import { BOUND, FACING, height, STAGE, STAGE_COLUMN, STAGE_REACH } from "../../../public/world/ground.js";
+import { BOUND, FACING, height, STAGE, STAGE_REACH, stageColumn } from "../../../public/world/ground.js";
 import { DEAD, REACH } from "../../../public/world/input.js";
 import { BEAR_GAP, DESCENT_S } from "../../../public/world/modes.js";
 import { DEEP, HOUR_RATE, lookAt, newLook } from "../../../public/world/night.js";
@@ -1016,16 +1016,19 @@ describe("main.js's frames", () => {
       expect(Math.abs(across(open.stepped()))).toBeGreaterThan(30);
     });
 
-    it("move the walk's camera only by the slide and the ceiling the visitor's bear is built with: its boom has the stage's column alone, and no frame hands it a tree", async () => {
+    it("move the walk's camera only by the slide and the ceiling the visitor's bear is built with: its boom has the stage's column alone, round the reach the stage hands main.js, and no frame hands it a tree", async () => {
       const page = await startWorld({ search: "?pose=stage" });
       page.run(0.2);
       expect(page.mode()).toBe("walk");
-      // The trees' own two, as they were built; and of columns, which draw the boom in, the stage's and no tree's.
+      // The trees' own two, as they were built; and of columns, which draw the boom in, the stage's and no tree's: the prism round
+      // the walk's reach that the stand-in stage hands main.js, 2 m further out than the platform's, and not the platform's own.
       expect(fake.world.avatarAsk.slide).toBe(fake.SLIDE);
       expect(fake.world.avatarAsk.ceiling).toBe(fake.CEILING);
-      expect(fake.world.columnsAtBoom).toEqual([STAGE_COLUMN]);
+      const column = stageColumn(STAGE_OUTLINE);
+      expect(fake.world.columnsAtBoom).toEqual([column]);
+      expect(Math.min(...column.poly.map(([x, z]: number[]) => Math.hypot(x - STAGE[0], z - STAGE[1])))).toBeGreaterThan(STAGE_REACH + 1.9);
       page.hold("ArrowUp", 0.5);
-      expect(fake.world.columnsAtBoom).toEqual([STAGE_COLUMN]);
+      expect(fake.world.columnsAtBoom).toEqual([column]);
       expect(fake.world.avatarAsk.columns).toHaveLength(1);
     });
 

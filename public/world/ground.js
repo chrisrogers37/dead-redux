@@ -1,5 +1,5 @@
 /* eslint-disable */
-import { ring } from "./collide.js";
+import { hull, inset, ring } from "./collide.js";
 
 /* The island's ground and the stage's place on it, as plain numbers: no three import, so the unit tests load it beside collide.js and
    boom.js. */
@@ -21,14 +21,22 @@ export const FACING = Math.atan2(-STAGE[0], -STAGE[1]);
    The walk's reach round the stage is this, as PLATFORM_REACH draws it, and each of its era's parts' (stage.js reachRound): where the
    parts stand back from the platform's edge, as at its front, the walk comes this near. */
 export const STAGE_REACH = 11;
-/* The column the third-person camera keeps out of (avatar.js): every solid of the stage stands inside it, the PA stacks' outer corners,
-   the ends of the arena's truss and the outer front standards of the stadium's wings 10.9 m from the centre and the roof's and the
-   truss's tops 8.45 m above the floor, and no walk does. */
+/* A column round the stage: every solid of the stage stands inside it, the PA stacks' outer corners, the ends of the arena's truss and
+   the outer front standards of the stadium's wings 10.9 m from the centre and the roof's and the truss's tops 8.45 m above the
+   floor, and no walk does. The crowd keeps out of it (crowd.js), and the camera's column (stageColumn) takes it in. */
 export const STAGE_COLUMN = { x: STAGE[0], z: STAGE[1], r: 10.95, top: SHELF_Y + 8.45 };
 /* STAGE_REACH round the stage's centre as an outline the walk keeps out of (modes.js): 64 edges, each touching the circle at its
    middle, one of them square to the stage's axis at its front (collide.js ring), so a walk straight up the axis stops STAGE_REACH from
    the centre. */
 export const PLATFORM_REACH = ring(STAGE[0], STAGE[1], STAGE_REACH, 64, FACING);
+/* The column the third-person camera keeps out of (avatar.js), for the walk's reach round the stage `reach` (stage.js reachRound): a
+   prism, the reach's outline brought in all round as far as STAGE_COLUMN stands inside STAGE_REACH, 5 cm, and STAGE_COLUMN's top
+   (boom.js). So it hugs the walk's stop wherever that is, as STAGE_COLUMN hugged the platform's: a bear at its stop stands 5 cm
+   from the column, and the boom goes straight up over it there. Kept to STAGE_COLUMN where a walk stops further out, up to 2.7 m
+   past it at the ballroom's PA, the boom met the column's face and the camera went round it, at a quarter to a half of the
+   stands where the bear turns round at the stage's edge (camera-stage.test.ts). Every reach takes in PLATFORM_REACH, so the
+   prism takes in STAGE_COLUMN. */
+export const stageColumn = (reach) => ({ x: STAGE[0], z: STAGE[1], top: STAGE_COLUMN.top, poly: hull(inset(reach, STAGE_REACH - STAGE_COLUMN.r)) });
 /* The test hook ?pose=stage: on the slope in front of the stage, on its axis 34 m from its centre and 8 m above its floor, facing it and
    looking a little down. In third person the look down raises the boom, so the stage stands over the bear's head. */
 export const STAGE_POSE = { x: 47.5, z: -41.3, heading: -0.855, pitch: -0.2 };
