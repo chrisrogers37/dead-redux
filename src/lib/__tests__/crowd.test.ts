@@ -4578,20 +4578,79 @@ describe("the crowd's shapes", () => {
     // And as built and stood at rest (standerOf), on a desktop and a phone, at the smallest head a figure is dealt and the largest,
     // each taken back into the head's own place (about the neck, as aBody.w scales it): no corner over the tie's top, nor so high as
     // the foot of a hat's crown, under the head's crown; the lowest at least 10 cm under it, and as stood over the shoulders' ring
-    // (TORSO, at 1.445). Every face of it is the hair's.
-    const form = F.HAIR.indexOf("pigtails");
+    // (TORSO, at 1.445). Every face of it is the hair's. Every corner is behind the head's middle (z under 0), and so behind the
+    // face, and within the 0.268 of the head's size that reaches() counts for bunches, out from the head's axis. The bunch is thick
+    // enough to show: its thickest ring at least 4 cm across as stood (it is 9.2 cm across at the standard head, 8.7 at the
+    // smallest), a ring's corners as far from the bunch's line as its radius. And a phone's and a TV's bunch, which leave out the
+    // third point (plainly), end as low as a desktop's, within the end's own thickness: the point they leave out is not the end.
+    const form = F.HAIR.indexOf("pigtails"), lows = new Map<string, number>();
+    // How far a corner is from the bunch's line: the right one's points as its tier builds them, the corner taken on that side.
+    const fromLine = (q: number[], line: number[][]) => Math.min(...line.slice(1).map((b, k) => {
+      const a = line[k], ab = b.map((v, j) => v - a[j]);
+      const t = Math.min(Math.max(ab.reduce((s, v, j) => s + v * (q[j] - a[j]), 0) / ab.reduce((s, v) => s + v * v, 0), 0), 1);
+      return Math.hypot(...q.map((v, j) => v - (a[j] + t * ab[j])));
+    }));
     for (const c of [crowd, phone]) {
       const piece = kitOf(c).get(`${P.HAIR} ${form}`) as { position: Float32Array; index: number[]; tints: Int8Array };
+      const tier = c === crowd ? "desktop" : "phone", line = at.filter((_, k) => c === crowd || k !== 2);
       expect([...new Set(piece.tints)]).toEqual([TINT.HAIR]);
       for (const big of [0.95, 1.32]) {
         const stand = standerOf({ parts: P.HAIR, cut: 0, shape: [1, 0.093, 1, 1], body: [1, 1, 1, big] }), out = [0, 0, 0];
-        let high = -Infinity, low = Infinity, least = Infinity;
+        let high = -Infinity, low = Infinity, least = Infinity, ahead = -Infinity, far = 0, thick = 0;
         for (let k = 0; k < piece.position.length / 3; k++) {
           stand(piece, k, P.HAIR, form, out);
-          const y = NECK_Y + (out[1] - NECK_Y) / big;
-          [high, low, least] = [Math.max(high, y), Math.min(low, y), Math.min(least, out[1])];
+          const q = [Math.abs(out[0]) / big, NECK_Y + (out[1] - NECK_Y) / big, out[2] / big];
+          [high, low, least] = [Math.max(high, q[1]), Math.min(low, q[1]), Math.min(least, out[1])];
+          [ahead, far, thick] = [Math.max(ahead, q[2]), Math.max(far, Math.hypot(q[0], q[2])), Math.max(thick, fromLine(q, line))];
         }
-        expect([c === crowd ? "desktop" : "phone", big, high <= tie + 1e-6, high < CROWN_FOOT, high < TALL, tie - low > 0.1, least > 1.445]).toEqual([c === crowd ? "desktop" : "phone", big, true, true, true, true, true]);
+        expect([tier, big, high <= tie + 1e-6, high < CROWN_FOOT, high < TALL, tie - low > 0.1, least > 1.445, ahead < 0, far <= 0.268, 2 * thick * big >= 0.04])
+          .toEqual([tier, big, true, true, true, true, true, true, true, true]);
+        lows.set(`${tier} ${big}`, low);
+      }
+    }
+    for (const big of [0.95, 1.32]) expect([big, Math.abs(lows.get(`phone ${big}`)! - lows.get(`desktop ${big}`)!) < r[r.length - 1]]).toEqual([big, true]);
+  });
+
+  it("holds every hat's top under the top reaches() counts for it: the highest corner of each crown, the jester's points and bells, the knit cap's bobble and the beret's puff, and of each brim under its crown's count, stood at rest on a desktop and a phone, at the ends of the crowns, the brims and the heads a figure is dealt", () => {
+    // reaches() counts what stands on a head from its crown's own top (in the head's own place, at a crown of 1), raised from the
+    // crown's foot by the figure's crown and scaled about the neck by its head, with 4 cm over it for the sway (onHead). Taken at
+    // twice the standard head, where that count stands over the raised hands' (SHOULDER_Y and 0.64 over), reaches() gives each
+    // crown's own top back; so a part built over its count fails here, however far the hands' count stands over it.
+    const CROWN_FOOT = 1.7076, SWAY = 0.04, HANDS = SHOULDER_Y + 0.64;
+    const someone = (crown: number, brim: number, big: number) => ({ girth: 1, wide: 1, big, crown, brim, stoop: 0, hair: "crop", hairLength: 1, hem: 0.093, leg: 1, prop: "none" });
+    const tops = F.CROWN.map((name, k) => {
+      const top = reaches(someone(1, 1, 2), { parts: P.CROWN, style: 0 }, { [P.CROWN]: k }).top;
+      expect([name, top > HANDS + 0.05]).toEqual([name, true]);
+      return NECK_Y + (top - SWAY - NECK_Y) / 2;
+    });
+    // The crowns a figure is dealt with each form (person), the least and the most: a hat's, a top hat's and a floppy hat's crown
+    // from 1 to a top hat's 2.7. And each brim under the crown it is worn with, at the least of those: a flat brim, from a top hat's
+    // 0.72 to a floppy hat's 1.45, under a hat's, a floppy hat's or a plumed hat's crown of 1; a cowboy brim under a cowboy hat's.
+    const CROWNS: Record<string, number[]> = { crown: [1, 2.7], knit: [0.85, 1.3], jester: [0.95, 1.1], plume: [1, 1.2], beanie: [0.95, 1.08], cowboy: [1, 1.12], beret: [1, 1] };
+    const BRIMS: Record<string, { under: string; brims: number[] }> = { brim: { under: "crown", brims: [0.72, 1.45] }, cowboy: { under: "cowboy", brims: [1, 1.1] } };
+    const highest = (piece: { position: Float32Array }, bit: number, k: number, crown: number, brim: number, big: number) => {
+      const stand = standerOf({ parts: bit, cut: 0, shape: [1, 0.093, crown, brim], body: [1, 1, 1, big] }), out = [0, 0, 0];
+      let high = -Infinity;
+      for (let q = 0; q < piece.position.length / 3; q++) { stand(piece, q, bit, k, out); high = Math.max(high, out[1]); }
+      return high;
+    };
+    const counted = (k: number, crown: number, big: number) => NECK_Y + (CROWN_FOOT + (tops[k] - CROWN_FOOT) * crown - NECK_Y) * big;
+    for (const c of [crowd, phone]) {
+      const kit = kitOf(c), tier = c === crowd ? "desktop" : "phone";
+      for (const big of [0.95, 1.32]) {
+        F.CROWN.forEach((form, k) => {
+          for (const crown of CROWNS[form]) {
+            const high = highest(kit.get(`${P.CROWN} ${k}`) as { position: Float32Array }, P.CROWN, k, crown, 1, big);
+            expect([tier, form, crown, big, high <= counted(k, crown, big) + 1e-6]).toEqual([tier, form, crown, big, true]);
+          }
+        });
+        F.BRIM.forEach((form, k) => {
+          const { under, brims } = BRIMS[form];
+          for (const brim of brims) {
+            const high = highest(kit.get(`${P.BRIM} ${k}`) as { position: Float32Array }, P.BRIM, k, 1, brim, big);
+            expect([tier, form, brim, big, high <= counted(F.CROWN.indexOf(under), 1, big) + 1e-6]).toEqual([tier, form, brim, big, true]);
+          }
+        });
       }
     }
   });
