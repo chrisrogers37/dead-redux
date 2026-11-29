@@ -6,7 +6,7 @@ import { Figure, GLSL, Pose, Rgb, SHOWS, SIDE, STOCK, Seat, Vec, Xyz, at, before
 import * as THREE from "three";
 import {
   BEND, buildCrowd, CYCLE, figureGeometry, FOLD, FOOT, FORMS, formOfMark, HANG, HIP_X, LEG, MOVES, PART, pieces, PLAIN_LEAVES_OUT, RIG, RIM, RIM_LEAST, RIM_TO, ROUND,
-  LIT, HOUSE, HOUSE_LOW, HOUSE_TINT, LAMP_HALF, LAMP_TINT, LAMP_TO, SEAT, SHOULDER_X, SHOULDER_Y, STANDS, TALL, TINTS,
+  LIT, HOUSE, HOUSE_LOW, HOUSE_TINT, LAMP_HALF, LAMP_TINT, LAMP_TO, SEAT, SHOULDER_X, SHOULDER_Y, SITS, STANDS, TALL, TINTS,
 } from "../../../public/world/crowd.js";
 import { DAYBREAK, DEEP, lookAt, newLook } from "../../../public/world/night.js";
 import { height, STAGE, STAGE_COLUMN } from "../../../public/world/ground.js";
@@ -910,9 +910,12 @@ describe("the crowd's shader", () => {
     // cofactor); a skirt's it takes from its rings as it moves them. Measured against the faces themselves as the dance moves them,
     // which owe nothing to the shader's normals: at each corner, the mean of their own normals at its place, each weighed by its angle
     // there, as figureGeometry weighs them, and across a skirt's ring only where the dance has not folded its bands apart past EDGE.
-    // Every tenth figure of each tier, and the first to wear each form of each part that none of those wears, dancing, risen, held
-    // still and seated, at two beats; a figure the gathering seats sits in all of them. A coat's tail, the skirt's second form, is
-    // measured apart from a skirt.
+    // Every tenth figure of each tier, and of every form of every part, wearers that take in each way the crowds pose it (below),
+    // dancing, risen, held still and seated, at two beats; a figure the gathering seats sits in all of them. A coat's tail, the
+    // skirt's second form, is measured apart from a skirt. The sample took a coat's tail on one wearer of each tier, one the
+    // gathering seats, until a review sat coat wearers who stand: then 8.6 % of a seated coat's area leaned over 30 degrees, where
+    // its bound was 0.5 %. Widened, it takes in so many more crowns and coats that a crown raised the wrong way, and a coat cut
+    // lower at the hips, no longer broke their bounds, until they were held closer (below).
     const degrees = (a: number[], b: number[]) => (Math.acos(Math.max(-1, Math.min(1, a[0] * b[0] + a[1] * b[1] + a[2] * b[2]))) * 180) / Math.PI;
     const poses: Omit<Pose, "beat">[] = [{ dance: 1.6 }, { dance: 1.6, rise: 1 }, { dance: 1.6, still: 1, rising: 0 }, { dance: 1.2, sit: 1 }];
     // The build's edge (CREASE) and the bound to a face's own way (FACING), in degrees, written here apart from crowd.js.
@@ -922,7 +925,7 @@ describe("the crowd's shader", () => {
     type Tally = { area: number; over30: number; over60: number; inverted: number; askew: number; leans: number[]; behind: number; furthest: number };
     const tallies = new Map<string, Tally>(), knees: Record<string, number[]> = { standing: [], seated: [] };
     const tally = (key: string) => { if (!tallies.has(key)) tallies.set(key, { area: 0, over30: 0, over60: 0, inverted: 0, askew: 0, leans: [], behind: 0, furthest: 0 }); return tallies.get(key)!; };
-    for (const [c, list] of [[crowd, figures], [phone, phones]] as const) {
+    for (const [c, list, tier] of [[crowd, figures, "desktop"], [phone, phones, "phone"]] as const) {
       const kit = new Map<string, ReturnType<typeof pieces> & { of: number[]; surfaces: number }>();
       const pieceOf = (bit: number, form: number) => {
         const key = `${bit} ${form}`;
@@ -939,8 +942,26 @@ describe("the crowd's shader", () => {
       };
       const wornBy = (f: Figure) => [[0, 0], ...Object.entries(FORMS).flatMap(([name, forms]) => forms.map((_, form) => [PART[name as keyof typeof PART], form])),
         ...Object.entries(PART).filter(([name]) => !(name in FORMS)).map(([, bit]) => [bit, 0])].filter(([bit, form]) => bit === 0 || carries(f, bit, form));
-      const looked = list.filter((_, i) => i % 10 === 0), seen = new Set(looked.flatMap((f) => wornBy(f).map((w) => w.join())));
-      for (const f of list) for (const w of wornBy(f)) if (!seen.has(w.join())) { seen.add(w.join()); if (!looked.includes(f)) looked.push(f); }
+      // Every tenth figure of the tier's crowd, and, of every form of every part worn in it and in the three shows' crowds of the tier
+      // (SHOWS), the wearers that take in each way the crowds pose it: one the gathering seats and one it does not, who sits only as
+      // the crowd does; one of each way of sitting (SITS); and those on the ground that falls furthest and rises furthest ahead of
+      // their seats (aFig.w) and across them (aPlace.w). Each form's wearers are counted across the crowds, and taken from the
+      // tier's own crowd first. The shows' crowds are drawn with the tier's own figure.
+      const looked = list.filter((_, i) => i % 10 === 0), pool = [...list], wearers = new Map<string, Figure[]>();
+      for (const show of SHOWS) {
+        const other = show[tier].figure.getAttribute("position").array as Float32Array, own = c.figure.getAttribute("position").array as Float32Array;
+        expect(other.length === own.length && other.every((v, k) => v === own[k])).toBe(true);
+        pool.push(...figuresOf(show[tier]));
+      }
+      for (const f of pool) for (const w of wornBy(f)) (wearers.get(w.join()) ?? wearers.set(w.join(), []).get(w.join())!).push(f);
+      const kinds = (f: Figure) => [`seated ${f.fig.x > 0.5}`, `sits ${SITS[Math.floor(f.wear.y / 262144)]}`], take = (f?: Figure) => { if (f && !looked.includes(f)) looked.push(f); };
+      for (const of of wearers.values()) {
+        for (const kind of new Set(of.flatMap(kinds))) if (!of.some((f) => looked.includes(f) && kinds(f).includes(kind))) take(of.find((f) => kinds(f).includes(kind)));
+        for (const by of [(f: Figure) => f.fig.w, (f: Figure) => f.place!.w]) {
+          const sorted = [...of].sort((a, b) => by(a) - by(b));
+          take(sorted[0]); take(sorted[sorted.length - 1]);
+        }
+      }
       for (const f of looked) for (const pose of poses) for (const beat of [0.3, 0.3 + CYCLE / 2]) for (const [bit, form] of wornBy(f)) {
         const piece = pieceOf(bit, form), n = piece.position.length / 3, at: number[][] = [], normals: number[][] = [];
         if (n === 0) continue;
@@ -999,31 +1020,44 @@ describe("the crowd's shader", () => {
     }
     // Each part, standing and seated: the share of its faces' area whose corners lean more than 30 and more than 60 degrees from their
     // faces, the share of it whose corners' mean faces away from the face itself (lit from behind, as the shader hands them on), and
-    // the lean of half its corners, of all but one in twenty and of all but one in a hundred. On every part but a seated figure's legs
-    // and a skirt, none leans 60 degrees and none faces away; half lean under 4 degrees (the hoop's, which a shear tips, under 8), all
-    // but one in twenty under 20 and all but one in a hundred under 25. The head's, the body's and the poncho's are held closer, as
-    // their stretches tip them: an afro puffed from its hairline, broad or narrow shoulders and a shawl raised from its hem, each by
-    // its cofactor. Here the head's one in a hundred leaned 18.0 degrees, the body's 8.9 and the poncho's one in twenty 8.2; tipped
-    // the wrong way, or not at all, they leaned 26.0, 15.4 and 11.3. A coat's tail, seated, leans 3.7 degrees at half its corners,
-    // 23.7 at all but one in twenty and 25.7 at all but one in a hundred. A seated knee folds the back of a leg into itself, and a
-    // lap and a short hem fold a skirt so (crowd.js FACE_BOUND), where the faces either side of a corner face apart: there it was
-    // 6.9 % over 30 degrees, 1.66 % over 60 and 1.56 % lit from behind on the legs (8.7 and 40.7 degrees), 5.9, 1.85 and 0.35 % on
-    // a seated skirt (5.8 and 34.6), and 0.51, 0.15 and 0.13 % on a standing one, whose hem a slope lifts over the ring at the knee
-    // (1.9 and 12.2). Before the shader took a skirt's normals from its rings and the knee's from both its bones, they were 46.5, 16.6
-    // and 11.9 % on a seated skirt or coat and 12.8, 3.0 and 4.6 % on seated legs; before it kept an edge where the seat folds a
-    // skirt (BEND), 14.4, 3.0 and 1.21 % (7.4 and 40.9) on a seated skirt and 1.49, 1.01 and 0.13 % on a standing one; and with the
-    // way round a ring found 0.05 to either side of a corner, not ASIDE, 9.0, 2.91 and 0.35 % (5.9 and 40.9) on a seated skirt.
-    const bound = (key: string) => key === "legs seated" ? [9, 2.5, 2.5, 11, 50, 110] : key === "SKIRT seated" ? [7, 2.5, 0.4, 7, 38, 85]
-      : key === "SKIRT standing" ? [1, 0.5, 0.25, 3, 16, 85] : key.startsWith("head") ? [0.5, 0, 0, 4, 20, 20] : key.startsWith("body") ? [0.5, 0, 0, 4, 20, 11]
-        : key.startsWith("PONCHO") ? [0.5, 0, 0, 4, 10, 25] : key.startsWith("COAT") ? [0.5, 0, 0, 4, 25, 28] : [0.5, 0, 0, key.startsWith("HOOP") ? 8 : 4, 20, 25];
+    // the lean of half its corners, of all but one in twenty and of all but one in a hundred. On every part but a seated figure's legs,
+    // a skirt and a coat's tail, under 0.5 % leans 30 degrees, none leans 60 and none faces away; half lean under 4 degrees (the feet's
+    // under 5, as the ground's lean shears them, and the hoop's under 8, as a shear tips it, or seated on sloping ground 10), all but
+    // one in twenty under 20 and all but one in a hundred under 25. The head's, the body's, the poncho's and the crown's are held
+    // closer, as their stretches tip them: an afro puffed from its hairline, broad or narrow shoulders, a shawl raised from its hem
+    // and a crown raised from its foot (aCut.z), each by its cofactor. Here the head's one in a hundred leaned 15.9 degrees, the
+    // body's 9.9, the poncho's one in twenty 8.6 and the crown's one in a hundred 7.4, or 17.7 seated; tipped the wrong way, or not
+    // at all, they leaned 25.4, 14.7, 11.5, and 22.5 or 23.7. A coat's tail, seated, is 3.6 % over 30 degrees and 0.20 % over 60,
+    // and leans 5.8 degrees at half its corners, 25.5 at all but one in twenty and 38.6 at all but one in a hundred, most of it where
+    // its wearer sits cross-legged, on level ground or not; standing, 2.0, 23.5 and 25.1, and half its corners leaned 3.3 with its
+    // ring at the hips cut 3 cm lower, into the thighs. A seated knee folds the back of a leg into itself, and a lap and a short
+    // hem fold a skirt so (crowd.js FACE_BOUND), where the faces either side of a corner face apart:
+    // there it is 8.8 % over 30 degrees, 2.7 % over 60 and 1.84 % lit from behind on the legs (9.5 and 48.0 degrees), 6.9, 1.77 and
+    // 0.35 % on a seated skirt (6.3 and 38.4), and 0.62, 0.13 and 0.10 % on a standing one, whose hem a slope lifts over the ring at
+    // the knee (1.9 and 11.6). At 324bf8e, before the shader kept an edge where the seat folds a skirt (BEND), a seated skirt was
+    // 13.5, 2.1 and 1.24 % here (8.2 and 40.2) and a seated coat's tail 4.7, 0.51 and 1.64 % (5.9 and 28.1). On the sample this
+    // test took before, of every tenth figure and the first to wear each form: before the shader took a skirt's normals from its
+    // rings and the knee's from both its bones, 46.5, 16.6 and 11.9 % on a seated skirt or coat and 12.8, 3.0 and 4.6 % on seated
+    // legs; and with the way round a ring found 0.05 to either side of a corner, not ASIDE, 9.0, 2.91 and 0.35 % (5.9 and 40.9) on a
+    // seated skirt, where ASIDE gave 5.9, 1.85 and 0.35 %.
+    const bound = (key: string) => ({
+      "legs seated": [10, 3, 2.5, 11, 52, 135], "SKIRT seated": [7.5, 2.5, 0.4, 7, 40, 85], "SKIRT standing": [1, 0.5, 0.25, 3, 14, 70],
+      "COAT seated": [4.5, 0.5, 0, 7, 28, 42], "COAT standing": [0.5, 0, 0, 3, 25, 28], "HOOP seated": [0.5, 0, 0, 10, 22, 25], "HOOP standing": [0.5, 0, 0, 8, 20, 25],
+      "CROWN seated": [0.5, 0, 0, 4, 20, 20], "CROWN standing": [0.5, 0, 0, 4, 20, 12],
+    })[key] ?? (key.startsWith("head") ? [0.5, 0, 0, 4, 20, 20] : key.startsWith("body") ? [0.5, 0, 0, 4, 20, 11] : key.startsWith("PONCHO") ? [0.5, 0, 0, 4, 10, 25]
+      : [0.5, 0, 0, key.startsWith("feet") ? 5 : 4, 20, 25]);
     // How much of each is askew, its corners' mean more than 60 degrees from the face, which the moved faces give none of. A corner
-    // shared across a fold the seat makes lights the faces either side of it as neither faces: before the shader kept an edge there,
-    // 12.9 % of a seated skirt's area was askew and 0.41 % of a standing one's, and its lap, which faces up, was lit as if it faced
-    // forward and down, so that the thighs showing through it read as pale lines; then 2.7 and 0.14 %, and with ASIDE's step round
-    // the ring, 1.6 % of a seated one's. A coat's tail is none of it. A seated knee folds the back of a leg into itself (11.1 %); the
-    // hoop's few sides (3.6 %), a seated figure's finger (2.1 %), the rider's limbs (1.25 %) and a crown (0.21 %) are askew where a
-    // face is a sliver across its piece's round.
-    const askew = (key: string) => ({ "SKIRT seated": 2, "SKIRT standing": 0.25, "legs seated": 12, "HOOP seated": 4, "HOOP standing": 4, "FINGER seated": 2.5, "RIDER seated": 1.5, "CROWN seated": 0.5 })[key] ?? 0.05;
+    // shared across a fold the seat makes lights the faces either side of it as neither faces: at 324bf8e, before the shader kept an
+    // edge there, 12.1 % of a seated skirt's area here was askew, 0.28 % of a standing one's and 6.0 % of a seated coat's tail, and a
+    // lap, which faces up, was lit as if it faced forward and down, so that the thighs showing through it read as pale lines; now
+    // 1.40, 0.11 and 0.08 %. A seated knee folds the back of a leg into itself (12.4 %). The hoop's few sides (2.5 %, standing) and
+    // the rider's limbs (0.08 %) are askew where a face is a sliver across its piece's round. And a seated figure on sloping ground
+    // tips with it, and some of what it holds and wears is askew there, and on level ground none of it but the rider's 0.08: a hoop
+    // 10.1 %, a wreath 1.6, a finger 0.78, the rider 0.70 and a crown 0.09.
+    const askew = (key: string) => ({
+      "SKIRT seated": 2, "SKIRT standing": 0.25, "COAT seated": 0.25, "legs seated": 13, "HOOP seated": 11, "HOOP standing": 3, "WREATH seated": 2, "FINGER seated": 1,
+      "RIDER seated": 1, "RIDER standing": 0.1, "CROWN seated": 0.15,
+    })[key] ?? 0.05;
     const shares = (leans: number[]) => { const sorted = [...leans].sort((a, b) => a - b); return (p: number) => sorted[Math.floor(p * (sorted.length - 1))]; };
     for (const [key, s] of tallies) {
       const share = shares(s.leans), [over30, over60, inverted, half, most, nearly] = bound(key);
@@ -1035,16 +1069,16 @@ describe("the crowd's shader", () => {
     }
     // The knee's ring, cut on the mitre between the thigh and the shin: its normal turns by the mean of the two bones' frames, and
     // tips as the mitre stretches the ring along the leg (boneL), so a standing figure's knee is as round as the rest of its leg. Here
-    // half its corners leaned 2.2 degrees, all but one in twenty 9.6 and all but one in a hundred 12.9; turned by the thigh's frame
-    // alone they leaned 6.4, 28.0 and 43.9, and not tipped by the stretch 2.2, 10.4 and 17.3. Seated, the knee folds the leg into
-    // itself behind it, and half its corners lean 15 degrees; by the thigh's frame alone, 35.
+    // half its corners leaned 2.5 degrees, all but one in twenty 10.1 and all but one in a hundred 13.3; turned by the thigh's frame
+    // alone they leaned 5.7, 29.3 and 44.3, and not tipped by the stretch 2.5, 11.1 and 17.7. Seated, the knee folds the leg into
+    // itself behind it, and half its corners lean 16.5 degrees; by the thigh's frame alone, 39.1.
     const standingKnee = shares(knees.standing), seatedKnee = shares(knees.seated);
     expect(knees.standing.length).toBeGreaterThan(1000);
     expect(knees.seated.length).toBeGreaterThan(1000);
     expect([standingKnee(0.5) < 4, standingKnee(0.95) < 12, standingKnee(0.99) < 15, seatedKnee(0.5) < 20]).toEqual([true, true, true, true]);
     // Every part a figure wears is among them, standing and seated: the crown and the beanie's cuff, the brim, the hair, the tails,
-    // the skirt and the coat, the poncho, the pack and the bag, the rider and what is held up.
-    for (const part of ["head", "arms", "body", "feet", "legs", "CROWN", "BRIM", "HAIR", "TAIL", "SKIRT", "PONCHO", "PACK", "RIDER", "FLAG", "POLE", "BALLOON", "FINGER", "WREATH"])
+    // the skirt and the coat, the poncho and the hood, the pack and the bag, the rider and what is held up.
+    for (const part of ["head", "arms", "body", "feet", "legs", "CROWN", "BRIM", "HAIR", "TAIL", "SKIRT", "COAT", "PONCHO", "HOOD", "PACK", "RIDER", "FLAG", "POLE", "BALLOON", "FINGER", "WREATH"])
       for (const seated of ["standing", "seated"]) expect(tallies.has(`${part} ${seated}`)).toBe(true);
   }, 120000);
 
