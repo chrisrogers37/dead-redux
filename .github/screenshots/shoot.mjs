@@ -18,7 +18,7 @@ import {
 } from "./assets.mjs";
 import { BAND_DAYS, bandPath } from "./band.mjs";
 import { shaderProblem } from "./shader.mjs";
-import { stagePages } from "./stage.mjs";
+import { stagePages, stageWholePages } from "./stage.mjs";
 import { NEAR_FRAMES, nearPages, standFailure } from "./near.mjs";
 import { EASE_MS, press, RECORD_MS, RECORDINGS, step, WORLD_MS, worldStarted } from "./recordings.mjs";
 import { cursorFailure, cursorNow, fileFailures, FOCUS_STOPS, HOLD, keyHold, movePointer, pressFailure, pressWorld, rideIdle, ridePages, stillInLook } from "./ride.mjs";
@@ -395,6 +395,10 @@ const PAGES = [
     shots: [],
     steps: [playStep("fixed-path-first-light-start", { ms: 30000, shot: "fixed-path-first-light", night: true })],
   },
+  // Each era's stage whole on a phone (stage.mjs): at dusk as the page opens, then at the deepest of the night, once K has started the
+  // show, from further up the aisle than the band's stills, where a phone's view takes in the stage's posts, wings and PA at both sides.
+  // Each names its place (?at=), and they stand before the show's end, as the night's pages do: no later play step resumes from one.
+  ...stageWholePages(PLAY_WAIT_MS),
   // The fixed day 6 s before its last track ends (U.S. Blues, 287 s): the show ends, and the offer names a past pick.
   {
     path: "/2026-10-20?at=18&t=281",

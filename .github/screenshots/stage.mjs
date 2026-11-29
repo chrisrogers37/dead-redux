@@ -1,16 +1,27 @@
-// The stage's stills on a day of the Wall of Sound (public/world/stage.js STAGES). This file shoots only the Wall's day. Of the era
-// table's other stages, the arena's stands on two of the shoot's days, which are shot elsewhere in shoot.mjs: the fixed day, whose show
-// is 1986-07-04, in its stills of the stage, the crowd and the band; and 2026-05-10, whose show is the catalog's 1977-XX-XX, a 1977
-// recording from various venues. Of the shoot's other days, 2026-03-01, whose show is 1992-06-29, stands on the stadium's stage, which
-// its stills, taken where the walk starts, do not show; 2026-09-29, whose show is 1973-11-17, on the hall's, as 2026-11-27's,
-// 1973-03-30, does, which the band's stills show from the front of the crowd (band.mjs); and 2026-11-24, whose show is 1969-04-17,
-// on the ballroom's, which the band's stills show likewise. The Wall is taken
-// from the back of the crowd (?pose=crowd) and from among it (?pose=among), as the fixed day's stage is, and from the front of the
-// crowd, where the band's stills stand (band.mjs), in first person with the HUD's shelves put away, so the Wall is seen whole at the
-// size a visitor at the front sees it; on a desktop and on a phone. The pages only load and shoot: no 1974 show has a map yet
-// (public/maps), so none plays, and the world stands at the hour it opens on. scripts/__tests__/stage-still.test.ts holds the day to
-// its show and the show to the Wall.
+// The stage's stills (public/world/stage.js STAGES): those of a day of the Wall of Sound, and on a phone, each era's stage whole.
+//
+// The Wall's day. Of the era table's other stages, the arena's stands on two of the shoot's days, which are shot elsewhere in shoot.mjs:
+// the fixed day, whose show is 1986-07-04, in its stills of the stage, the crowd and the band; and 2026-05-10, whose show is the
+// catalog's 1977-XX-XX, a 1977 recording from various venues. Of the shoot's other days, 2026-03-01, whose show is 1992-06-29, stands on
+// the stadium's stage, which its stills, taken where the walk starts, do not show; 2026-09-29, whose show is 1973-11-17, on the hall's,
+// as 2026-11-27's, 1973-03-30, does, which the band's stills show from the front of the crowd (band.mjs); and 2026-11-24, whose show is
+// 1969-04-17, on the ballroom's, which the band's stills show likewise. The Wall is taken from the back of the crowd (?pose=crowd) and
+// from among it (?pose=among), as the fixed day's stage is, and from the front of the crowd, where the band's stills stand (band.mjs),
+// in first person with the HUD's shelves put away, so the Wall is seen whole at the size a visitor at the front sees it; on a desktop
+// and on a phone. The pages only load and shoot: no 1974 show has a map yet (public/maps), so none plays, and the world stands at the
+// hour it opens on. scripts/__tests__/stage-still.test.ts holds the day to its show and the show to the Wall.
+//
+// Each era's stage whole on a phone (STAGE_DAYS, stageWholePages). From the front of the crowd a phone's narrow view holds the band and
+// cuts the stage's posts, its wings and its PA at both sides, so on a phone the band's stills show no stage whole. These stand the
+// visitor further up the aisle, on the stage's axis, where the phone's view takes in the whole column the stage stands in (ground.js
+// STAGE_COLUMN) with a tenth of the frame to spare at either side, over the heads of the crowd before it; in first person, with the
+// shelves away. Each era's stage is shot on one day of the shoot whose show stands on it, at dusk, as the page opens, then at night: the
+// show joined at the deepest of its night (night.js DEEP) with the map driving the world where there is one (?drive=map), shot again 8 s
+// on, once the world's hour is the show's. Where a show has no map the world has no drive, and the stage's lights stand as they do
+// between songs. The roof, the stage of a show with no date, stands on no day: every day has a show, and every show a date.
+// scripts/__tests__/stage-still.test.ts holds each day to its stage and the pose to the stage, the crowd, the trees and the landmarks.
 import { bandPose } from "./band.mjs";
+import { FIXED_DAY } from "./near.mjs";
 
 // The days, each with its show (data/pick-schedule.json) and the stills' name. 2027-06-13's show is 1974-07-19, at Selland Arena in
 // Fresno, the six of 1972 to 1974 with the piano and the singer (public/world/lineup.js), on the Wall: the schedule's first day whose
@@ -27,3 +38,53 @@ export const stagePages = () => WALL_DAYS.flatMap(({ day, shot }) => [
     return { path: `/${day}?pose=${x},${z},${heading},${pitch}`, devices: [device], whole: true, shots: [`${shot}-front`] };
   }),
 ]);
+
+// Where a phone stands to see the stage whole, in the world's own frame (?pose=X,Z,HEADING,PITCH, main.js): on the stage's axis
+// STAGE_WHOLE_ALONG m out from its centre, 3 m higher up the aisle than ?pose=stage, facing the stage and looking a little down, so the
+// stage stands in the middle of the frame with the crowd below it and the sky and the beams above. There the stage's column reaches 0.88
+// of the way from the frame's middle to either side. The aisle up the crowd's middle (seats.js AISLE) bows off the axis from ?pose=stage
+// up the hill, by as much as each day's seed says; on each of these days it still takes in the pose, the axis 0.77 m or more inside it.
+// So the figures nearest the visitor stand beside and behind them, where the crowd parts round them (crowd.js partingOptions) out of
+// the frame, and those before them stand low enough down the hill that the tallest hides nothing of the stage over a player's head.
+export const STAGE_WHOLE_ALONG = 37;
+export const STAGE_POSE_PHONE = { x: 45.27, z: -39.33, heading: -0.855, pitch: -0.27 };
+
+// Each era's day: a day of the shoot whose show stands on that era's stage (public/world/stage.js STAGES), the show, the stage, and the
+// song the night's still joins it at, with the seconds into it: its index and title in the show as the page lists it (Relisten, read
+// 2026-11-29), at the deepest of its night, where night.js's hour is DEEP: Drums and Space where the show plays them, else the instant
+// set 2 is 0.6 of its way to the encore. The fixed day's show and 1992-06-29 play Space; 1969-04-17's deepest is 777 s into Turn On
+// Your Love Light, 1973-03-30's 42 s into Greatest Story Ever Told, and 1974-07-19's 869 s into He's Gone, each joined a few seconds
+// before. Then the stills' name: the fixed day's are named for it, as the fixed day's other stills are.
+export const STAGE_DAYS = [
+  { day: "2026-11-24", show: "1969-04-17", stage: "ballroom", index: 8, seconds: 770, title: "Turn On Your Love Light", shot: "1969-04-17-ballroom-whole" },
+  { day: "2026-11-27", show: "1973-03-30", stage: "hall", index: 19, seconds: 40, title: "Greatest Story Ever Told", shot: "1973-03-30-hall-whole" },
+  { day: "2027-06-13", show: "1974-07-19", stage: "wall", index: 22, seconds: 840, title: "He's Gone", shot: "1974-07-19-wall-whole" },
+  { day: FIXED_DAY, show: "1986-07-04", stage: "arena", index: 14, seconds: 60, title: "Space ->", shot: "fixed-arena-whole" },
+  { day: "2026-03-01", show: "1992-06-29", stage: "stadium", index: 11, seconds: 60, title: "Space", shot: "1992-06-29-stadium-whole" },
+];
+
+// A day's page: the pose, the map driving the world, joined at the night's song.
+export const stageWholePath = ({ day, index, seconds }) => {
+  const { x, z, heading, pitch } = STAGE_POSE_PHONE;
+  return `/${day}?pose=${x},${z},${heading},${pitch}&drive=map&at=${index}&t=${seconds}`;
+};
+
+// The shoot's pages for them, on a phone and shot whole: the dusk as the page opens, then K starts the show, which is shot as it starts
+// and, `night`, again once the world's hour has reached the show's. A play step waits `waitMs` for the player to settle (shoot.mjs).
+export const stageWholePages = (waitMs) => STAGE_DAYS.map((stage) => ({
+  path: stageWholePath(stage),
+  devices: ["phone"],
+  whole: true,
+  shots: [`${stage.shot}-dusk`],
+  steps: [
+    {
+      focus: "#world",
+      press: "KeyK",
+      waitFor: "[data-state='playing'], [data-state='stalled'], [data-state='error']",
+      waitMs,
+      player: true,
+      shot: `${stage.shot}-start`,
+      later: { ms: 8000, shot: `${stage.shot}-night`, night: true },
+    },
+  ],
+}));
