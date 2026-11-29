@@ -7,7 +7,7 @@ import { corsAfterError, stateAfterError } from "@/lib/fallback";
 import { nextIndex, prevIndex, setName } from "@/lib/queue";
 import { Transport } from "./Transport";
 import { cueQueue } from "./cue";
-import { joinMoves } from "./join";
+import { joinMoves, notAllowed } from "./join";
 import { keyBelongsToControl, lettersActive } from "./keys";
 import { useEventListener } from "./useEventListener";
 import { useFirstMove } from "./useFirstMove";
@@ -158,18 +158,23 @@ export function Player({ tracks, sets, featuredDate, showDate, venue, archiveUrl
 
   /** A refusal without user activation shows as paused; an interrupted or unplayable play is followed by an element event that says what happened. */
   function refused(err: unknown) {
-    if (err instanceof DOMException && err.name === "NotAllowedError") {
+    if (notAllowed(err)) {
       eng.current.wantPlay = false;
       setState("paused");
     }
   }
 
-  /** Plays the active element. Its promise is caught, never awaited. */
-  function play() {
+  /** Plays the active element, and hands back play()'s promise for the caller to catch, never to await. */
+  function playActive() {
     const el = activeEl();
     if (!el) return;
     eng.current.wantPlay = true;
-    el.play().catch(refused);
+    return el.play();
+  }
+
+  /** Plays the active element. Its promise is caught, never awaited. */
+  function play() {
+    playActive()?.catch(refused);
   }
 
   function pause() {
@@ -261,11 +266,26 @@ export function Player({ tracks, sets, featuredDate, showDate, venue, archiveUrl
     playbackSession();
     const at = startAt && fits(startAt, tracks.length) ? startAt : null;
     const from = at ?? readResume(featuredDate, tracks.length);
-    joinMoves(from, failed, { goTo, recue: () => cue(g.active, g.index, 0), play });
+    joinMoves(from, failed, { goTo, recue: () => cue(g.active, g.index, 0), play: playActive, undo: unjoin });
     if (TWO_ELEMENTS) unlockIdle();
     setJoined(true);
     setState("loading");
     if (!at && from) showNote(`Resumed at ${from.index + 1} of ${tracks.length}`);
+  }
+
+  /**
+   * Undoes a join whose play() the browser refused for want of user activation (joinMoves): the show has not started, so the player is
+   * idle again and the first move listens on, for the next activating event to join. player:refused tells the page.
+   */
+  function unjoin() {
+    const g = eng.current;
+    g.joined = false;
+    g.wantPlay = false;
+    window.clearTimeout(g.noteTimer);
+    setNote(null);
+    setJoined(false);
+    setState("idle");
+    document.dispatchEvent(new Event("player:refused"));
   }
 
   /** A failed track loads again from where it stopped, with its reloads to come: Try again, and the play button after an error. */
