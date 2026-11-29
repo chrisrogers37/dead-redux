@@ -409,6 +409,15 @@ describe("keepOutside", () => {
     keepOutside(walker, []);
     expect(walker).toEqual({ x: 1, z: 2, heading: 0 });
   });
+
+  it("leaves a walker that stands nowhere where it is, with no finite x or z, and does not send it to a corner of the outline", () => {
+    const square = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
+    for (const [x, z] of [[NaN, 0], [0, NaN], [NaN, NaN], [Infinity, 0], [0, -Infinity]]) {
+      const walker = { x, z, heading: 0 };
+      keepOutside(walker, square);
+      expect(walker).toEqual({ x, z, heading: 0 });
+    }
+  });
 });
 
 describe("standClear", () => {

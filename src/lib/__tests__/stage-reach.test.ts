@@ -6,14 +6,17 @@ import { SNOUT } from "../../../public/world/bears.js";
 import { hull, outside } from "../../../public/world/collide.js";
 import { BOUND, FACING, height, PLATFORM_REACH, STAGE, STAGE_COLUMN, STAGE_REACH } from "../../../public/world/ground.js";
 import { confine, fits, walkLimits } from "../../../public/world/modes.js";
-import { buildStage, STAGES, stageOn } from "../../../public/world/stage.js";
+import { buildStage, reachRound, STAGES, stageOn } from "../../../public/world/stage.js";
 import { crossings, DT, within } from "./world-walks";
 
 // The walk keeps the visitor's bear out of the stage (stage.js reachRound, modes.js walkLimits): its centre out of an outline round
 // the platform and its era's parts, by how far the bear reaches at the heights each part stands (avatar.js BEAR_REACH). Here, the
 // bear as the walk poses it, and each era's stage as buildStage builds it: no corner of the bear comes into any of the stage's
 // solids and no edge of it through any of its parts, from any stand on the reach, facing any way, standing, walking, running or
-// stopping; and a walk at the stage stops on the reach and slides along it.
+// stopping; and a walk at the stage stops on the reach and slides along it. The parts tried are the stage's still parts, those
+// merged into its one still mesh, the platform among them: what reachRound reaches round. The band, the rig and the PA's lights
+// are not, there or here. The stands on the reach and the walks up to it are tried with the desktop's bear alone; the bear's reach
+// (avatar.js BEAR_REACH) is held to both tiers' bears, with motion and without (the first test).
 
 type Attr = { count: number; getX(i: number): number; getY(i: number): number; getZ(i: number): number };
 type Geo = { getAttribute(name: string): Attr; index: { count: number; getX(i: number): number } | null };
@@ -272,6 +275,20 @@ describe("the walk's reach round each era's stage (stage.js reachRound)", () => 
   it("is tried on a show of every era of STAGES, and on one with no date", () => {
     expect(DAYS.map(([era]) => era)).toEqual(["roof", ...STAGES.map(([, , stage]) => stage)]);
     for (const [era, date] of DAYS.slice(1)) expect(stageOn(date!).stage).toBe(era);
+  });
+
+  it("reaches round each mesh among the parts it is handed, a group's as well, and round nothing else", () => {
+    // A stage's group as buildStage places it, and in it a group that holds a block 12 m out on the stage's axis, behind it, and
+    // an object with no shape.
+    const group = new THREE.Group(), inner = new THREE.Group(), block = new THREE.Mesh(new THREE.BoxGeometry(1, 2, 1));
+    group.position.set(STAGE[0], 2.5, STAGE[1]); group.rotation.y = FACING;
+    inner.position.set(0, 0, -3); block.position.set(0, 1, -9);
+    inner.add(block, new THREE.Object3D()); group.add(inner);
+    const byGroup = reachRound([inner], group), byMesh = reachRound([block], group);
+    expect(byGroup).toEqual(byMesh);
+    expect(Math.max(...byGroup.map(([x, z]: number[]) => Math.hypot(x - STAGE[0], z - STAGE[1])))).toBeGreaterThan(13);
+    // A group with no mesh in it is no part: the reach is the platform's.
+    expect(reachRound([new THREE.Group()], group)).toEqual(hull([...PLATFORM_REACH]));
   });
 
   // Every 2 degrees round each era's stage, on its reach, facing each of 24 ways and straight at the stage's centre, in each of the

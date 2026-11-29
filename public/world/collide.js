@@ -123,8 +123,9 @@ export function ring(x, z, r, sides, turn = 0) {
 }
 
 /* Moves a walker inside a convex outline (`hull`'s) out to the nearest point of its edge, so a held walk slides along the edge instead
-   of passing in; one on the edge or outside it stays where it is. */
+   of passing in; one on the edge or outside it stays where it is, and so does one that stands nowhere, with no finite x or z. */
 export function keepOutside(walker, poly) {
+  if (!Number.isFinite(walker.x) || !Number.isFinite(walker.z)) return;
   let d = Infinity, nx = 0, nz = 0;
   for (let i = 0; i < poly.length; i++) {
     const [ax, az] = poly[i], [bx, bz] = poly[(i + 1) % poly.length], ex = bx - ax, ez = bz - az, wx = walker.x - ax, wz = walker.z - az;

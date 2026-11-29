@@ -220,12 +220,14 @@ export function buildStage(scene, sun, shadows, panelMat, colors, showDate) {
    head's or its crown's; and one over its head, as a roof is, by none. Each part is taken as its outline seen from above, and the
    bear's feet as standing as high or as low as the ground does anywhere they could stand while a part is within its reach (ground.js
    height). Convex, so a walk slides along it and never into a corner of it; where the parts stand back from the platform's edge, as
-   at the front, it is the platform's own. In the world's frame, counter-clockwise, as collide.js's outlines are. */
+   at the front, it is the platform's own. In the world's frame, counter-clockwise, as collide.js's outlines are. A part is each
+   mesh among `parts`, a group's too: what is not a mesh has no shape of its own. */
 export function reachRound(parts, group) {
-  const p = new THREE.Vector3(), each = [];
+  const p = new THREE.Vector3(), each = [], meshes = [];
   let far = 0;
   group.updateMatrixWorld(true);
-  for (const part of parts) {
+  for (const part of parts) part.traverse((o) => { if (o.isMesh) meshes.push(o); });
+  for (const part of meshes) {
     const at = part.geometry.getAttribute("position"), feet = [];
     let low = Infinity, high = -Infinity;
     for (let i = 0; i < at.count; i++) {
