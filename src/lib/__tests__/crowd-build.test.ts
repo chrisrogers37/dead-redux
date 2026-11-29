@@ -1,11 +1,11 @@
 // The build and the draw calls: the one mesh, its attributes, its lights and its frame, the figure's geometry and the shader's plain numbers. The crowds these build, and the helpers they share, are in crowd-shared.ts, which
 // every file here imports first: it holds the mock of seats.js that records what buildCrowd hands it.
 import { describe, expect, it, vi } from "vitest";
-import { Figure, Pose, Rgb, SHOWS, SIDE, STOCK, Seat, Vec, Xyz, at, before, befriended, bounded, carries, faceBound, runPull, compiled, cross3, crowd, crowdOf, dance, declared, dot3, dressLines, figures, figuresOf, hills, hungAt, kept, lampAdds, lampLines, lampSum, lampWeight, landmarkAt, landmarks, line, matrix, nx, nz, offset, own, ownLights, path, phone, phones, placedOf, plain, put, rich, rimLines, row, runLamp, runTones, scale, scene, seats, standard, sub, tones, turned, unit3, ux, uz, vec, verticesOf, walk, wears } from "./crowd-shared";
+import { Figure, GLSL, Pose, Rgb, SHOWS, SIDE, STOCK, Seat, Vec, Xyz, at, before, befriended, bounded, carries, faceBound, runPull, compiled, cross3, crowd, crowdOf, dance, declared, dot3, dressLines, figures, figuresOf, hills, hungAt, kept, lampAdds, lampLines, lampSum, lampWeight, landmarkAt, landmarks, line, matrix, nx, nz, offset, own, ownLights, path, phone, phones, placedOf, plain, put, rich, rimLines, row, runLamp, runTones, scale, scene, seats, standard, sub, tones, turned, unit3, ux, uz, vec, verticesOf, walk, wears } from "./crowd-shared";
 // @ts-expect-error -- three ships no types
 import * as THREE from "three";
 import {
-  buildCrowd, CYCLE, FACING, figureGeometry, FOLD, FOOT, FORMS, formOfMark, HANG, HIP_X, LEG, MOVES, PART, pieces, PLAIN_LEAVES_OUT, RIG, RIM, RIM_LEAST, RIM_TO, ROUND,
+  BEND, buildCrowd, CYCLE, figureGeometry, FOLD, FOOT, FORMS, formOfMark, HANG, HIP_X, LEG, MOVES, PART, pieces, PLAIN_LEAVES_OUT, RIG, RIM, RIM_LEAST, RIM_TO, ROUND,
   LIT, HOUSE, HOUSE_LOW, HOUSE_TINT, LAMP_HALF, LAMP_TINT, LAMP_TO, SEAT, SHOULDER_X, SHOULDER_Y, STANDS, TALL, TINTS,
 } from "../../../public/world/crowd.js";
 import { DAYBREAK, DEEP, lookAt, newLook } from "../../../public/world/night.js";
@@ -170,10 +170,11 @@ describe("the crowd, as buildCrowd builds it", () => {
         if (body < 0 || last > body) wrong.order += 1;
       }
       expect(wrong).toEqual({ corners: 0, numbers: 0, faces: 0, outside: 0, order: 0 });
-      // So the mesh is the triangles its figures wear, and far fewer corners than three to a triangle.
+      // So the mesh is the triangles its figures wear, and far fewer corners than three to a triangle: under 0.83, with a skirt's
+      // corners at its hips and its knees held twice, once for each band (bandOf); a phone's are 0.82.
       const wornFaces = list.reduce((sum, f) => sum + wornBy(f).reduce((n, piece) => n + facesOf.get(piece)!.length, 0), 0);
       expect(index.count / 3).toBe(wornFaces);
-      expect(position.count).toBeLessThan(0.8 * (index.count / 3));
+      expect(position.count).toBeLessThan(0.83 * (index.count / 3));
     }
   }, 10000);
 
@@ -803,7 +804,7 @@ describe("the figure, as figureGeometry builds it", () => {
         if (!(Math.hypot(...way) > 1e-12)) continue;
         for (let k = t; k < t + 3; k++) furthest = Math.max(furthest, degrees([normals.getX(k), normals.getY(k), normals.getZ(k)], unit3(way)));
       }
-      expect(furthest).toBeLessThan((FACING * 180) / Math.PI);
+      expect(furthest).toBeLessThan(80);
       const pack = pieces(c.figure, PART.PACK, 0), corners = new Map<string, number[][]>();
       for (let k = 0; k < pack.position.length / 3; k++) {
         const at = place(pack, k);
@@ -908,15 +909,19 @@ describe("the crowd's shader", () => {
     // Where the dance moves a figure's faces, it turns the normal at each corner with them, and tips it as it stretches them (the
     // cofactor); a skirt's it takes from its rings as it moves them. Measured against the faces themselves as the dance moves them,
     // which owe nothing to the shader's normals: at each corner, the mean of their own normals at its place, each weighed by its angle
-    // there, as figureGeometry weighs them. Every tenth figure of each tier, and the first to wear each form of each part that none of
-    // those wears, dancing, risen, held still and seated, at two beats; a figure the gathering seats sits in all of them.
+    // there, as figureGeometry weighs them, and across a skirt's ring only where the dance has not folded its bands apart past EDGE.
+    // Every tenth figure of each tier, and the first to wear each form of each part that none of those wears, dancing, risen, held
+    // still and seated, at two beats; a figure the gathering seats sits in all of them. A coat's tail, the skirt's second form, is
+    // measured apart from a skirt.
     const degrees = (a: number[], b: number[]) => (Math.acos(Math.max(-1, Math.min(1, a[0] * b[0] + a[1] * b[1] + a[2] * b[2]))) * 180) / Math.PI;
     const poses: Omit<Pose, "beat">[] = [{ dance: 1.6 }, { dance: 1.6, rise: 1 }, { dance: 1.6, still: 1, rising: 0 }, { dance: 1.2, sit: 1 }];
+    // The build's edge (CREASE) and the bound to a face's own way (FACING), in degrees, written here apart from crowd.js.
+    const EDGE = 80, BOUND = 80;
     const RIGS: Record<number, string> = { [RIG.HEAD]: "head", [RIG.ARM_L]: "arms", [RIG.ARM_R]: "arms", [RIG.BODY]: "body", [RIG.FOOT]: "feet", [RIG.LEG]: "legs" };
-    const NAMES = Object.fromEntries(Object.entries(PART).map(([name, bit]) => [bit, name === "TAIL2" ? "TAIL" : name])) as Record<number, string>;
-    type Tally = { area: number; over30: number; over60: number; inverted: number; leans: number[]; behind: number; furthest: number };
+    const NAMES = Object.fromEntries(Object.entries(PART).map(([name, bit]) => [bit, name === "TAIL2" ? "TAIL" : name])) as Record<number, string>, COAT = (FORMS.SKIRT as string[]).indexOf("coat");
+    type Tally = { area: number; over30: number; over60: number; inverted: number; askew: number; leans: number[]; behind: number; furthest: number };
     const tallies = new Map<string, Tally>(), knees: Record<string, number[]> = { standing: [], seated: [] };
-    const tally = (key: string) => { if (!tallies.has(key)) tallies.set(key, { area: 0, over30: 0, over60: 0, inverted: 0, leans: [], behind: 0, furthest: 0 }); return tallies.get(key)!; };
+    const tally = (key: string) => { if (!tallies.has(key)) tallies.set(key, { area: 0, over30: 0, over60: 0, inverted: 0, askew: 0, leans: [], behind: 0, furthest: 0 }); return tallies.get(key)!; };
     for (const [c, list] of [[crowd, figures], [phone, phones]] as const) {
       const kit = new Map<string, ReturnType<typeof pieces> & { of: number[]; surfaces: number }>();
       const pieceOf = (bit: number, form: number) => {
@@ -944,24 +949,37 @@ describe("the crowd's shader", () => {
             { ...pose, beat }, piece.normal.subarray(3 * k, 3 * k + 3));
           at.push([q.x, q.y, q.z]); normals.push(unit3([turned.x, turned.y, turned.z]));
         }
-        const faced = Array.from({ length: piece.surfaces }, () => [0, 0, 0]), ways: (number[] | null)[] = [], areas: number[] = [];
+        // A skirt's faces and a coat's are each of a band of it (bandOf, aMark.w), and at a ring between two bands a corner is of its
+        // own band's faces, and of the other's where the dance has not folded those from its own by EDGE or more: there the build would
+        // keep an edge (CREASE).
+        const bandOf = (k: number) => (piece.mark[4 * k] === RIG.SKIRT ? piece.mark[4 * k + 3] : 0);
+        const faced = Array.from({ length: piece.surfaces }, () => new Map<number, number[]>()), ways: (number[] | null)[] = [], areas: number[] = [];
         for (let t = 0; t < piece.index.length; t += 3) {
           const k = [0, 1, 2].map((d) => piece.index[t + d]), normal = cross3(sub(at[k[1]], at[k[0]]), sub(at[k[2]], at[k[0]])), area = Math.hypot(...normal);
           ways.push(area > 1e-9 ? normal.map((v) => v / area) : null); areas.push(area / 2);
           if (!(area > 1e-9)) continue;
           for (let d = 0; d < 3; d++) {
             const u = unit3(sub(at[k[(d + 1) % 3]], at[k[d]])), v = unit3(sub(at[k[(d + 2) % 3]], at[k[d]])), angle = Math.acos(Math.max(-1, Math.min(1, u[0] * v[0] + u[1] * v[1] + u[2] * v[2])));
-            for (let j = 0; j < 3; j++) faced[piece.of[k[d]]][j] += (angle * normal[j]) / area;
+            const sums = faced[piece.of[k[d]]], band = bandOf(k[d]);
+            if (!sums.has(band)) sums.set(band, [0, 0, 0]);
+            for (let j = 0; j < 3; j++) sums.get(band)![j] += (angle * normal[j]) / area;
           }
         }
+        const placeOf = (q: number) => {
+          const sums = faced[piece.of[q]], own = sums.get(bandOf(q));
+          if (!own || !(Math.hypot(...own) > 1e-9)) return null;
+          const mean = [...own];
+          for (const [band, sum] of sums) if (band !== bandOf(q) && Math.hypot(...sum) > 1e-9 && degrees(unit3(own), unit3(sum)) < EDGE) for (let j = 0; j < 3; j++) mean[j] += sum[j];
+          return unit3(mean);
+        };
         const seated = f.fig.x > 0.5 || (pose.sit ?? 0) > 0 ? "seated" : "standing";
         for (let t = 0; t < ways.length; t++) {
           const way = ways[t];
           if (!way) continue;
-          const k = [0, 1, 2].map((d) => piece.index[3 * t + d]), part = bit === 0 ? RIGS[piece.mark[4 * k[0]]] : NAMES[bit], s = tally(`${part} ${seated}`), area = areas[t];
+          const k = [0, 1, 2].map((d) => piece.index[3 * t + d]), part = bit === 0 ? RIGS[piece.mark[4 * k[0]]] : bit === PART.SKIRT && form === COAT ? "COAT" : NAMES[bit], s = tally(`${part} ${seated}`), area = areas[t];
           s.area += area;
           for (const q of k) {
-            const lean = Math.hypot(...faced[piece.of[q]]) > 1e-9 ? degrees(normals[q], unit3(faced[piece.of[q]])) : 0;
+            const place = placeOf(q), lean = place ? degrees(normals[q], place) : 0;
             s.leans.push(lean);
             if (part === "legs" && Math.abs(piece.position[3 * q + 1] - LEG / 2) < 1e-4) knees[seated].push(lean);
             if (lean > 30) s.over30 += area / 3;
@@ -969,6 +987,9 @@ describe("the crowd's shader", () => {
           }
           const mean = unit3([0, 1, 2].map((j) => normals[k[0]][j] + normals[k[1]][j] + normals[k[2]][j]));
           if (dot3(way, mean) < 0) s.inverted += area;
+          // And askew: the share of it whose corners' mean leans more than 60 degrees from the face itself, which the moved faces' own
+          // normals, joined only where the build would join them (EDGE), give none of on any part.
+          if (degrees(mean, way) > 60) s.askew += area;
           // And as the fragment shader bounds each to the face's own way (FACE_BOUND), at its corners and so all across it.
           const kept = k.map((q) => bounded(normals[q], way));
           if (dot3(way, unit3([0, 1, 2].map((j) => kept[0][j] + kept[1][j] + kept[2][j]))) < 0) s.behind += area;
@@ -983,23 +1004,34 @@ describe("the crowd's shader", () => {
     // but one in twenty under 20 and all but one in a hundred under 25. The head's, the body's and the poncho's are held closer, as
     // their stretches tip them: an afro puffed from its hairline, broad or narrow shoulders and a shawl raised from its hem, each by
     // its cofactor. Here the head's one in a hundred leaned 18.0 degrees, the body's 8.9 and the poncho's one in twenty 8.2; tipped
-    // the wrong way, or not at all, they leaned 26.0, 15.4 and 11.3. A seated knee folds the back of a leg into itself, and a lap and a short hem fold a skirt so (crowd.js FACE_BOUND), where
-    // the faces either side of a corner face apart: there it was 6.9 % over 30 degrees, 1.66 % over 60 and 1.56 % lit from behind
-    // on the legs (8.7 and 40.7 degrees), 13.2, 2.77 and 1.11 % on a seated skirt (7.0 and 39.7), and 1.49, 1.01 and 0.13 % on a
-    // standing one, whose hem a slope lifts over the ring at the knee (1.9 and 12.3). Before the shader took a skirt's normals from
-    // its rings and the knee's from both its bones, they were 46.5, 16.6 and 11.9 % on a seated skirt and 12.8, 3.0 and 4.6 % on
-    // seated legs.
-    const bound = (key: string) => key === "legs seated" ? [9, 2.5, 2.5, 11, 50, 110] : key === "SKIRT seated" ? [16, 4, 1.5, 9, 48, 95]
-      : key === "SKIRT standing" ? [2, 1.5, 0.25, 3, 16, 80] : key.startsWith("head") ? [0.5, 0, 0, 4, 20, 20] : key.startsWith("body") ? [0.5, 0, 0, 4, 20, 11]
-        : key.startsWith("PONCHO") ? [0.5, 0, 0, 4, 10, 25] : [0.5, 0, 0, key.startsWith("HOOP") ? 8 : 4, 20, 25];
+    // the wrong way, or not at all, they leaned 26.0, 15.4 and 11.3. A coat's tail, seated, leans 3.7 degrees at half its corners,
+    // 23.7 at all but one in twenty and 25.7 at all but one in a hundred. A seated knee folds the back of a leg into itself, and a
+    // lap and a short hem fold a skirt so (crowd.js FACE_BOUND), where the faces either side of a corner face apart: there it was
+    // 6.9 % over 30 degrees, 1.66 % over 60 and 1.56 % lit from behind on the legs (8.7 and 40.7 degrees), 5.9, 1.85 and 0.35 % on
+    // a seated skirt (5.8 and 34.6), and 0.51, 0.15 and 0.13 % on a standing one, whose hem a slope lifts over the ring at the knee
+    // (1.9 and 12.2). Before the shader took a skirt's normals from its rings and the knee's from both its bones, they were 46.5, 16.6
+    // and 11.9 % on a seated skirt or coat and 12.8, 3.0 and 4.6 % on seated legs; before it kept an edge where the seat folds a
+    // skirt (BEND), 14.4, 3.0 and 1.21 % (7.4 and 40.9) on a seated skirt and 1.49, 1.01 and 0.13 % on a standing one; and with the
+    // way round a ring found 0.05 to either side of a corner, not ASIDE, 9.0, 2.91 and 0.35 % (5.9 and 40.9) on a seated skirt.
+    const bound = (key: string) => key === "legs seated" ? [9, 2.5, 2.5, 11, 50, 110] : key === "SKIRT seated" ? [7, 2.5, 0.4, 7, 38, 85]
+      : key === "SKIRT standing" ? [1, 0.5, 0.25, 3, 16, 85] : key.startsWith("head") ? [0.5, 0, 0, 4, 20, 20] : key.startsWith("body") ? [0.5, 0, 0, 4, 20, 11]
+        : key.startsWith("PONCHO") ? [0.5, 0, 0, 4, 10, 25] : key.startsWith("COAT") ? [0.5, 0, 0, 4, 25, 28] : [0.5, 0, 0, key.startsWith("HOOP") ? 8 : 4, 20, 25];
+    // How much of each is askew, its corners' mean more than 60 degrees from the face, which the moved faces give none of. A corner
+    // shared across a fold the seat makes lights the faces either side of it as neither faces: before the shader kept an edge there,
+    // 12.9 % of a seated skirt's area was askew and 0.41 % of a standing one's, and its lap, which faces up, was lit as if it faced
+    // forward and down, so that the thighs showing through it read as pale lines; then 2.7 and 0.14 %, and with ASIDE's step round
+    // the ring, 1.6 % of a seated one's. A coat's tail is none of it. A seated knee folds the back of a leg into itself (11.1 %); the
+    // hoop's few sides (3.6 %), a seated figure's finger (2.1 %), the rider's limbs (1.25 %) and a crown (0.21 %) are askew where a
+    // face is a sliver across its piece's round.
+    const askew = (key: string) => ({ "SKIRT seated": 2, "SKIRT standing": 0.25, "legs seated": 12, "HOOP seated": 4, "HOOP standing": 4, "FINGER seated": 2.5, "RIDER seated": 1.5, "CROWN seated": 0.5 })[key] ?? 0.05;
     const shares = (leans: number[]) => { const sorted = [...leans].sort((a, b) => a - b); return (p: number) => sorted[Math.floor(p * (sorted.length - 1))]; };
     for (const [key, s] of tallies) {
       const share = shares(s.leans), [over30, over60, inverted, half, most, nearly] = bound(key);
-      expect([key, 100 * s.over30 / s.area <= over30, 100 * s.over60 / s.area <= over60, 100 * s.inverted / s.area <= inverted, share(0.5) < half, share(0.95) < most, share(0.99) < nearly])
-        .toEqual([key, true, true, true, true, true, true]);
+      expect([key, 100 * s.over30 / s.area <= over30, 100 * s.over60 / s.area <= over60, 100 * s.inverted / s.area <= inverted, share(0.5) < half, share(0.95) < most, share(0.99) < nearly,
+        100 * s.askew / s.area <= askew(key)]).toEqual([key, true, true, true, true, true, true, true]);
       // And bound to its own way as the fragment shader bounds it, no face of any part is lit from behind, nor by a normal that
       // leans FACING from it.
-      expect([key, s.behind, s.furthest < (FACING * 180) / Math.PI + 0.01]).toEqual([key, 0, true]);
+      expect([key, s.behind, s.furthest < BOUND + 0.01]).toEqual([key, 0, true]);
     }
     // The knee's ring, cut on the mitre between the thigh and the shin: its normal turns by the mean of the two bones' frames, and
     // tips as the mitre stretches the ring along the leg (boneL), so a standing figure's knee is as round as the rest of its leg. Here
@@ -1019,7 +1051,7 @@ describe("the crowd's shader", () => {
   it("bounds each face's normal to within FACING of the face's own way, and leaves alone one that lies within it", () => {
     // The fragment shader's line that weighs how far it pulls the normal to the face's own way, run for every way the two can agree,
     // from opposite to the same: what it leaves leans less than FACING from the face, and where they agree within it, nothing moves.
-    const least = Math.cos(FACING), own = [0, 0, 1];
+    const least = Math.cos((80 * Math.PI) / 180), own = [0, 0, 1];
     let worst = 0;
     for (let k = 0; k <= 2000; k++) {
       const agree = -1 + k / 1000, n = [Math.sqrt(Math.max(1 - agree * agree, 0)), 0, agree], kept = bounded(n, own);
@@ -1027,8 +1059,74 @@ describe("the crowd's shader", () => {
       if (agree >= least + 1e-4) expect(runPull(agree)).toBe(0);
       else expect(kept[2]).toBeGreaterThan(least - 2e-4);
     }
-    expect(worst).toBeLessThan((FACING * 180) / Math.PI + 0.01);
+    expect(worst).toBeLessThan(80.01);
     expect(runPull(-1)).toBeGreaterThan(1);
+  });
+
+  it("lights a skirt's corner from both bands either side of its ring where they fold gently, from its own alone where they fold sharply, and as the dance turned it where its band has no breadth", () => {
+    // The vertex shader's lines that weigh a skirt corner's two bands, each the band of cloth from its ring to the next, square to
+    // the way round the ring (DANCE), run here on bands of the test's own: up, the band above the ring, and down, the one under it.
+    // A corner of the band under the ring (aMark.w, its band) and one of the band above it each take both bands' light where they
+    // fold no further than BEND's first, their own band's alone where they fold past its second, and between, ever less of the
+    // other's; and where its own band has no breadth to be square to, nor the other any share, the corner keeps the normal the
+    // dance turned it to, which it would otherwise lose for none.
+    const lines = dance.split("\n"), from = lines.findIndex((line) => line.includes("float upX = bandUpX / bandUpL"));
+    const to = lines.findIndex((line) => line.includes("if (bandX * bandX + bandY * bandY + bandZ * bandZ > 1e-6)"));
+    expect([from > 0, to > from]).toEqual([true, true]);
+    const run = new Function(...Object.keys(GLSL), `return function (bandUpX, bandUpY, bandUpZ, bandUpL, bandDownX, bandDownY, bandDownZ, bandDownL, ring, aMark, nX, nY, nZ) {\n${
+      lines.slice(from, to + 1).join("\n").replace(/\b(float|bool)\s+/g, "let ")}\nreturn [nX, nY, nZ];\n};`)(...Object.values(GLSL)) as (...v: unknown[]) => number[];
+    const lit = (up: number[], down: number[], ring: number, band: number, normal = [0, 0, 1], upL = 1, downL = 1) =>
+      run(up[0] * upL, up[1] * upL, up[2] * upL, upL, down[0] * downL, down[1] * downL, down[2] * downL, downL, ring, { w: band }, ...normal);
+    // Bands that lean every way, so that each of the three goes into the fold: up, and down turned from it by `deg` about a line
+    // square to it.
+    const up = unit3([0.3, 0.5, 0.81]), aside = unit3(cross3(up, [1, 0, 0]));
+    const turn = (deg: number) => up.map((v, j) => Math.cos((deg * Math.PI) / 180) * v + Math.sin((deg * Math.PI) / 180) * aside[j]);
+    const degrees = (a: number[], b: number[]) => (Math.acos(Math.min(1, dot3(unit3(a), unit3(b)))) * 180) / Math.PI;
+    const [gentle, sharp] = BEND.map((a: number) => (a * 180) / Math.PI);
+    expect([gentle, sharp].map((a) => Math.round(a * 1e9) / 1e9)).toEqual([60, 100]);
+    for (const fold of [0, 30, 59, 70, 80, 90, 101, 140, 180]) {
+      const down = turn(fold), mean = unit3(up.map((v, j) => v + down[j]));
+      // Ring 1, between the band above it (0) and the band under it (1): a corner of band 0 lies under its band, one of band 1 over.
+      const ofAbove = lit(up, down, 1, 0), ofUnder = lit(up, down, 1, 1);
+      expect(ofAbove.every(Number.isFinite) && ofUnder.every(Number.isFinite) && Math.hypot(...ofAbove) > 0.9 && Math.hypot(...ofUnder) > 0.9).toBe(true);
+      if (fold <= gentle) expect([fold, degrees(ofAbove, mean) < 1e-4, degrees(ofUnder, mean) < 1e-4]).toEqual([fold, true, true]);
+      else if (fold >= sharp) expect([fold, degrees(ofAbove, up) < 1e-4, degrees(ofUnder, down) < 1e-4]).toEqual([fold, true, true]);
+      else expect([fold, degrees(ofAbove, up) > 1, degrees(ofAbove, up) < degrees(mean, up) - 1, degrees(ofUnder, down) > 1, degrees(ofUnder, down) < degrees(mean, down) - 1]).toEqual([fold, true, true, true, true]);
+    }
+    // The waist's ring has no band above it, nor the hem's under it (their lengths, 1e9, leave none): their corners take their own.
+    expect(degrees(lit([0, 0, 0], turn(40), 0, 0, [0, 0, 1], 1e9), turn(40))).toBeLessThan(1e-4);
+    expect(degrees(lit(turn(-40), [0, 0, 0], 3, 2, [0, 0, 1], 1, 1e9), turn(-40))).toBeLessThan(1e-4);
+    // A corner whose bands have no breadth (a ring that met the next: each length clamped, 1e-9, over nothing), at the hem or
+    // between two rings, keeps the normal the dance turned it to.
+    expect(lit([0, 0, 0], [0, 0, 0], 3, 2, [0.6, 0.8, 0], 1e-9, 1e9)).toEqual([0.6, 0.8, 0]);
+    expect(lit([0, 0, 0], [0, 0, 0], 1, 0, [0.6, 0.8, 0], 1e-9, 1e-9)).toEqual([0.6, 0.8, 0]);
+    // And the build holds each place of a skirt's ring, and of a coat's, once for each band it edges (bandOf): the hips' and the
+    // knee's rings once for the band over them and once for the band under them, the waist's and the hem's once, so that at a sharp
+    // fold each band's corners are its own to light.
+    for (const c of [crowd, phone]) for (const form of [0, (FORMS.SKIRT as string[]).indexOf("coat")]) {
+      const piece = pieces(c.figure, PART.SKIRT, form), places = new Map<string, Set<number>>(), wrong: string[] = [];
+      for (let k = 0; k < piece.position.length / 3; k++) {
+        const y = piece.position[3 * k + 1], place = [piece.position[3 * k].toFixed(5), y, piece.position[3 * k + 2].toFixed(5)].join();
+        (places.get(place) ?? places.set(place, new Set()).get(place)!).add(piece.mark[4 * k + 3]);
+      }
+      for (const [place, bands] of places) {
+        const y = Number(place.split(",")[1]), ring = y > 0.95 ? 0 : y > 0.6 ? 1 : y > 0.2 ? 2 : 3;
+        if ([...bands].sort().join() !== [Math.max(ring - 1, 0), Math.min(ring, 2)].filter((b, j, all) => all.indexOf(b) === j).join()) wrong.push(`${place}: ${[...bands]}`);
+      }
+      expect([form, places.size > 20, wrong]).toEqual([form, true, []]);
+    }
+    // And the strip lights each from the rings the build made. It reads the heights of the two rings at the top of a skirt and of a
+    // coat's tail, the waist or the ribs and the hips (skirtRingAt's Ly), and sets those under the hips at the figure's own knee and
+    // hem. The two it reads are the build's two highest rings of that piece: read lower than built, a coat's top ring (by 5 cm)
+    // turned its light up to 10.5 degrees and its hips' (by 3 cm) 6.2, with no corner moved.
+    const ly = dance.match(/aboveLy = (\(coat \? [^;]*\));/);
+    expect(ly).not.toBeNull();
+    const heightOf = new Function("coat", "upRing", `return ${ly![1]};`) as (coat: boolean, ring: number) => number;
+    for (const c of [crowd, phone]) for (const [form, coat] of [[0, false], [(FORMS.SKIRT as string[]).indexOf("coat"), true]] as const) {
+      const piece = pieces(c.figure, PART.SKIRT, form), heights = [...new Set(Array.from({ length: piece.position.length / 3 }, (_, k) => Number(piece.position[3 * k + 1].toFixed(4))))];
+      heights.sort((a, b) => b - a);
+      expect([form, heights.length, heightOf(coat, 0), heightOf(coat, 1)]).toEqual([form, 4, heights[0], heights[1]]);
+    }
   });
 
   it("is written in plain numbers, one to a name, so that it runs here as it stands: no vector, matrix, whole number or loop", () => {

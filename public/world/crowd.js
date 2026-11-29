@@ -133,6 +133,12 @@ const STYLE = { ARMS: 8, CUT: 64, STANCE: 16384, SITS: 16 };
 export const CREASE = (80 * Math.PI) / 180, ROUND = (130 * Math.PI) / 180;
 /* A beanie's cuff turns up off its crown at an edge, sharper than a six-sided ring's turns and less sharp than CREASE. */
 const CUFF = (65 * Math.PI) / 180;
+/* How far the dance may fold a skirt's bands from one another at a ring and the corners there still share one light (DANCE): wholly
+   up to the first, and less as the fold is sharper, until past the second each side of the ring is lit as its own band lies, as the
+   build keeps an edge where faces turn further than CREASE, which lies between them. A corner shared across a fold lights the faces
+   either side of it as neither faces: seated, a skirt's lap, which faces up, was lit as if it faced forward and down, darker than
+   its faces by a tenth, and the thighs that show through it, lit as theirs face, read as pale lines down it. */
+export const BEND = [(60 * Math.PI) / 180, (100 * Math.PI) / 180];
 /* A piece that is round all over, edges and all, whatever groups three built it in. */
 const rounded = (geo) => { geo.clearGroups(); geo.userData.crease = ROUND; return geo; };
 /* A cylinder whose foot is hidden, in the head or the hand: its foot rounds into its side, and its top keeps its edge. */
@@ -214,6 +220,9 @@ function smoothed(g, crease) {
    and `rb` behind (`rz` where it has none), so a body's front and back can differ; `dy(turn)` lets a ring's edge rise and fall round it,
    and `open` leaves that many sides out either side of straight ahead, a coat's open front. Its lids meet its sides at an edge, but
    `sealed`, where they are hidden inside the body, which so keeps fewer corners (smoothed). */
+/* Which of a tube's bands, counted from its top, a face of it lies in, by how high its middle is (add's weight): the shader lights a
+   skirt's corner from the bands either side of its ring, and at a sharp fold from its own band alone (BEND). */
+const bandOf = (rings) => (x, y, z, middle) => rings.filter(([ry]) => ry > middle).length - 1;
 function tube(rings, sides, { top = false, bottom = false, dy = null, open = 0, sealed = false } = {}) {
   const at = (r, j, last) => {
     const a = (2 * Math.PI * j) / sides, deep = Math.cos(a) < 0 ? r.rb ?? r.rz ?? r.rx : r.rz ?? r.rx;
@@ -389,7 +398,7 @@ export function figureGeometry(plain = false) {
     const p = g.attributes.position, m = new Float32Array(4 * p.count), middle = (t, k) => (p.getComponent(t, k) + p.getComponent(t + 1, k) + p.getComponent(t + 2, k)) / 3;
     for (let t = 0; t < p.count; t += 3) {
       const tone = (typeof tint === "function" ? tint(middle(t, 0), middle(t, 1), middle(t, 2)) : tint) + TINTS * form;
-      for (let k = t; k < t + 3; k++) m.set([rig, bit, tone, weight ? weight(p.getX(k), p.getY(k), p.getZ(k)) : 0], 4 * k);
+      for (let k = t; k < t + 3; k++) m.set([rig, bit, tone, weight ? weight(p.getX(k), p.getY(k), p.getZ(k), middle(t, 1)) : 0], 4 * k);
     }
     g.setAttribute("aMark", new THREE.BufferAttribute(m, 4));
     parts.push(g);
@@ -459,7 +468,7 @@ export function figureGeometry(plain = false) {
   /* A skirt, from the waist down round the legs to a hem that the figure's own number sets anywhere from the ankle to the thigh
      (aCut.y); its rings stand at the waist, the hips, the knees and the hem, and below the hips they follow the legs as they bend.
      A poncho, from the neck out over the shoulders to a hem that dips to a point before and behind; a shawl is the same cut short. */
-  add(tube(SKIRT_RINGS.map(([y, rx, rz, rb]) => ({ y, rx, rz, rb })), round(10, 8)), RIG.SKIRT, PART.SKIRT, TINT.SKIRT);
+  add(tube(SKIRT_RINGS.map(([y, rx, rz, rb]) => ({ y, rx, rz, rb })), round(10, 8)), RIG.SKIRT, PART.SKIRT, TINT.SKIRT, bandOf(SKIRT_RINGS));
   const ponchoSides = round(10, 8), ponchoDip = (a) => -0.13 * Math.cos(2 * a), ponchoRings = [{ y: 1.545, rx: 0.085, rz: 0.08 }, { y: 1.43, rx: 0.33, rz: 0.2 }, { y: 1.02, rx: 0.345, rz: 0.25 }];
   for (const form of [FORM.PONCHO.poncho, FORM.PONCHO.fringed]) {
     add(tube(ponchoRings, ponchoSides, { dy: ponchoDip }), RIG.BODY, PART.PONCHO, TINT.THING, (x, y) => (y < 1.3 ? 1 : 0), form);
@@ -477,7 +486,7 @@ export function figureGeometry(plain = false) {
   /* A coat's tail, open down the front: from the ribs out over the hips to a hem that the figure's own number sets (aCut.y), its rings
      at the ribs, the hips, the thigh and the hem, which follow the legs as a skirt's do. It is the top's colour, for the coat is the
      top. */
-  add(tube(COAT_RINGS.map(([y, rx, rz, rb]) => ({ y, rx, rz, rb })), round(10, 8), { open: 1 }), RIG.SKIRT, PART.SKIRT, TINT.TOP, null, FORM.SKIRT.coat);
+  add(tube(COAT_RINGS.map(([y, rx, rz, rb]) => ({ y, rx, rz, rb })), round(10, 8), { open: 1 }), RIG.SKIRT, PART.SKIRT, TINT.TOP, bandOf(COAT_RINGS), FORM.SKIRT.coat);
   /* A hood, down: a roll of the top's cloth round the back of the neck, from one shoulder to the other (HOOD_ROPE). */
   add(rope(HOOD_ROPE.points, HOOD_ROPE.radii, round(6, 4)), RIG.BODY, PART.HOOD, TINT.TOP);
   /* On the back: a pack, and a bedroll across the top of it or alone. */
@@ -2046,9 +2055,14 @@ const swung = (counts, per, move) => {
   const m = Math.min(move, per / 4) / per, u = `fract((${counts}) / ${f(per)})`;
   return `(${u} < 0.5 ? clamp(1.0 - 2.0 * (${u} - ${f(0.5 - m)}) / ${f(m)}, -1.0, 1.0) : clamp(-1.0 + 2.0 * (${u} - ${f(1 - m)}) / ${f(m)}, -1.0, 1.0))`;
 };
+/* How far round its ring, in radians, a skirt's corner looks to either side of it for the way round (DANCE): about half the way to
+   the next corner, whose faces are what it lights. Where a seat bends a ring across a lap, the faces either side of a corner lie
+   along the ring between the corners, not along the bend at the corner itself: a step of 0.05, nearly the bend's own way, lit 9.0 %
+   of a seated skirt's area 30 degrees or more from its faces and 2.7 % askew; 0.3, 5.9 and 1.6 %, and 0.5, 5.6 and 1.5 % but more
+   of it from behind (crowd-build.test.ts). */
+const ASIDE = 0.3;
 /* A choice among the rings of a skirt's (SKIRT_RINGS) or a coat's (COAT_RINGS) by `j`, a ring's place from the waist down, in the
    shader's plain numbers: of each ring's `k`th number (its height, its half breadth, and how far it goes ahead and behind). */
-const ASIDE = 0.05;
 const chainOf = (j, values) => values.slice(0, -1).map((v, i) => `${j} < ${n(i + 0.5)} ? ${v} : `).join("") + values[values.length - 1];
 const ringOf = (j, k) => `(coat ? ${chainOf(j, COAT_RINGS.map((r) => f(r[k])))} : ${chainOf(j, SKIRT_RINGS.map((r) => f(r[k])))})`;
 /* Where DANCE moves the corner of a skirt's ring `j` that lies `s` and `c` round it (the sine and the cosine of its turn from straight
@@ -2399,8 +2413,7 @@ float rig = aMark.x, bit = aMark.y, parts = aWear.x, form = floor(aMark.z / ${n(
     /* A skirt is lit from its rings as they are moved: each ring is a band of cloth from the one above to the one below, and where
        the dance moves its rings apart, together or across, flares it turning, folds it over a knee or lays it in a lap, a corner's
        normal is the mean of the bands either side of it, square to the way round its ring and to the way to the next ring, each
-       ring moved as the corner is (SKIRT_RINGS). The way round is where the corner's own ring goes a little way to either side of it
-       (aside). */
+       ring moved as the corner is (SKIRT_RINGS). The way round is where the corner's own ring goes ASIDE to either side of it. */
     float yo = transformed.y, ring = yo > 0.95 ? 0.0 : yo > 0.6 ? 1.0 : yo > 0.2 ? 2.0 : 3.0, upRing = max(ring - 1.0, 0.0), downRing = min(ring + 1.0, 3.0);
     float ringX = ${ringOf("ring", 1)}, ringZ = transformed.z < 0.0 ? ${ringOf("ring", 3)} : ${ringOf("ring", 2)};
     float sa = transformed.x / ringX, ca = transformed.z / ringZ, cosA = ${f(Math.cos(ASIDE))}, sinA = ${f(Math.sin(ASIDE))};
@@ -2414,7 +2427,12 @@ float rig = aMark.x, bit = aMark.y, parts = aWear.x, form = floor(aMark.z / ${n(
     float bandDownX = toBelowY * roundZ - toBelowZ * roundY, bandDownY = toBelowZ * roundX - toBelowX * roundZ, bandDownZ = toBelowX * roundY - toBelowY * roundX;
     float bandUpL = ring > 0.5 ? max(sqrt(bandUpX * bandUpX + bandUpY * bandUpY + bandUpZ * bandUpZ), 1e-9) : 1e9;
     float bandDownL = ring < 2.5 ? max(sqrt(bandDownX * bandDownX + bandDownY * bandDownY + bandDownZ * bandDownZ), 1e-9) : 1e9;
-    float bandX = bandUpX / bandUpL + bandDownX / bandDownL, bandY = bandUpY / bandUpL + bandDownY / bandDownL, bandZ = bandUpZ / bandUpL + bandDownZ / bandDownL;
+    /* Where the dance folds the bands sharply at the ring (BEND), as it lays a skirt in a lap or folds it under a knee, each of the
+       ring's corners is lit more as its own band lies (aMark.w, bandOf), and past the fold's sharper end as that alone. */
+    float upX = bandUpX / bandUpL, upY = bandUpY / bandUpL, upZ = bandUpZ / bandUpL, downX = bandDownX / bandDownL, downY = bandDownY / bandDownL, downZ = bandDownZ / bandDownL;
+    float shared = smoothstep(${f(Math.cos(BEND[1]))}, ${f(Math.cos(BEND[0]))}, upX * downX + upY * downY + upZ * downZ);
+    bool under = ring > aMark.w + 0.5;
+    float bandX = under ? upX + shared * downX : downX + shared * upX, bandY = under ? upY + shared * downY : downY + shared * upY, bandZ = under ? upZ + shared * downZ : downZ + shared * upZ;
     if (bandX * bandX + bandY * bandY + bandZ * bandZ > 1e-6) { nX = bandX; nY = bandY; nZ = bandZ; }
   }
 

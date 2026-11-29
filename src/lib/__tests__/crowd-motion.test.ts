@@ -339,9 +339,10 @@ describe("the crowd's shader", () => {
       // hangs standing still, or of 1.5 cm (a bent knee draws the two together). A dress's hem, a few centimetres under that ring,
       // rose past it as it flared and folded the skirt up over itself; and one a centimetre under it, tipped with the shin, stood
       // over it. A coat is hemmed 0.58 to 0.72 of the legs (WARDROBE), over the knee: its hem stays under its ring at the thigh the
-      // same way at every length it is cut to; and only a long skirt's hem rises as it flares.
+      // same way at every length it is cut to; and only a long skirt's hem rises as it flares. The ring above the hem keeps its
+      // corners twice, once for each band either side of it (bandOf), at one place: the hem's band's are the ones it hangs over.
       const ring = (low: number, high: number) => skirtOf(rich).filter((v) => v.y >= low && v.y < high);
-      const [hemRing, kneeRing] = [ring(-1, 0.2), ring(0.2, 0.6)], ys = (f: Figure, vs: Vertex[], pose: Pose) => vs.map((v) => put(f, v, pose).y);
+      const [hemRing, kneeRing] = [ring(-1, 0.2), ring(0.2, 0.6).filter((v) => v.mark.w === 2)], ys = (f: Figure, vs: Vertex[], pose: Pose) => vs.map((v) => put(f, v, pose).y);
       const gap = (f: Figure, pose: Pose) => { const h = ys(f, hemRing, pose); return Math.min(...ys(f, kneeRing, pose).map((y, k) => y - h[k])); };
       expect([form, hemRing.length > 5, hemRing.length === kneeRing.length]).toEqual([form, true, true]);
       expect(Math.max(...kneeRing.map((v, k) => Math.abs(Math.atan2(v.x, v.z) - Math.atan2(hemRing[k].x, hemRing[k].z))))).toBeLessThan(0.01);
