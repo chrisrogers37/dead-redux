@@ -183,11 +183,27 @@ export const GLSL: Record<string, (...v: number[]) => number> = {
 export const READS = ["transformed", "vColor", "aMark", "aFig", "aPart", "aRise", "aBody", "aWear", "aCut", "aTone", "uBeat", "uDance", "uRise", "uSit", "aPlace", "aSize", "vDress", "vSecond",
   "objectNormal"];
 // The GLSL functions are handed over once, as the made function's own names, and never with each of its millions of calls. What the
-// tones hand the fragment shader of a top's pattern (vDress.w, vSecond) is written to objects of their own where a call passes none;
-// and a call that asks only where a corner goes hands the dance a normal of no figure's, of its own, which it turns (put's).
-export const asJs = (glsl: string) =>
-  new Function(...Object.keys(GLSL), `return function (${READS.map((name) => (name === "objectNormal" ? `${name} = { x: 0, y: 1, z: 0 }` : name.startsWith("v") && name !== "vColor" ? `${name} = {}` : name)).join(", ")}) {${glsl.replace(/\b(?:float|bool)\s+/g, "let ")}\n};`)(...Object.values(GLSL)) as (...reads: unknown[]) => void;
-export const runDance = asJs(dance), runTones = asJs(tones);
+// tones hand the fragment shader of a top's pattern (vDress.w, vSecond) is written to objects of their own where a call passes none,
+// and so is the normal the dance turns. Made with `turning: false`, the dance keeps that normal to itself, where no call can read
+// it, so the engine need not work it out.
+export const asJs = (glsl: string, { turning = true } = {}) =>
+  new Function(...Object.keys(GLSL), `return function (${READS.filter((name) => turning || name !== "objectNormal").map((name) => (name === "objectNormal" ? `${name} = { x: 0, y: 1, z: 0 }` : name.startsWith("v") && name !== "vColor" ? `${name} = {}` : name)).join(", ")}) {${turning ? "" : "const objectNormal = { x: 0, y: 1, z: 0 };\n"}${glsl.replace(/\b(?:float|bool)\s+/g, "let ")}\n};`)(...Object.values(GLSL)) as (...reads: unknown[]) => void;
+// The dance without the block that lights a skirt from its rings (SKIRT_RINGS in crowd.js): that block places four more points for
+// each corner of a skirt or a coat's tail, and moves no corner. It is found by its opening comment, and must write no place.
+export const unlit = (glsl: string) => {
+  const opens = glsl.lastIndexOf("if (skirtRig) {", glsl.indexOf("/* A skirt is lit from its rings"));
+  let end = -1;
+  for (let k = glsl.indexOf("{", opens), depth = 0; opens >= 0 && k < glsl.length; k++) {
+    depth += glsl[k] === "{" ? 1 : glsl[k] === "}" ? -1 : 0;
+    if (depth === 0) { end = k + 1; break; }
+  }
+  const block = glsl.slice(opens, end);
+  if (opens < 0 || end < 0 || /(?:\b[xyz]|transformed\.[xyz])\s*[-+*/]?=(?!=)/.test(block)) throw new Error("the dance's skirt light is not where the port looks for it");
+  return glsl.slice(0, opens) + glsl.slice(end);
+};
+// The dance as the GPU runs it, and as a call runs it that asks only where a corner goes: put's, handed no normal (crowd-build checks
+// that the two place every corner alike).
+export const runDance = asJs(dance), runPlace = asJs(unlit(dance), { turning: false }), runTones = asJs(tones);
 // The fragment shader is three's own with the crowd's lines added (crowd.js): its uniforms and varyings after common, a top's pattern
 // after color_fragment, three's lights but for the point lights, the sky's light without the music's share after lights_fragment_end,
 // and before opaque_fragment its own lights and the rim. The line that weighs the rim is plain numbers, and runs here too, given the
@@ -265,15 +281,16 @@ export const carries = (f: Figure, bit: number, form = 0) => Math.floor(f.wear.x
 export const wears = (f: Figure, v: Vertex) => v.mark.y === 0 || carries(f, v.mark.y, formOfMark(v.mark.z));
 // Where the shader puts a vertex of a figure in a pose, in the figure's own units. The pose's build-up and sit are the figure's own:
 // the uniforms are set so that this figure has risen `rise` and sat `sit`, whatever its row and its turn. Given the vertex's normal,
-// it turns that too, as the shader does (`turned`, not of unit length: three's normalises it).
+// it turns that too, as the shader does (`turned`, not of unit length: three's normalises it); not given one, it runs the dance that
+// turns none (runPlace), and leaves `turned` as it was.
 export const moved = { x: 0, y: 0, z: 0 }, part: Vec = { x: 0, y: 0, z: 0, w: 0 }, flat: Vec = { x: 0, y: 0, z: 0, w: 0 }, turned = { x: 0, y: 1, z: 0 };
 export function put(f: Figure, v: Vertex, pose: Pose, normal?: ArrayLike<number>) {
   moved.x = v.x; moved.y = v.y; moved.z = v.z;
   if (normal) { turned.x = normal[0]; turned.y = normal[1]; turned.z = normal[2]; }
   part.w = pose.still ?? 0;
   const rise = pose.rise ?? 0, sit = pose.sit ?? 0;
-  runDance(moved, null, v.mark, f.fig, part, pose.rising ?? 1, f.body, f.wear, f.cut, f.tone, pose.beat, pose.dance,
-    rise > 0 ? 0.3 + 0.6 * f.fig.z + 0.1 * rise : 0, sit > 0 ? (sit + 0.5 * f.fig.y) / 1.5 : 0, f.place ?? flat, f.size ?? flat, undefined, undefined, normal ? turned : undefined);
+  (normal ? runDance : runPlace)(moved, null, v.mark, f.fig, part, pose.rising ?? 1, f.body, f.wear, f.cut, f.tone, pose.beat, pose.dance,
+    rise > 0 ? 0.3 + 0.6 * f.fig.z + 0.1 * rise : 0, sit > 0 ? (sit + 0.5 * f.fig.y) / 1.5 : 0, f.place ?? flat, f.size ?? flat, undefined, undefined, turned);
   return moved;
 }
 // The beats a figure is looked at through a cycle: 16 across it, and those where each of its moves' waves stands at its ends.

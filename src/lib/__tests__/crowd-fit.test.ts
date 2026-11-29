@@ -110,8 +110,11 @@ describe("the crowd's shader", () => {
       // crowds (coatedOn) stands, and sat each way of sitting, in the joins test's poses at eight beats of each, dancing, rising and still. On
       // level ground (aFig.w, aPlace.w): a slope moves each corner of the coat and of the thigh alike, by where it is, which keeps the
       // one outside the other but bends the planes this tells inside by.
-      const tail = verts.filter((v) => v.mark.y === PART.SKIRT && formOfMark(v.mark.z) === coat);
-      const ribs = tail.filter((v) => v.y > LEG + 0.01), under = tail.filter((v) => v.y < LEG + 0.01), heights = [...new Set(tail.map((v) => v.y))].sort((a, b) => b - a);
+      // A ring between two of the tail's bands holds each of its places once for each band (bandOf), for the light alone; the shader
+      // stands the two alike (twins, below), so each place is looked at once.
+      const tail = verts.filter((v) => v.mark.y === PART.SKIRT && formOfMark(v.mark.z) === coat), places = [...new Map(tail.map((v) => [`${v.x} ${v.y} ${v.z}`, v])).values()];
+      const twins = tail.filter((v) => !places.includes(v)).map((v) => [v, places.find((u) => u.x === v.x && u.y === v.y && u.z === v.z)!] as const);
+      const ribs = places.filter((v) => v.y > LEG + 0.01), under = places.filter((v) => v.y < LEG + 0.01), heights = [...new Set(tail.map((v) => v.y))].sort((a, b) => b - a);
       expect([tier, heights.length, ribs.length > 5]).toEqual([tier, 4, true]);
       // And the cloth between those rings, not only their corners: three points down each edge from a ring of the tail to the one
       // under it, where the faces between the corners stand as the shader poses them.
@@ -163,7 +166,7 @@ describe("the crowd's shader", () => {
       const before = [...under.filter((v) => v.z > 0.01).map((v) => [v, v, 0] as const), ...edges.filter(([u, l]) => u.z > 0.01 && l.z > 0.01).flatMap(([u, l]) => [0.25, 0.5, 0.75].map((q) => [u, l, q] as const))];
       let nearest = Infinity, farthest = 0;
       const wearers = coatedOn(of).flatMap((c) => figuresOf(c)).filter((f) => carries(f, PART.SKIRT as number, coat));
-      expect([tier, wearers.length > 20, before.length > 10]).toEqual([tier, true, true]);
+      expect([tier, wearers.length > 20, before.length > 10, twins.length > 5]).toEqual([tier, true, true, true]);
       let posed = 0, flattest = 0, pressed = 0;
       const inside: string[] = [];
       for (const one of wearers) for (const sat of [-1, ...SITS.map((_, k) => k)]) {
@@ -171,6 +174,7 @@ describe("the crowd's shader", () => {
         const f = sat < 0 ? level : { ...level, fig: { ...level.fig, x: 1 }, wear: { ...one.wear, y: (one.wear.y % 262144) + 262144 * sat } };
         for (const [name, state] of STATES) for (const beat of beats) {
           const pose = { ...state, beat }, at = (v: Vertex) => xyz(put(f, v, pose));
+          if (one === wearers[0]) for (const [v, u] of twins) expect([tier, f.i, name, beat, at(v)]).toEqual([tier, f.i, name, beat, at(u)]);
           if (f.fig.x <= 0.5 && !state.sit) {
             const fall = heights.map((y) => { const ring = tail.filter((v) => v.y === y).map((v) => at(v)[1]); return ring.reduce((sum, q) => sum + q, 0) / ring.length; });
             expect([tier, f.i, fall.every((y, k) => k === 0 || y < fall[k - 1])]).toEqual([tier, f.i, true]);

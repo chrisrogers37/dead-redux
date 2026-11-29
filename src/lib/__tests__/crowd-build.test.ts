@@ -917,16 +917,18 @@ describe("the crowd's shader", () => {
     // its bound was 0.5 %. Widened, it takes in so many more crowns and coats that a crown raised the wrong way, and a coat cut
     // lower at the hips, no longer broke their bounds, until they were held closer (below).
     const degrees = (a: number[], b: number[]) => (Math.acos(Math.max(-1, Math.min(1, a[0] * b[0] + a[1] * b[1] + a[2] * b[2]))) * 180) / Math.PI;
+    // unit3 and sub, written out for three numbers, as the test takes them tens of millions of times.
+    const unitOf = (a: number[]) => { const l = Math.hypot(a[0], a[1], a[2]); return [a[0] / l, a[1] / l, a[2] / l]; }, minus = (a: number[], b: number[]) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
     const poses: Omit<Pose, "beat">[] = [{ dance: 1.6 }, { dance: 1.6, rise: 1 }, { dance: 1.6, still: 1, rising: 0 }, { dance: 1.2, sit: 1 }];
     // The build's edge (CREASE) and the bound to a face's own way (FACING), in degrees, written here apart from crowd.js.
     const EDGE = 80, BOUND = 80;
     const RIGS: Record<number, string> = { [RIG.HEAD]: "head", [RIG.ARM_L]: "arms", [RIG.ARM_R]: "arms", [RIG.BODY]: "body", [RIG.FOOT]: "feet", [RIG.LEG]: "legs" };
     const NAMES = Object.fromEntries(Object.entries(PART).map(([name, bit]) => [bit, name === "TAIL2" ? "TAIL" : name])) as Record<number, string>, COAT = (FORMS.SKIRT as string[]).indexOf("coat");
     type Tally = { area: number; over30: number; over60: number; inverted: number; askew: number; leans: number[]; behind: number; furthest: number };
-    const tallies = new Map<string, Tally>(), knees: Record<string, number[]> = { standing: [], seated: [] };
+    const tallies = new Map<string, Tally>(), knees: Record<string, number[]> = { standing: [], seated: [] }, misplaced = new Set<string>();
     const tally = (key: string) => { if (!tallies.has(key)) tallies.set(key, { area: 0, over30: 0, over60: 0, inverted: 0, askew: 0, leans: [], behind: 0, furthest: 0 }); return tallies.get(key)!; };
     for (const [c, list, tier] of [[crowd, figures, "desktop"], [phone, phones, "phone"]] as const) {
-      const kit = new Map<string, ReturnType<typeof pieces> & { of: number[]; surfaces: number }>();
+      const kit = new Map<string, ReturnType<typeof pieces> & { of: number[]; surfaces: number; corners: Parameters<typeof put>[1][]; normalOf: Float32Array[] }>();
       const pieceOf = (bit: number, form: number) => {
         const key = `${bit} ${form}`;
         if (!kit.has(key)) {
@@ -936,7 +938,9 @@ describe("the crowd's shader", () => {
             if (!surface.has(place)) surface.set(place, surface.size);
             return surface.get(place) as number;
           });
-          kit.set(key, { ...piece, of, surfaces: surface.size });
+          // And each corner as put takes it, with its normal, made once for every figure and pose.
+          const m = piece.mark, corners = of.map((_, k) => ({ x: piece.position[3 * k], y: piece.position[3 * k + 1], z: piece.position[3 * k + 2], mark: { x: m[4 * k], y: m[4 * k + 1], z: m[4 * k + 2], w: m[4 * k + 3] } }));
+          kit.set(key, { ...piece, of, surfaces: surface.size, corners, normalOf: of.map((_, k) => piece.normal.subarray(3 * k, 3 * k + 3)) });
         }
         return kit.get(key)!;
       };
@@ -963,12 +967,14 @@ describe("the crowd's shader", () => {
         }
       }
       for (const f of looked) for (const pose of poses) for (const beat of [0.3, 0.3 + CYCLE / 2]) for (const [bit, form] of wornBy(f)) {
-        const piece = pieceOf(bit, form), n = piece.position.length / 3, at: number[][] = [], normals: number[][] = [];
+        const piece = pieceOf(bit, form), n = piece.corners.length, at: number[][] = [], normals: number[][] = [], posed = { ...pose, beat };
         if (n === 0) continue;
         for (let k = 0; k < n; k++) {
-          const m = piece.mark, q = put(f, { x: piece.position[3 * k], y: piece.position[3 * k + 1], z: piece.position[3 * k + 2], mark: { x: m[4 * k], y: m[4 * k + 1], z: m[4 * k + 2], w: m[4 * k + 3] } },
-            { ...pose, beat }, piece.normal.subarray(3 * k, 3 * k + 3));
-          at.push([q.x, q.y, q.z]); normals.push(unit3([turned.x, turned.y, turned.z]));
+          const q = put(f, piece.corners[k], posed, piece.normalOf[k]);
+          at.push([q.x, q.y, q.z]); normals.push(unitOf([turned.x, turned.y, turned.z]));
+          // And the dance that turns no normal, which put runs when handed none (runPlace), places the corner just there.
+          const p = put(f, piece.corners[k], posed);
+          if (p.x !== at[k][0] || p.y !== at[k][1] || p.z !== at[k][2]) misplaced.add(`${tier} ${f.i} ${bit} ${form}`);
         }
         // A skirt's faces and a coat's are each of a band of it (bandOf, aMark.w), and at a ring between two bands a corner is of its
         // own band's faces, and of the other's where the dance has not folded those from its own by EDGE or more: there the build would
@@ -976,11 +982,11 @@ describe("the crowd's shader", () => {
         const bandOf = (k: number) => (piece.mark[4 * k] === RIG.SKIRT ? piece.mark[4 * k + 3] : 0);
         const faced = Array.from({ length: piece.surfaces }, () => new Map<number, number[]>()), ways: (number[] | null)[] = [], areas: number[] = [];
         for (let t = 0; t < piece.index.length; t += 3) {
-          const k = [0, 1, 2].map((d) => piece.index[t + d]), normal = cross3(sub(at[k[1]], at[k[0]]), sub(at[k[2]], at[k[0]])), area = Math.hypot(...normal);
+          const k = [0, 1, 2].map((d) => piece.index[t + d]), normal = cross3(minus(at[k[1]], at[k[0]]), minus(at[k[2]], at[k[0]])), area = Math.hypot(normal[0], normal[1], normal[2]);
           ways.push(area > 1e-9 ? normal.map((v) => v / area) : null); areas.push(area / 2);
           if (!(area > 1e-9)) continue;
           for (let d = 0; d < 3; d++) {
-            const u = unit3(sub(at[k[(d + 1) % 3]], at[k[d]])), v = unit3(sub(at[k[(d + 2) % 3]], at[k[d]])), angle = Math.acos(Math.max(-1, Math.min(1, u[0] * v[0] + u[1] * v[1] + u[2] * v[2])));
+            const u = unitOf(minus(at[k[(d + 1) % 3]], at[k[d]])), v = unitOf(minus(at[k[(d + 2) % 3]], at[k[d]])), angle = Math.acos(Math.max(-1, Math.min(1, u[0] * v[0] + u[1] * v[1] + u[2] * v[2])));
             const sums = faced[piece.of[k[d]]], band = bandOf(k[d]);
             if (!sums.has(band)) sums.set(band, [0, 0, 0]);
             for (let j = 0; j < 3; j++) sums.get(band)![j] += (angle * normal[j]) / area;
@@ -993,6 +999,7 @@ describe("the crowd's shader", () => {
           for (const [band, sum] of sums) if (band !== bandOf(q) && Math.hypot(...sum) > 1e-9 && degrees(unit3(own), unit3(sum)) < EDGE) for (let j = 0; j < 3; j++) mean[j] += sum[j];
           return unit3(mean);
         };
+        const places = Array.from({ length: n }, (_, q) => placeOf(q));
         const seated = f.fig.x > 0.5 || (pose.sit ?? 0) > 0 ? "seated" : "standing";
         for (let t = 0; t < ways.length; t++) {
           const way = ways[t];
@@ -1000,20 +1007,20 @@ describe("the crowd's shader", () => {
           const k = [0, 1, 2].map((d) => piece.index[3 * t + d]), part = bit === 0 ? RIGS[piece.mark[4 * k[0]]] : bit === PART.SKIRT && form === COAT ? "COAT" : NAMES[bit], s = tally(`${part} ${seated}`), area = areas[t];
           s.area += area;
           for (const q of k) {
-            const place = placeOf(q), lean = place ? degrees(normals[q], place) : 0;
+            const place = places[q], lean = place ? degrees(normals[q], place) : 0;
             s.leans.push(lean);
             if (part === "legs" && Math.abs(piece.position[3 * q + 1] - LEG / 2) < 1e-4) knees[seated].push(lean);
             if (lean > 30) s.over30 += area / 3;
             if (lean > 60) s.over60 += area / 3;
           }
-          const mean = unit3([0, 1, 2].map((j) => normals[k[0]][j] + normals[k[1]][j] + normals[k[2]][j]));
+          const mean = unitOf([0, 1, 2].map((j) => normals[k[0]][j] + normals[k[1]][j] + normals[k[2]][j]));
           if (dot3(way, mean) < 0) s.inverted += area;
           // And askew: the share of it whose corners' mean leans more than 60 degrees from the face itself, which the moved faces' own
           // normals, joined only where the build would join them (EDGE), give none of on any part.
           if (degrees(mean, way) > 60) s.askew += area;
           // And as the fragment shader bounds each to the face's own way (FACE_BOUND), at its corners and so all across it.
           const kept = k.map((q) => bounded(normals[q], way));
-          if (dot3(way, unit3([0, 1, 2].map((j) => kept[0][j] + kept[1][j] + kept[2][j]))) < 0) s.behind += area;
+          if (dot3(way, unitOf([0, 1, 2].map((j) => kept[0][j] + kept[1][j] + kept[2][j]))) < 0) s.behind += area;
           s.furthest = Math.max(s.furthest, ...kept.map((v) => degrees(v, way)));
         }
       }
@@ -1058,7 +1065,7 @@ describe("the crowd's shader", () => {
       "SKIRT seated": 2, "SKIRT standing": 0.25, "COAT seated": 0.25, "legs seated": 13, "HOOP seated": 11, "HOOP standing": 3, "WREATH seated": 2, "FINGER seated": 1,
       "RIDER seated": 1, "RIDER standing": 0.1, "CROWN seated": 0.15,
     })[key] ?? 0.05;
-    const shares = (leans: number[]) => { const sorted = [...leans].sort((a, b) => a - b); return (p: number) => sorted[Math.floor(p * (sorted.length - 1))]; };
+    const shares = (leans: number[]) => { const sorted = Float64Array.from(leans).sort(); return (p: number) => sorted[Math.floor(p * (sorted.length - 1))]; };
     for (const [key, s] of tallies) {
       const share = shares(s.leans), [over30, over60, inverted, half, most, nearly] = bound(key);
       expect([key, 100 * s.over30 / s.area <= over30, 100 * s.over60 / s.area <= over60, 100 * s.inverted / s.area <= inverted, share(0.5) < half, share(0.95) < most, share(0.99) < nearly,
@@ -1076,6 +1083,7 @@ describe("the crowd's shader", () => {
     expect(knees.standing.length).toBeGreaterThan(1000);
     expect(knees.seated.length).toBeGreaterThan(1000);
     expect([standingKnee(0.5) < 4, standingKnee(0.95) < 12, standingKnee(0.99) < 15, seatedKnee(0.5) < 20]).toEqual([true, true, true, true]);
+    expect([...misplaced]).toEqual([]);
     // Every part a figure wears is among them, standing and seated: the crown and the beanie's cuff, the brim, the hair, the tails,
     // the skirt and the coat, the poncho and the hood, the pack and the bag, the rider and what is held up.
     for (const part of ["head", "arms", "body", "feet", "legs", "CROWN", "BRIM", "HAIR", "TAIL", "SKIRT", "COAT", "PONCHO", "HOOD", "PACK", "RIDER", "FLAG", "POLE", "BALLOON", "FINGER", "WREATH"])
