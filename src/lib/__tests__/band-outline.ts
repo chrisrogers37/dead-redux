@@ -697,11 +697,11 @@ export function filmOf(roles: string[], label: (bits: number) => string, cams: C
 
 // The stage's own parts as stage.js builds them for a show on `day` (its stage of STAGES; with none, the roof's), as triangles in the
 // world, each with what it shows as: the stage's black, as dark as the band (the roof, the back wall and the PA stacks; the hall's
-// bridge, its drape, its PA, its deck's skirt and its amplifiers' frames; the Wall of Sound's cabinets and its bridge; the arena's roof, its flown PA, its side-fills and its amplifiers' frames; or the stadium's
-// roof and the dark of its roof's top, its flown PA, its subwoofers, side-fills and amplifiers' frames), the light panel, or the rest
-// of what stands between a camera and what is behind it (the platform, the posts, the hall's deck's edge, pipes and grilles, the
-// arena's truss, towers and grilles, and the
-// stadium's scaffold, truss, roof's frame and grilles).
+// bridge, its ceiling, its drape, its PA's cabinets, its deck's skirt and its amplifiers' frames; the Wall of Sound's cabinets and its
+// bridge; the arena's roof, its flown PA, its side-fills and its amplifiers' frames; or the stadium's roof and the dark of its roof's
+// top, its flown PA, its subwoofers, side-fills and amplifiers' frames), the light panel, or the rest of what stands between a camera
+// and what is behind it (the platform, the posts, the hall's deck's edge, pipes, grilles and its PA's frames and speakers' rims, the
+// arena's truss, towers and grilles, and the stadium's scaffold, truss, roof's frame and grilles).
 function stageParts(day?: string) {
   const scene = new THREE.Scene();
   const built = buildStage(scene, null, false, new THREE.MeshBasicMaterial(), { uC0: { value: null }, uC1: { value: null } }, day);
@@ -962,7 +962,7 @@ export function looksOf(roles: string[]) {
 }
 // How the tests name a stage, where a line-up stood on more than one, and its black.
 const STAGE_NAMES: Record<string, string> = { roof: "the roof's stage", hall: "the hall's stage", wall: "the Wall of Sound", arena: "the arena's stage", stadium: "the stadium's stage" };
-const STAGE_BLACKS: Record<string, string> = { roof: "the roof, the back wall or a PA stack", hall: "the rig's bridge, the drape, the PA, the deck's skirt or an amplifier's frame", wall: "the Wall's cabinets or the rig's bridge over its front", arena: "the roof, the back wall, the flown PA, a side-fill or an amplifier's frame", stadium: "the roof, the back wall, the flown PA, a subwoofer, a side-fill or an amplifier's frame" };
+const STAGE_BLACKS: Record<string, string> = { roof: "the roof, the back wall or a PA stack", hall: "the rig's bridge, the ceiling, the drape, the PA's cabinets, the deck's skirt or an amplifier's frame", wall: "the Wall's cabinets or the rig's bridge over its front", arena: "the roof, the back wall, the flown PA, a side-fill or an amplifier's frame", stadium: "the roof, the back wall, the flown PA, a subwoofer, a side-fill or an amplifier's frame" };
 
 /* What a thin part of the band stands before, from the shoot's cameras: a microphone's stand, its base, its boom and its head (band.js
    `voice`), and a kit's pole (`drummer`'s "pole": the crash's, and the hi-hat's in its kit). The outlines' film draws the band flat, and lets a stand touch or

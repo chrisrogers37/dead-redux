@@ -498,7 +498,7 @@ function backlineAtWings(date: string) {
   expect(middles.every((m) => Math.abs(m.x) > 7.5 && m.z < 1)).toBe(true);
 }
 
-function nothingLit(date: string, day?: string) {
+function nothingLit(date: string, day?: string, shades = [0x1a1816, 0x6b4e2e, 0x8e8a82, 0x6a665f, 0x635c53, 0x2e2a26, 0x0b0a09]) {
   // The roof's stage on `day`, a day of it whose line-up is `date`'s; or with no date, whose band is the six of 1979 to 1990 (band.js
   // SIX), as `date`'s is.
   const roof = stageFor(day), other = stageFor(date);
@@ -521,19 +521,19 @@ function nothingLit(date: string, day?: string) {
   const key = (hex: number) => { const c = new THREE.Color(hex); return [c.r, c.g, c.b].map((v) => v.toFixed(5)).join(" "); };
   const roofs = colours(roof.still), others = colours(other.still);
   expect([...roofs].sort()).toEqual([0x1a1816, 0x6b4e2e, 0x8e8a82].map(key).sort());
-  expect([...others].sort()).toEqual([0x1a1816, 0x6b4e2e, 0x8e8a82, 0x6a665f, 0x635c53, 0x2e2a26, 0x0b0a09].map(key).sort());
+  expect([...others].sort()).toEqual(shades.map(key).sort());
   expect(objects(other.built)).toEqual(objects(roof.built));
 }
 
-// A stage's PA, read from the still mesh's own triangles by their shades: the cabinets' faces, each framed by the seams' shade, and
-// the speakers on them in the speakers' shade.
-function paOf(still: Obj) {
+// A stage's PA, read from the still mesh's own triangles by their shades: the cabinets' faces, each framed by the seams' shade (or
+// `frame`'s), and the speakers on them, each in the speakers' shade at least at its middle.
+function paOf(still: Obj, frame = 0x2e2a26) {
   const at = corners(still), place = still.geometry!.getAttribute("position"), colour = still.geometry!.getAttribute("color");
   const shade = (hex: number) => {
     const c = new THREE.Color(hex);
     return (i: number) => Math.abs(colour.getX(i) - c.r) + Math.abs(colour.getY(i) - c.g) + Math.abs(colour.getZ(i) - c.b) < 1e-5;
   };
-  const speaker = shade(0x0b0a09), seam = shade(0x2e2a26);
+  const speaker = shade(0x0b0a09), seam = shade(frame);
   const P = (i: number) => new THREE.Vector3(at[i].x, at[i].y, at[i].z);
   const key = (i: number) => [place.getX(i), place.getY(i), place.getZ(i)].join(" ");
   const groups = (tris: number[], shares: (i: number) => boolean) => {
@@ -552,14 +552,16 @@ function paOf(still: Obj) {
   const mean = (ps: THREE.Vector3[]) => ps.reduce((s, p) => s.add(p), new THREE.Vector3()).divideScalar(ps.length);
   // The faces: their frames' triangles, joined by their inner corners, each with its normal (the way its triangles wind), its axes,
   // across (level) and up, and its half width and height.
-  const faces = groups(triangles.filter((t) => [t, t + 1, t + 2].some(seam) && ![t, t + 1, t + 2].every(seam)), (i) => !seam(i)).map((tris) => {
+  const faces = groups(triangles.filter((t) => [t, t + 1, t + 2].some(seam) && ![t, t + 1, t + 2].every(seam) && ![t, t + 1, t + 2].some(speaker)), (i) => !seam(i)).map((tris) => {
     const edge = [...new Map(corner(tris).filter(seam).map((i) => [key(i), P(i)])).values()], middle = mean(edge);
     const [a, b, c] = [tris[0], tris[0] + 1, tris[0] + 2].map(P), normal = b.clone().sub(a).cross(c.clone().sub(a)).normalize();
     const across = new THREE.Vector3(0, 1, 0).cross(normal).normalize(), up = normal.clone().cross(across).normalize();
     const w = Math.max(...edge.map((p) => Math.abs(p.clone().sub(middle).dot(across)))), h = Math.max(...edge.map((p) => Math.abs(p.clone().sub(middle).dot(up))));
-    return { edge, middle, normal, across, up, w, h };
-  });
-  const speakers = groups(triangles.filter((t) => [t, t + 1, t + 2].every(speaker)), () => true).map((tris) => ({ n: tris.length, middle: mean(unique(tris)), rim: unique(tris) }));
+    const inner = [...new Map(corner(tris).filter((i) => !seam(i)).map((i) => [key(i), P(i)])).values()];
+    const framed = inner.every((p) => Math.abs(p.clone().sub(middle).dot(across)) < w - 1e-6 && Math.abs(p.clone().sub(middle).dot(up)) < h - 1e-6);
+    return { edge, middle, normal, across, up, w, h, framed };
+  }).filter((f) => f.framed);
+  const speakers = groups(triangles.filter((t) => [t, t + 1, t + 2].some(speaker)), () => true).map((tris) => ({ n: tris.length, middle: mean(unique(tris)), rim: unique(tris), corners: corner(tris) }));
   const inside = (f: (typeof faces)[number], p: THREE.Vector3) => Math.abs(p.clone().sub(f.middle).dot(f.across)) <= f.w + 1e-6 && Math.abs(p.clone().sub(f.middle).dot(f.up)) <= f.h + 1e-6;
   return { faces, speakers, inside };
 }
@@ -1138,10 +1140,12 @@ describe("the hall's stage", () => {
     panelAsRoofs(HALL_DAY);
   }, 60_000);
 
-  // The PA reads as PA by cabinets that can be counted, of a few kinds: each face framed by the seams' shade, as the Wall's, and on it
-  // its speakers in the speakers' shade. Read from the still mesh's own triangles, by their shades.
-  it("stacks the PA in columns at each side on the deck, outboard of the posts, of cabinets that can be counted: two columns of two bass cabinets, each face one woofer; on the inner, three of the mids, each face four speakers, and a horn's cabinet, its face a horn's mouth; and on the outer a vocal column of seven, each face two speakers one over the other, turned in to the crowd's middle, up to the roof's height; every speaker inside its face's edges, and none overlapping another", () => {
-    const { faces, speakers, inside } = paOf(stageFor(HALL_DAY).still);
+  // The PA reads as PA by cabinets that can be counted, of a few kinds: each face framed as the Wall's, but in the truss's grey, and on
+  // it its speakers, each the speakers' shade at its middle shading out to the grey at its rim, and the horn's mouth in the speakers'
+  // shade. Read from the still mesh's own triangles, by their shades. At night the faces, which turn away from the stage light, take
+  // only the night's light, and the grey shows them where the seams' shade did not.
+  it("stacks the PA in columns at each side on the deck, outboard of the posts, of cabinets that can be counted, each face framed in the truss's grey: two columns of two bass cabinets, each face one woofer; on the inner, three of the mids, each face four speakers, and a horn's cabinet, its face a horn's mouth; and on the outer a vocal column of seven, each face two speakers one over the other, turned in to the crowd's middle, up to the roof's height; every speaker rimmed with the grey, inside its face's edges, and none overlapping another", () => {
+    const { still } = stageFor(HALL_DAY), { faces, speakers, inside } = paOf(still, 0x6a665f);
     expect([faces.length, faces.every((f) => f.edge.length === 4)]).toEqual([30, true]);
     const size = (f: (typeof faces)[number]) => `${(2 * f.w).toFixed(2)} by ${(2 * f.h).toFixed(2)}`;
     for (const side of [-1, 1]) {
@@ -1161,6 +1165,13 @@ describe("the hall's stage", () => {
     // The speakers, in their shade and joined by the corners they share: a woofer of sixteen triangles, a speaker of ten and a horn's
     // mouth of two.
     expect([speakers.filter((s) => s.n === 16).length, speakers.filter((s) => s.n === 10).length, speakers.filter((s) => s.n === 2).length, speakers.length]).toEqual([8, 52, 2, 62]);
+    // Each disc the speakers' shade at its middle and the grey at every corner of its rim; each mouth the speakers' shade.
+    const colour = still.geometry!.getAttribute("color"), at = corners(still), hex = (i: number) => new THREE.Color(colour.getX(i), colour.getY(i), colour.getZ(i)).getHex();
+    const [speaker, grey] = [0x0b0a09, 0x6a665f].map((h) => new THREE.Color(h).getHex());
+    for (const s of speakers) {
+      const shades = s.corners.map((i) => [Math.hypot(at[i].x - s.middle.x, at[i].y - s.middle.y, at[i].z - s.middle.z) < 1e-6 ? "middle" : "rim", hex(i)].join(" "));
+      expect([s.n, [...new Set(shades)].sort()]).toEqual([s.n, s.n === 2 ? [`rim ${speaker}`] : [`middle ${speaker}`, `rim ${grey}`]]);
+    }
     const wants: Record<string, number[]> = { "0.90 by 0.90": [16], "0.90 by 0.62": [10, 10, 10, 10], "0.90 by 0.42": [2], "0.56 by 0.75": [10, 10] };
     for (const [k, f] of faces.entries()) {
       const on = speakers.filter((s) => { const off = s.middle.clone().sub(f.middle).dot(f.normal); return off > 0.001 && off < 0.05 && s.rim.every((p) => inside(f, p)); });
@@ -1174,9 +1185,34 @@ describe("the hall's stage", () => {
     backlineAtWings(HALL_DAY);
   });
 
-  // No roof behind the rig's bridge, as on the Wall, so that the drape and the PA stand against the sky; and behind the band a drape,
-  // the stage's dark in folds, on a frame of the truss's grey. Read by rays straight down from over the stage and straight back.
-  it("stands no roof behind the rig's bridge, so that the drape and the PA stand against the sky; and behind the band hangs a drape in folds, the stage's dark, over the panel up to its frame's head 8.33 m up and beside the panel down to the floor, from a pipe of the truss's grey on an upright at each end", () => {
+  // Over the band, behind the rig's bridge, the ceiling: the roof's stage's slab, from the bridge's back to 1 cm in front of the
+  // drape's folds. Over the band its underside is the roof's, where the stage light warms the roof's: straight up from the floor, the
+  // first thing met is the dark at the roof's underside, as on the roof's stage, from the drape to under the bridge's front.
+  it("roofs the band behind the rig's bridge with the roof's stage's slab, its top the roof's and its underside the roof's over the band, in the stage's dark, from the bridge back to 1 cm in front of the drape's folds", () => {
+    const hall = stageFor(HALL_DAY), roof = stageFor(), ray = new THREE.Raycaster();
+    const cast = ({ built, still }: ReturnType<typeof stageFor>, from: THREE.Vector3, way: THREE.Vector3) => {
+      const colour = still.geometry!.getAttribute("color");
+      ray.set(from.clone().applyMatrix4(built.group.matrixWorld), way.clone().transformDirection(built.group.matrixWorld));
+      const hit = ray.intersectObject(still)[0] as unknown as { point: THREE.Vector3; face: { a: number } };
+      return { y: Number(hit.point.clone().applyMatrix4(built.group.matrixWorld.clone().invert()).y.toFixed(5)), shade: new THREE.Color(colour.getX(hit.face.a), colour.getY(hit.face.a), colour.getZ(hit.face.a)).getHex() };
+    };
+    const dark = new THREE.Color(0x1a1816).getHex(), up = new THREE.Vector3(0, 1, 0), down = new THREE.Vector3(0, -1, 0);
+    for (let x = -7.5; x <= 7.5 + 1e-9; x += 0.5) for (let z = -4; z <= 4 + 1e-9; z += 0.5) {
+      const from = new THREE.Vector3(x, 1.3, z), seen = cast(hall, from, up);
+      expect([x, z, seen]).toEqual([x, z, cast(roof, from, up)]);
+      expect([x, z, seen]).toEqual([x, z, { y: 7.95, shade: dark }]);
+      expect([x, z, cast(hall, new THREE.Vector3(x, 30, z), down)]).toEqual([x, z, { y: 8.45, shade: dark }]);
+    }
+    // Two slabs of the dark 18 m long and 50 cm high, the roof's: the ceiling, from 1 cm in front of the drape's folds, whose ridges
+    // stand 4.03 m behind the stage's middle, to the bridge's back, and the bridge on from there to its valance.
+    stageFor(HALL_DAY);
+    const slabs = unmerged.parts.map(solidOf).filter((p) => p.kind === "bridge").map((p) => [...p.bounds.min.toArray(), ...p.bounds.max.toArray()].map((v) => Number(v.toFixed(4))));
+    expect(slabs.sort((a, b) => a[2] - b[2])).toEqual([[-9, 7.95, -4.02, 9, 8.45, 2], [-9, 7.95, 2, 9, 8.45, 4.44]]);
+  });
+
+  // Behind the band a drape, the stage's dark in folds, on a frame of the truss's grey, its head behind the ceiling. Read by rays
+  // straight down from over the stage and straight back.
+  it("hangs a drape in folds behind the band, the stage's dark, over the panel up to its frame's head 8.33 m up and beside the panel down to the floor, from a pipe of the truss's grey on an upright at each end", () => {
     const { built, still } = stageFor(HALL_DAY), ray = new THREE.Raycaster(), colour = still.geometry!.getAttribute("color");
     const local = built.group.matrixWorld.clone().invert();
     const cast = (from: THREE.Vector3, way: THREE.Vector3) => {
@@ -1185,9 +1221,6 @@ describe("the hall's stage", () => {
       return { at: hit.point.clone().applyMatrix4(local), shade: new THREE.Color(colour.getX(hit.face.a), colour.getY(hit.face.a), colour.getZ(hit.face.a)).getHex() };
     };
     const [dark, grey] = [0x1a1816, 0x6a665f].map((hex) => new THREE.Color(hex).getHex()), down = new THREE.Vector3(0, -1, 0), back = new THREE.Vector3(0, 0, -1);
-    // Over the band the sky, as on the Wall: straight down, the floor between the bridge and the drape, and the bridge's top over its
-    // 2.5 m.
-    for (let x = -7; x <= 7; x += 1) for (let z = -3.5; z <= 3.5; z += 1) expect([x, z, cast(new THREE.Vector3(x, 30, z), down).at.y]).toEqual([x, z, expect.closeTo(z < 2 ? 1.2 : 8.45, 5)]);
     // The drape over the panel, from the front under the bridge; and beside it, from behind the band.
     for (let x = -7.5; x <= 7.5 + 1e-9; x += 0.5) for (const y of [6.4, 7, 7.6]) {
       const hit = cast(new THREE.Vector3(x, y, 20), back);
@@ -1208,8 +1241,8 @@ describe("the hall's stage", () => {
   it("passes no part through another but where they are joined: a post's foot in the platform's edge and its head in the rig's bridge, a clamp's head in the bridge, and the drape's head pipe's ends in its uprights", () => {
     const { parts, met, loose } = throughOf(HALL_DAY, HALL_JOINTS);
     expect(loose).toEqual([]);
-    // Of 168 parts: the two posts, a clamp over each of the rig's 8 lamps, and the pipe's two ends.
-    expect([parts.length, ...met.values()]).toEqual([168, 2, 2, 8, 2]);
+    // Of 169 parts: the two posts, a clamp over each of the rig's 8 lamps, and the pipe's two ends.
+    expect([parts.length, ...met.values()]).toEqual([169, 2, 2, 8, 2]);
   });
 
   // The band and its furniture are band.js's, as on every stage: the six of 1970 to 1971, who stood on the roof's stage and then the
@@ -1221,13 +1254,13 @@ describe("the hall's stage", () => {
   });
 
   // Nothing lit is new on the hall's stage: what is lit is the roof's stage's own, and its new parts are in the arena's shades.
-  it("changes nothing lit: the panel, the stage light and the rig are the roof's stage's, and the hall's still parts are the stage's own dark, wood and stone, the truss's grey, the grilles' and the PA's seams and speakers, in the one still mesh, which glows nowhere; and nothing else of the stage's group is new", () => {
-    nothingLit("1971-01-21", "1970-12-31");
+  it("changes nothing lit: the panel, the stage light and the rig are the roof's stage's, and the hall's still parts are the stage's own dark, wood and stone, the truss's grey, the grilles' and the PA's speakers', in the one still mesh, which glows nowhere; and nothing else of the stage's group is new", () => {
+    nothingLit("1971-01-21", "1970-12-31", [0x1a1816, 0x6b4e2e, 0x8e8a82, 0x6a665f, 0x635c53, 0x0b0a09]);
   });
 
   // As the Wall's: the still mesh is one (landmarks.js mergeStill), so what the hall's stage adds is triangles, on every tier alike.
-  it("costs no draw call, and 2,416 triangles more than the roof's stage: the still mesh is one, of 2,552 triangles to the roof's 136, on every day of it", () => {
+  it("costs no draw call, and 2,428 triangles more than the roof's stage: the still mesh is one, of 2,564 triangles to the roof's 136, on every day of it", () => {
     const triangles = (date?: string) => stageFor(date).still.geometry!.getAttribute("position").count / 3;
-    expect([triangles(), triangles("1971-01-21"), triangles("1972-05-03"), triangles(HALL_DAY), triangles("1974-02-24")]).toEqual([136, 2552, 2552, 2552, 2552]);
+    expect([triangles(), triangles("1971-01-21"), triangles("1972-05-03"), triangles(HALL_DAY), triangles("1974-02-24")]).toEqual([136, 2564, 2564, 2564, 2564]);
   });
 });

@@ -577,28 +577,32 @@ function subs(still, group, mats, side) {
      PA_Z m forward, each face one woofer, a disc BIN_R m round; on the inner column three cabinets of the mids (MID), each face four
      speakers, and on them a horn's cabinet (HORN_BOX), its face a horn's mouth (MOUTH); and on the outer column a vocal column (VOX),
      VOX_ROWS cabinets high, each face two speakers one over the other, turned VOX_TURN rad in toward the crowd's middle, and up past
-     the bridge's end to 20 cm under its top. Every cabinet's face is the Wall's (framed) and its speakers discs in the speakers' shade,
-     PROUD m proud, as the Wall's are, so that the cabinets can be counted.
+     the bridge's end to 20 cm under its top. Every cabinet's face is framed as the Wall's are (framed), but in the truss's grey, and
+     each speaker is a disc PROUD m proud, the speakers' shade at its middle shading out to the grey at its rim (rimmed), so that the
+     cabinets can be counted and their speakers seen at night too. The faces turn away from the stage light, which hangs behind them,
+     so at night what lights them is the night's own light; the grey takes it as the posts' stone does.
    - Over the front of the platform, on the posts, the bridge the lamps hang from (bridge), the Wall's (BRIDGE), its face a valance:
      folds of the dark between two pipes of the truss's grey, PIPE m square, the lower along the roof's front edge and the upper along
      its top, so that from every camera it shows the panel as the roof's front does; and under it, straight over each of the rig's
      lamps (rig.js lampOf), the arena's clamp.
    - Behind the band, a drape on a frame of pipe (drape): the panel's backing, the back wall's up to BACK_TOP and no higher; on it
      beside the panel, and over it from BACK_TOP to DRAPE_TOP, a cloth of the dark in folds; and the frame it hangs from, a pipe along
-     its head and one upright at each end, on the wings. No roof stands behind the bridge, so that the drape and the PA stand against
-     the sky.
+     its head and one upright at each end, on the wings.
+   - Over the band, behind the bridge, the ceiling (ceiling): the roof's stage's slab from the bridge's back to CEILING_BACK, 1 cm in
+     front of the drape's folds, so that the stage light warms its underside over the band as it warms the roof's.
    - On the floor, the arena's backline at the wings (AMPS).
 
    No part of it passes through another but where they are joined: a post's foot in the platform and its head in the bridge, a
    clamp's in the bridge, and the drape's head pipe's ends in its uprights; the deck's edge and its skirt leave a gap round each post
    (stage.test.ts). Every part is in the stage's own shades: the dark, the platform's wood, the posts' stone, the truss's grey, the
-   grilles', and the PA's seams and speakers. */
+   grilles', and the PA's speakers. */
 const EDGE = 0.12, SKIRT_FOOT = -0.25, FOLD = 0.3, FOLD_D = 0.07, FASCIA = FOLD_D + 0.01, FASCIA_P = 0.1;
 const DECK_X = 10.25, DECK_FRONT = FLOOR_R * Math.cos((3 * Math.PI) / 8), DECK_BACK = -4.5, DECK_CORNER = [9.8, DECK_BACK];
 const PA_X = 8.45, PA_Z = 3.3, BIN = [0.9, 0.9, 0.8], BIN_R = 0.3, BIN_SIDES = 16;
 const MID = [0.9, 0.62, 0.7], MID_ROWS = 3, MID_R = 0.115, HORN_BOX = [0.9, 0.42, 0.7], MOUTH = [0.76, 0.2];
 const VOX = [0.56, 0.75, 0.5], VOX_ROWS = 7, VOX_R = 0.12, VOX_Z = 3.2, VOX_TURN = 0.3, DISC_SIDES = 10;
 const PIPE = 0.06, BACK_TOP = 6.25, DRAPE_TOP = ROOF_TOP - 2 * PIPE, DRAPE_Z = -4.1;
+const CEILING_BACK = DRAPE_Z + FOLD_D + 0.01;
 /* The platform's foot, under its floor (buildStage): FOOT_R m out at FOOT m. */
 const FOOT_R = 9.5, FOOT = -1.5;
 
@@ -607,11 +611,12 @@ const FOOT_R = 9.5, FOOT = -1.5;
 STILL.hall = function hall(still, group, { dark, stone }) {
   const grey = new THREE.MeshLambertMaterial({ color: TRUSS, flatShading: true });
   const wood = new THREE.MeshLambertMaterial({ color: 0x6b4e2e, flatShading: true });
-  const mats = { dark, seam: new THREE.Color(SEAM), speaker: new THREE.MeshLambertMaterial({ color: SPEAKER, flatShading: true }) };
+  const mats = { dark, rim: grey.color, speaker: new THREE.MeshLambertMaterial({ color: SPEAKER, flatShading: true }) };
   posts(still, stone);
   deck(still, wood, dark);
   for (const side of [-1, 1]) pa(still, mats, side);
   bridge(still, grey, dark);
+  ceiling(still, dark);
   drape(still, grey, dark);
   backline(still, dark);
 };
@@ -742,10 +747,11 @@ function pa(still, mats, side) {
 }
 
 /* A column of `rows` cabinets of one kind, each [w, h, d], from `y` up, its front's middle at [x, z] and facing `turn` rad round from
-   the crowd: one box of the dark, FACE m short of its front; on it each cabinet's face (framed), as the Wall's; and on each face its
-   speakers, PROUD m proud of it in the speakers' shade: each of `speakers` [u, v, r, sides] a disc of radius r, u of the face's width
-   across and v of its height up from its middle, and a horn's mouth `mouth` ([w, h]) at its middle. */
-function column(still, { dark, seam, speaker }, [x, z], turn, y, [w, h, d], rows, speakers, mouth = null) {
+   the crowd: one box of the dark, FACE m short of its front; on it each cabinet's face (framed), as the Wall's, shading from `rim` at
+   its edges to the dark BEVEL m in; and on each face its speakers, PROUD m proud of it: each of `speakers` [u, v, r, sides] a disc of
+   radius r (rimmed), u of the face's width across and v of its height up from its middle, and a horn's mouth `mouth` ([w, h]) at its
+   middle, in the speakers' shade. */
+function column(still, { dark, rim, speaker }, [x, z], turn, y, [w, h, d], rows, speakers, mouth = null) {
   const sin = Math.sin(turn), cos = Math.cos(turn);
   const put = (m, across, up, out) => {
     m.position.set(x + across * cos + out * sin, up, z - across * sin + out * cos);
@@ -756,10 +762,18 @@ function column(still, { dark, seam, speaker }, [x, z], turn, y, [w, h, d], rows
   const faced = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
   for (let k = 0; k < rows; k++) {
     const up = y + h * (k + 0.5);
-    still.add(put(new THREE.Mesh(framed(w, h, BEVEL, seam, dark.color), faced), 0, up, 0));
-    for (const [u, v, r, sides] of speakers) still.add(put(new THREE.Mesh(new THREE.CircleGeometry(r, sides), speaker), u * w, up + v * h, PROUD));
+    still.add(put(new THREE.Mesh(framed(w, h, BEVEL, rim, dark.color), faced), 0, up, 0));
+    for (const [u, v, r, sides] of speakers) still.add(put(new THREE.Mesh(rimmed(r, sides, speaker.color, rim), faced), u * w, up + v * h, PROUD));
     if (mouth) still.add(put(new THREE.Mesh(new THREE.PlaneGeometry(...mouth), speaker), 0, up, PROUD));
   }
+}
+
+/* A speaker, a disc of radius `r` and `sides` sides facing +z: the speakers' shade at its middle, shading out to `rim` at its edge, as a
+   cone's surround shows round its dark middle (mergeStill keeps a part's own colours). As many triangles as a plain disc. */
+function rimmed(r, sides, middle, rim) {
+  const geo = new THREE.CircleGeometry(r, sides), n = geo.getAttribute("position").count;
+  geo.setAttribute("color", new THREE.Float32BufferAttribute(Array.from({ length: n }, (_, i) => (i ? rim : middle).toArray()).flat(), 3));
+  return geo;
 }
 
 /* The bridge (BRIDGE and the rest): the Wall's, the roof's front 2.5 m, its face PIPE m behind the roof's front edge; the valance on
@@ -771,6 +785,13 @@ function bridge(still, grey, dark) {
   still.add(folds(dark, (u) => [-9 + 18 * u, face], [0, 1], ROOF_UNDER + PIPE, ROOF_TOP - PIPE, 18, PIPE));
   const under = ROOF_UNDER - CLAMP[2] + CHORD / 2;
   for (let i = 0; i < BEAMS; i++) still.add(mesh(new THREE.BoxGeometry(CLAMP[0], CHORD, CLAMP[1]), grey, lampOf(i).x, under, lampOf(i).z));
+}
+
+/* The ceiling (CEILING_BACK): the roof's stage's slab, behind the bridge, from the bridge's back to 1 cm in front of the drape's folds,
+   so that over the band the stage light warms its underside as it warms the roof's. */
+function ceiling(still, dark) {
+  const front = 4.5 - BRIDGE;
+  still.add(mesh(new THREE.BoxGeometry(18, ROOF_TOP - ROOF_UNDER, front - CEILING_BACK), dark, 0, (ROOF_UNDER + ROOF_TOP) / 2, (front + CEILING_BACK) / 2));
 }
 
 /* The drape (BACK_TOP and the rest): the panel's backing, the back wall to BACK_TOP; the folds on it beside the panel, 2 cm clear of
