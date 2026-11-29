@@ -261,7 +261,7 @@ export const JESTER = {
    right round the back to its left), so the locks are of uneven breadths; how far its crease stands out (`ridge`); how far down to
    its end it is still `keep` as broad as at the shoulders (`bend`); how far in toward the spine its end comes (`in`, of its
    crease's) and how far off the standard figure's back it lies (`off`), which the stoutest belly under the smallest head comes
-   within 0.75 cm of (crowd-fit.test.ts). */
+   within 0.75 cm of (crowd-people.test.ts). */
 const LOOSE = [[1.785, 0.105, 0.075, 0.075, -0.035], [1.72, 0.172, 0.1, 0.1, -0.055], [1.62, 0.192, 0.1, 0.106, -0.072], [1.55, 0.17, 0.085, 0.1, -0.098]];
 export const LOOSE_FALL = { y: 1.46, rx: 0.195, rz: 0.04, rb: 0.08, cz: -0.155 };
 export const LOOSE_LOCKS = { desktop: { ends: [1.3, 1.2, 1.245, 1.17, 1.225, 1.32], cuts: [0, 0.15, 0.32, 0.5, 0.65, 0.84, 1], from: 0.58 * Math.PI, to: 1.42 * Math.PI },
