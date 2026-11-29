@@ -230,6 +230,9 @@ function shoe(x, sections, square = false) {
 /* Where the hair starts on a head and a tail on its back, the foot of a hat's crown, a tail's place to one side, and how far a big
    round head of hair stands out from the head. */
 const HAIR_TOP = 1.775, TAIL_TOP = 1.6, CROWN_FOOT = 1.7076, TAIL_X = 0.09, AFRO = 0.75;
+/* A bunch of hair, the right one, from its tie behind the ear down to its end: its points and how thick it is at each, the third
+   left out on a phone and a TV (plainly). Each point is lower than the one before, so no part of it stands over its tie. */
+export const BUNCH = { at: [[0.105, 1.645, -0.075], [0.15, 1.612, -0.087], [0.17, 1.56, -0.08], [0.165, 1.515, -0.066]], r: [0.03, 0.046, 0.036, 0.012] };
 /* A cowboy hat's brim, how far out it reaches to the sides and before and behind, in the standard head's units. */
 const COWBOY_BRIM = [0.265, 0.285];
 /* How small a hat or a tambourine held up is in the fist, as it is built and as the parting brings the arm down: the shader grows it
@@ -450,18 +453,20 @@ export function figureGeometry(plain = false) {
   add(fisted(new THREE.TorusGeometry(0.085, 0.018, 3, round(10, 8)).translate(SHOULDER_X, HAND_Y - 0.11, 0)), RIG.ARM_R, PART.FINGER, TINT.THING, null, FORM.FINGER.tambourine);
 
   /* Hair let down loose: from over the crown down round the back and the sides of the head, behind the face (its front behind
-     the skin's), wider than the head at the temples, closing in under the jaw and behind the neck, and from there down the back to
-     the shoulder blades, narrower than the shoulders and behind them, so that it falls down the back and not over them; its ends
-     uneven, in points, longest at the middle and at either side (LOOSE_ENDS). It is of no length but its own (people). */
-  const LOOSE = [[1.785, 0.105, 0.075, -0.035], [1.72, 0.158, 0.1, -0.055], [1.62, 0.162, 0.1, -0.07], [1.55, 0.138, 0.085, -0.092], [1.47, 0.12, 0.05, -0.178],
-    [1.34, 0.13, 0.042, -0.198], [1.25, 0.118, 0.034, -0.183]];
+     the skin's), wider than the head at the temples, full behind the nape, and from there down the back to the shoulder blades,
+     flat against the back and round across it, narrower than the shoulders and behind them, so that it falls down the back and not
+     over them, tapering to its ends; those uneven, in points, longest at the middle and at either side (LOOSE_ENDS). It is of no
+     length but its own (people). A phone and a TV leave out its ring at 1.29 (plainly). */
+  const LOOSE = [[1.785, 0.105, 0.075, 0.075, -0.035], [1.72, 0.16, 0.1, 0.1, -0.055], [1.62, 0.166, 0.1, 0.104, -0.072], [1.55, 0.152, 0.085, 0.1, -0.098],
+    [1.47, 0.148, 0.04, 0.075, -0.168], [1.37, 0.14, 0.03, 0.078, -0.175], [1.29, 0.118, 0.028, 0.065, -0.172], [1.225, 0.09, 0.025, 0.045, -0.168]];
   const LOOSE_ENDS = (a) => -0.03 - 0.05 * Math.cos(4 * a);
-  const looseRings = LOOSE.map(([y, rx, rz, cz], k) => loop(round(8, 6), { y, rx, rz, cz, dy: k === LOOSE.length - 1 ? LOOSE_ENDS : null }));
-  add(band(looseRings, [[[0, 1.8, -0.035], 1], [[0, 1.23, -0.183], -1]]), RIG.HEAD, PART.HAIR, TINT.HAIR, null, FORM.HAIR.loose);
-  /* Two bunches of hair tied out at the sides of the head over the ears, each as thick as a fist and drooping to its end. */
+  const looseRings = LOOSE.filter(([y]) => !plain || y !== 1.29).map(([y, rx, rz, rb, cz], k, kept) => loop(round(8, 6), { y, rx, rz, rb, cz, dy: k === kept.length - 1 ? LOOSE_ENDS : null }));
+  add(band(looseRings, [[[0, 1.8, -0.035], 1], [[0, 1.21, -0.168], -1]]), RIG.HEAD, PART.HAIR, TINT.HAIR, null, FORM.HAIR.loose);
+  /* Two bunches of hair tied low behind the ears (BUNCH, the right one), each hanging from its tie down toward the shoulder, full
+     under the tie and tapering to its end, which stands clear over the shoulder. */
   for (const side of [-1, 1]) {
-    add(rope([[side * 0.1, 1.705, -0.035], [side * 0.175, 1.685, -0.05], [side * 0.235, 1.615, -0.055]], [0.036, 0.04, 0.022], round(5, 4)), RIG.HEAD, PART.HAIR, TINT.HAIR, null,
-      FORM.HAIR.pigtails);
+    const keep = (_, k) => !plain || k !== 2;
+    add(rope(BUNCH.at.filter(keep).map(([x, y, z]) => [side * x, y, z]), BUNCH.r.filter(keep), round(6, 4)), RIG.HEAD, PART.HAIR, TINT.HAIR, null, FORM.HAIR.pigtails);
   }
   /* A beanie, snug over the crown of the head from a turned-up cuff over the brow, a little slouched behind, with a bobble on top. */
   const BEANIE = [[1.852, 0.03, 0.03, -0.035], [1.835, 0.088, 0.094, -0.025], [1.79, 0.128, 0.136, -0.01], [1.73, 0.138, 0.146, 0], [1.727, 0.147, 0.156, 0], [1.692, 0.145, 0.153, 0]];
@@ -494,9 +499,9 @@ export function figureGeometry(plain = false) {
   /* A beret, a full, puffed round of cloth on the crown of the head from a band round it, broader than the head, tipped well down to
      the figure's right and up on its left. */
   {
-    const tip = -0.42, c = Math.cos(tip), s = Math.sin(tip), tipped = (p) => [c * p[0] - s * (p[1] - 1.75), 1.75 + s * p[0] + c * (p[1] - 1.75), p[2]];
-    const BERET = [[1.85, 0.05, 0.05, 0.04], [1.828, 0.17, 0.16, 0.045], [1.8, 0.235, 0.215, 0.045], [1.772, 0.2, 0.185, 0.025], [1.748, 0.135, 0.142, 0.008]];
-    add(band(BERET.map(([y, rx, rz, cx]) => loop(round(10, 8), { y, rx, rz, cx }).map(tipped)), [[tipped([0.04, 1.856, 0]), 1], [tipped([0.008, 1.748, 0]), -1]]), RIG.HEAD, PART.CROWN,
+    const tip = -0.5, c = Math.cos(tip), s = Math.sin(tip), tipped = (p) => [c * p[0] - s * (p[1] - 1.75), 1.75 + s * p[0] + c * (p[1] - 1.75), p[2]];
+    const BERET = [[1.87, 0.06, 0.06, 0.04], [1.845, 0.175, 0.165, 0.045], [1.808, 0.235, 0.215, 0.045], [1.772, 0.205, 0.19, 0.028], [1.748, 0.135, 0.142, 0.008]];
+    add(band(BERET.map(([y, rx, rz, cx]) => loop(round(10, 8), { y, rx, rz, cx }).map(tipped)), [[tipped([0.04, 1.876, 0]), 1], [tipped([0.008, 1.748, 0]), -1]]), RIG.HEAD, PART.CROWN,
       TINT.THING, null, FORM.CROWN.beret);
   }
   /* A bag behind the right of the waist, over a skirt's top and a coat's back and under the ribs (BAG_BOX); on a strap from it
@@ -1768,7 +1773,7 @@ export function reaches(p, wear, forms = formsOf(p)) {
   /* And what is on the head: a crown, raised from its foot as the figure's own number says, and a bun, as its length does, each with
      the head as big as it is. */
   const onHead = (y) => NECK_Y + (y - NECK_Y) * p.big + lift + 0.04;
-  if (has("CROWN")) top = Math.max(top, onHead(CROWN_FOOT + ([1.8576, 2.077, 2.03, 2.06, 1.938, 1.935, 1.88][form("CROWN")] - CROWN_FOOT) * p.crown));
+  if (has("CROWN")) top = Math.max(top, onHead(CROWN_FOOT + ([1.8576, 2.077, 2.03, 2.06, 1.938, 1.935, 1.9][form("CROWN")] - CROWN_FOOT) * p.crown));
   if (form("HAIR") === FORM.HAIR.bun) top = Math.max(top, onHead(HAIR_TOP + 0.16 * p.hairLength));
   if (has("STAND")) top = Math.max(top, 2.25);
   if (has("RIDER")) top = Math.max(top, 2.12 + lift);

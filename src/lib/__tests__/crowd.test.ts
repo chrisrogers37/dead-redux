@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 // @ts-expect-error -- three ships no types
 import * as THREE from "three";
 import {
-  backOf, BAG_BOX, bags, BEAR_LEGS, BEAR_TAIL, buildCrowd, CHOICES, CLOTHS, COLOURS, CREST, crestOf, CUP_ARM, CUT, CYCLE, DROP, DYE, DYED, DYED_PROPS, FEET, figureGeometry, FOLD, FOOT, FORMS, formOfMark, formsOf,
+  backOf, BAG_BOX, bags, BEAR_LEGS, BEAR_TAIL, buildCrowd, BUNCH, CHOICES, CLOTHS, COLOURS, CREST, crestOf, CUP_ARM, CUT, CYCLE, DROP, DYE, DYED, DYED_PROPS, FEET, figureGeometry, FOLD, FOOT, FORMS, formOfMark, formsOf,
   ARM_RINGS, FRIEND_HAND, groundUnder, HAND, HANG, HIP_X, LEG_RINGS, TORSO, HOLD_UP, inView, KNEES, LEG, LOW, lyingOf, MOST, MOVES, only, OUTLINE, outlineOf, OVERHEAD, PART, partingOptions, people, PLAIN_LEAVES_OUT, plainly, poseOf,
   PROP_EVERY, PROPS, QUIET, dressOn, HAIRS, SKIN, DRESS, PATTERN, PATTERNS, SEEDS, seedOf, CLOTHES, RIM, RIM_LEAST, RIM_SIDE, RIM_TINT, RIM_TO, LIT, HOUSE, HOUSE_LOW, HOUSE_TINT, LAMP_HALF, LAMP_TINT, LAMP_TO, COVER, APART, stageTurn, standerOf, HOOD_ROPE, apartOf, dressFor, dressPick, drawnOf, DRAWN_VIEWS, ENDS, MARGIN, AWAY, CLOSE, UNDRAWN, wholeOf, sourceOf, SOURCES, pieces, lightOf, topLight, TINT, RIG, DRESS_FINE, DRESS_EDGE, SEAT, wardrobe, WARDROBE, SHARE, SHOULDER_X, SHOULDER_Y, SIT_POSE, SITS, SPLAY, STANDS, stances, TALL, TINTS, tone, TOP, wearing, without, reaches,
 } from "../../../public/world/crowd.js";
@@ -1268,12 +1268,12 @@ describe("the figure, as figureGeometry builds it", () => {
     expect(bits.reduce((sum, b) => sum + b, 0)).toBeLessThan(2 ** 24);
   });
 
-  it("is 3,448 triangles on a desktop and 2,261 on a phone, a cup and every form of every part among them, whose figure leaves out five parts and keeps the rest, and a crowd draws of them only what its figures wear", () => {
+  it("is 3,498 triangles on a desktop and 2,261 on a phone, a cup and every form of every part among them, whose figure leaves out five parts and keeps the rest, and a crowd draws of them only what its figures wear", () => {
     const lean = figureGeometry(true);
     expect([geo.index, lean.index]).toEqual([null, null]);
-    expect([n / 3, lean.getAttribute("position").count / 3]).toEqual([3448, 2261]);
+    expect([n / 3, lean.getAttribute("position").count / 3]).toEqual([3498, 2261]);
     // And those are the figures the crowds are built of: a desktop's whole, a phone's plain.
-    expect([crowd.figure.getAttribute("position").count / 3, phone.figure.getAttribute("position").count / 3]).toEqual([3448, 2261]);
+    expect([crowd.figure.getAttribute("position").count / 3, phone.figure.getAttribute("position").count / 3]).toEqual([3498, 2261]);
     const leanBits = new Set(Array.from({ length: lean.getAttribute("aMark").count }, (_, i) => lean.getAttribute("aMark").getY(i) as number));
     const left = Object.entries(PART).filter(([, b]) => !leanBits.has(b as number)).map(([name]) => name);
     expect(left.sort()).toEqual([...PLAIN_LEAVES_OUT].sort());
@@ -1287,7 +1287,7 @@ describe("the figure, as figureGeometry builds it", () => {
     // on a desktop and under 500 on a TV and a phone, where every figure sent the whole figure's 1,117 and 729 when it was an
     // instance of it. (As a stack of tubes, before its body was shaped, it was under 540 and 485; before its people's hair and hats
     // were shaped as they are, with loose hair, bunches, a beanie, a cowboy hat, a beret and a bag,
-    // under 750 and 480: the most now is 772 on a desktop, 499 on a TV and 496 on a phone, the nineties'.) So a tier's whole crowd,
+    // under 750 and 480: the most now is 777 on a desktop, 499 on a TV and 496 on a phone, the nineties'.) So a tier's whole crowd,
     // at the figures its budget seats (quality.js), is under 273,000 triangles on a desktop, 125,000 on a TV and 75,000 on a phone,
     // whose crowd was 66,000 before its people differed.
     vi.stubGlobal("window", { devicePixelRatio: 1 });
@@ -4566,6 +4566,36 @@ describe("the crowd's shapes", () => {
     for (const c of [crowd, phone, ...SHOWS.flatMap((s) => [s.desktop, s.phone])]) for (let i = 0; i < c.count; i++) expect(Math.floor(c.each.aWear[4 * i] / 512) % 2).toBe(0);
   });
 
+  it("hangs each bunch from its tie, low behind the ear, down toward the shoulder in the hair's colour, tapering to its end: no part of it stands over its tie or the head's crown, at the smallest head and the largest", () => {
+    // BUNCH is the right one, from its tie down: the tie behind the head's middle and under its height (HEAD_Y), each point lower
+    // than the one before, the end at least 10 cm under the tie, and from its fullest the bunch narrows to its end.
+    const { at, r } = BUNCH as { at: number[][]; r: number[] }, CROWN_FOOT = 1.7076, tie = at[0][1] + r[0];
+    expect([at[0][2] < 0, at[0][1] < HEAD_Y]).toEqual([true, true]);
+    for (let k = 1; k < at.length; k++) expect([k, at[k][1] < at[k - 1][1]]).toEqual([k, true]);
+    expect(at[0][1] - at[at.length - 1][1]).toBeGreaterThan(0.1);
+    const full = r.indexOf(Math.max(...r));
+    for (let k = full + 1; k < r.length; k++) expect([k, r[k] < r[k - 1]]).toEqual([k, true]);
+    // And as built and stood at rest (standerOf), on a desktop and a phone, at the smallest head a figure is dealt and the largest,
+    // each taken back into the head's own place (about the neck, as aBody.w scales it): no corner over the tie's top, nor so high as
+    // the foot of a hat's crown, under the head's crown; the lowest at least 10 cm under it, and as stood over the shoulders' ring
+    // (TORSO, at 1.445). Every face of it is the hair's.
+    const form = F.HAIR.indexOf("pigtails");
+    for (const c of [crowd, phone]) {
+      const piece = kitOf(c).get(`${P.HAIR} ${form}`) as { position: Float32Array; index: number[]; tints: Int8Array };
+      expect([...new Set(piece.tints)]).toEqual([TINT.HAIR]);
+      for (const big of [0.95, 1.32]) {
+        const stand = standerOf({ parts: P.HAIR, cut: 0, shape: [1, 0.093, 1, 1], body: [1, 1, 1, big] }), out = [0, 0, 0];
+        let high = -Infinity, low = Infinity, least = Infinity;
+        for (let k = 0; k < piece.position.length / 3; k++) {
+          stand(piece, k, P.HAIR, form, out);
+          const y = NECK_Y + (out[1] - NECK_Y) / big;
+          [high, low, least] = [Math.max(high, y), Math.min(low, y), Math.min(least, out[1])];
+        }
+        expect([c === crowd ? "desktop" : "phone", big, high <= tie + 1e-6, high < CROWN_FOOT, high < TALL, tie - low > 0.1, least > 1.445]).toEqual([c === crowd ? "desktop" : "phone", big, true, true, true, true, true]);
+      }
+    }
+  });
+
   it("deals the new hair and hats by era, under a third bareheaded and the bold hats at least as often as before, each one reachable: dealt in each era it belongs to, and worn on a desktop and a phone", () => {
     // Each era's people, as people() deals them for a show of it (HEADWEAR, as eraOn finds it), on SEEDED's gatherings (dayOf).
     const ERAS: Record<string, string> = { "1970-08-30": "sixties", [SEVENTIES]: "seventies", "1986-07-04": "eighties", "1990-12-09": "nineties" };
@@ -4888,7 +4918,7 @@ describe("the crowd's shapes", () => {
     // reaches counts for every figure (its shoulders, its girth), it is the form's own count that holds it: so it is for all but the
     // beanie and a cowboy hat's crown, which stand inside the shoulders. And so for the pack and the roll, whose count (0.315) now
     // leaves the bag out: their farthest corners stand 0.302 and 0.310 out, past the shoulders' 0.290. Loose hair and pigtails, at
-    // most 0.246 and 0.258 of the head's size out, stand inside the 0.26 that reaches counts for all hair, so their own count does
+    // most 0.253 and 0.224 of the head's size out, stand inside the 0.26 that reaches counts for all hair, so their own count does
     // not bind here.
     const binds = new Set<string>();
     for (const geo of [crowd.figure, phone.figure]) {
