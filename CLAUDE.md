@@ -12,7 +12,7 @@ npx tsc --noEmit    # Type-check
 npm run test:run    # Unit tests: every vitest file in src/lib/__tests__/ and scripts/__tests__/
 ```
 
-One file: `npx vitest run src/lib/__tests__/quality.test.ts`. The dev server sends no Content-Security-Policy (`src/proxy.ts`), so check anything the policy governs on a build or a preview.
+CI runs the unit tests in four shards at once (`npm run test:run -- --shard=N/4`), and its job named Unit tests passes only when all four do. One file: `npx vitest run src/lib/__tests__/quality.test.ts`. The dev server sends no Content-Security-Policy (`src/proxy.ts`), so check anything the policy governs on a build or a preview.
 
 ## Where things are
 
