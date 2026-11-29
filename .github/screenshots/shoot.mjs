@@ -18,7 +18,7 @@ import {
 } from "./assets.mjs";
 import { BAND_DAYS, bandPath } from "./band.mjs";
 import { shaderProblem } from "./shader.mjs";
-import { stagePages } from "./stage.mjs";
+import { stagePages, stageWholePages } from "./stage.mjs";
 import { NEAR_FRAMES, nearPages, standFailure } from "./near.mjs";
 import { EASE_MS, press, RECORD_MS, RECORDINGS, step, WORLD_MS, worldStarted } from "./recordings.mjs";
 import { cursorFailure, cursorNow, fileFailures, FOCUS_STOPS, HOLD, keyHold, movePointer, pressFailure, pressWorld, rideIdle, ridePages, stillInLook } from "./ride.mjs";
@@ -395,6 +395,12 @@ const PAGES = [
     shots: [],
     steps: [playStep("fixed-path-first-light-start", { ms: 30000, shot: "fixed-path-first-light", night: true })],
   },
+  // Each era's stage whole on a phone (stage.mjs): at dusk as the page opens, then at the deepest of the night, once K has started the
+  // show, from further up the aisle than the band's stills, where a phone's view takes in the stage's posts, wings and PA at both sides.
+  // Each names its place (?at=), so it needs no place an earlier page left. The fixed day's stands before its show's end, which forgets
+  // the point it saves, as the night's pages do. The other days' points stay in the phone's browser, where no later page joins those
+  // days' shows: the phone's later page of 2026-03-01 only loads it, and a saved point is read only as a show is joined (Player.tsx).
+  ...stageWholePages(PLAY_WAIT_MS),
   // The fixed day 6 s before its last track ends (U.S. Blues, 287 s): the show ends, and the offer names a past pick.
   {
     path: "/2026-10-20?at=18&t=281",
@@ -435,7 +441,8 @@ const PAGES = [
   { path: "/2026-02-30", status: 404, devices: ["desktop", "phone"], shots: ["not-found-date"] },
   // A fixed past day, so its shots compare across runs.
   { path: "/2026-03-01", shots: ["2026-03-01"] },
-  // The same day, which no step plays, so no saved point stands in: L seeks 10 s before the first move, and play starts from there.
+  // The same day, which no desktop step plays before it (the phone's still of its stage whole plays it, in the phone's own browser, with
+  // its own saved points), so no saved point stands in: L seeks 10 s before the first move, and play starts from there.
   // Both state lines read about 0:10.
   {
     path: "/2026-03-01",

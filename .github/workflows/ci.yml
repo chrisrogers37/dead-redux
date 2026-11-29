@@ -22,8 +22,6 @@ jobs:
             run: npm run lint
           - name: Type-check
             run: npx tsc --noEmit
-          - name: Unit tests
-            run: npm run test:run
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -34,6 +32,47 @@ jobs:
           cache: npm
       - run: npm ci
       - run: ${{ matrix.run }}
+
+  unit-shard:
+    # The tests run in four shards at once, each on a runner of its own. As one job, on main's run of 2026-11-29, vitest took
+    # 582 s and the job 599 s of its 10 minutes, and a slower runner had cut the run before it off at the limit. vitest deals the
+    # files to the shards by a hash of their paths, not by their times, so the shards' loads differ: main's 1,564 s of tests split
+    # 202, 378, 384 and 600 s. On the shards' first run vitest took 79, 181, 203 and 346 s, and the longest job 6 minutes. More
+    # shards would gain little: the heaviest files, 180 and 171 s on main's run, each run whole in one shard.
+    name: Unit tests (${{ matrix.shard }} of 4)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      # Each shard reports on its own, so one failure doesn't hide the others.
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run test:run -- --shard=${{ matrix.shard }}/4
+
+  unit-tests:
+    # The check the ruleset requires, which passes only when every shard passed. It runs when a shard fails or is cancelled
+    # too, since a required check whose job is skipped counts as passed.
+    name: Unit tests
+    needs: unit-shard
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Check that every shard passed
+        env:
+          SHARDS: ${{ needs.unit-shard.result }}
+        run: |
+          echo "The shards' result: $SHARDS"
+          test "$SHARDS" = success
 
   maps-scope:
     name: Maps scope
