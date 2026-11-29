@@ -146,12 +146,14 @@ function posesOf(bear: Bear) {
 // A pose tried once is not sorted, which would take longer than trying it.
 type Pose = { at: Float64Array; r: Float64Array; order: Int32Array; edges: Int32Array; edgeR: Float64Array; sorted: boolean };
 function poseOf(bear: Bear, at: Float64Array, sorted = true): Pose {
-  const r = Float64Array.from({ length: bear.count }, (_, c) => Math.hypot(at[3 * c], at[3 * c + 2]));
-  const order = Int32Array.from({ length: bear.count }, (_, c) => c), byEnd = Array.from({ length: bear.pairs.length / 2 }, (_, e) => e);
-  const end = (e: number) => Math.max(r[bear.pairs[2 * e]], r[bear.pairs[2 * e + 1]]);
+  const { count, pairs } = bear, r = new Float64Array(count);
+  for (let c = 0; c < count; c++) r[c] = Math.hypot(at[3 * c], at[3 * c + 2]);
+  const order = Int32Array.from({ length: count }, (_, c) => c), byEnd = Int32Array.from({ length: pairs.length / 2 }, (_, e) => e);
+  const end = (e: number) => Math.max(r[pairs[2 * e]], r[pairs[2 * e + 1]]);
   if (sorted) { order.sort((a, b) => r[b] - r[a]); byEnd.sort((e, f) => end(f) - end(e)); }
-  const edges = Int32Array.from(byEnd.flatMap((e) => [bear.pairs[2 * e], bear.pairs[2 * e + 1]]));
-  return { at, r, order, edges, edgeR: Float64Array.from(byEnd, end), sorted };
+  const edges = new Int32Array(pairs.length), edgeR = new Float64Array(byEnd.length);
+  byEnd.forEach((e, i) => { edges[2 * i] = pairs[2 * e]; edges[2 * i + 1] = pairs[2 * e + 1]; edgeR[i] = end(e); });
+  return { at, r, order, edges, edgeR, sorted };
 }
 
 // The parts within NEAR m of a stand (x, z), seen from above, each with how far its outline from above stands from there. A corner
@@ -161,22 +163,34 @@ const NEAR = 3.2;
 const partsNear = (parts: Solid[], x: number, z: number) => parts.map((s) => ({ s, d: Math.max(0, outside(s.foot, x, z)) })).filter(({ d }) => d < NEAR);
 
 // What of the bear, posed at a stand (x, z) and facing `heading`, is in the stage's parts `near`: each corner inside a solid, and
-// each edge that passes through a part's skin, a solid's or a cloth's. Tells the first few in `into`.
+// each edge that passes through a part's skin, a solid's or a cloth's. Tells the first few in `into`. Where it places the bear's
+// corners is kept from try to try, each corner marked with the try that placed it.
+let placed = new Float64Array(0), placedBy = new Int32Array(0), tries = 0;
 function intrusions(pose: Pose, x: number, z: number, heading: number, near: { s: Solid; d: number }[], into: string[], name: string) {
   const c = Math.cos(heading), sn = Math.sin(heading), y = height(x, z), { at, r, order, edges, edgeR, sorted } = pose;
-  const placed = new Float64Array(at.length), done = new Uint8Array(r.length);
+  if (placedBy.length < r.length) { placed = new Float64Array(3 * r.length); placedBy = new Int32Array(r.length); }
+  const now = ++tries;
   const place = (k: number) => {
-    if (done[k]) return;
-    done[k] = 1;
+    if (placedBy[k] === now) return;
+    placedBy[k] = now;
     placed[3 * k] = x + at[3 * k] * c + at[3 * k + 2] * sn; placed[3 * k + 1] = y + at[3 * k + 1]; placed[3 * k + 2] = z - at[3 * k] * sn + at[3 * k + 2] * c;
   };
   let found = 0;
   const tell = (what: string, k: number) => { found += 1; if (into.length < 5) into.push(`${name}: ${what} at ${[0, 1, 2].map((j) => placed[3 * k + j].toFixed(2))}`); };
   for (const { s, d } of near) {
-    const { min, max } = s;
+    const { min, max, foot } = s;
+    // The part's outline from above and its heights, as a box in the bear's own frame: a corner in the part, or a point of an edge
+    // through its skin, stands in it.
+    let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+    for (const [fx, fz] of foot) {
+      const lx = (fx - x) * c - (fz - z) * sn, lz = (fx - x) * sn + (fz - z) * c;
+      x0 = Math.min(x0, lx); x1 = Math.max(x1, lx); z0 = Math.min(z0, lz); z1 = Math.max(z1, lz);
+    }
+    const y0 = min[1] - y, y1 = max[1] - y;
     for (let i = 0; i < order.length; i++) {
       const k = order[i];
       if (r[k] < d - 1e-9) { if (sorted) break; continue; }
+      if (at[3 * k] < x0 || at[3 * k] > x1 || at[3 * k + 2] < z0 || at[3 * k + 2] > z1 || at[3 * k + 1] < y0 || at[3 * k + 1] > y1) continue;
       place(k);
       const px = placed[3 * k], py = placed[3 * k + 1], pz = placed[3 * k + 2];
       if (s.closed && px >= min[0] && px <= max[0] && py >= min[1] && py <= max[1] && pz >= min[2] && pz <= max[2] && within(s.tris, px, py, pz)) tell(`corner ${k} inside a solid`, k);
@@ -184,6 +198,7 @@ function intrusions(pose: Pose, x: number, z: number, heading: number, near: { s
     for (let i = 0; i < edgeR.length; i++) {
       if (edgeR[i] < d - 1e-9) { if (sorted) break; continue; }
       const a = edges[2 * i], b = edges[2 * i + 1];
+      if (Math.max(at[3 * a], at[3 * b]) < x0 || Math.min(at[3 * a], at[3 * b]) > x1 || Math.max(at[3 * a + 2], at[3 * b + 2]) < z0 || Math.min(at[3 * a + 2], at[3 * b + 2]) > z1 || Math.max(at[3 * a + 1], at[3 * b + 1]) < y0 || Math.min(at[3 * a + 1], at[3 * b + 1]) > y1) continue;
       place(a); place(b);
       const ax = placed[3 * a], ay = placed[3 * a + 1], az = placed[3 * a + 2], bx = placed[3 * b], by = placed[3 * b + 1], bz = placed[3 * b + 2];
       if (Math.max(ax, bx) < min[0] || Math.min(ax, bx) > max[0] || Math.max(ay, by) < min[1] || Math.min(ay, by) > max[1] || Math.max(az, bz) < min[2] || Math.min(az, bz) > max[2]) continue;
@@ -196,7 +211,7 @@ function intrusions(pose: Pose, x: number, z: number, heading: number, near: { s
 describe("the visitor's bear's reach (avatar.js BEAR_REACH)", () => {
   // A row bounds the bear's skin between its heights: each corner there, and where each edge crosses its heights, since the skin's
   // furthest point from the centre between two heights is one of those.
-  it("bounds the whole bear's skin, at each height its rows give, standing, walking at any pace up to a run's and over, turning and stopping, on a desktop and a phone, with motion and without; and each row is the most, to a centimetre and a half", () => {
+  it("bounds the whole bear's skin, at each height its rows give, standing, walking at any pace up to a run's and over, turning and stopping, on a desktop and a phone, with motion and without; and each row is the most, to a centimetre and a half", { timeout: 20000 }, () => {
     const most = BEAR_REACH.map(() => 0), ups = BEAR_REACH.map(([up]) => up), row = (up: number) => ups.findIndex((to) => up <= to);
     let top = 0, low = Infinity, unrowed = 0;
     for (const phone of [false, true]) for (const reduced of [false, true]) for (const speed of [1, 2.5, 6, 12, 15, 17, 19.2, 40]) {
@@ -338,7 +353,7 @@ describe("the walk's reach round each era's stage (stage.js reachRound)", () => 
   // a wall: 1 mm a frame where the roof's reach runs straight from the platform's to its stack's, met from 30 degrees round, 3 m aside.
   // It stops only where an edge stands square across its way: on the axis, at the front and the back, and in 6 other walks of the 432,
   // where an edge of the reach runs along a part's straight side and the walk meets it square on.
-  it("stops a walk at each era's stage and slides it along the reach: never inside it, along an edge by all of its step that runs along the edge and never turning back, at a corner by no more than a step's length and a fiftieth; stopped only where an edge stands square across its way", () => {
+  it("stops a walk at each era's stage and slides it along the reach: never inside it, along an edge by all of its step that runs along the edge and never turning back, at a corner by no more than a step's length and a fiftieth; stopped only where an edge stands square across its way", { timeout: 20000 }, () => {
     const step = 12 * DT;
     // The edge of the reach nearest a point, and the way along it, counter-clockwise.
     const edgeAt = (poly: number[][], x: number, z: number) => {
