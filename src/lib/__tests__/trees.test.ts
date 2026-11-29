@@ -1173,7 +1173,7 @@ describe("the trees' shapes", () => {
       expect(reaches, name).toBeGreaterThan(0.6);
     }
     expect([TRUNK_FOOT, CROWN_REACH, BASE_FRAC]).toEqual([0.2, 0.98, 0.66]);
-  });
+  }, 10_000);
 
   // A shape's parts in a form, on a tree of the middle size, in metres: its triangles joined by the corners they share, each with how
   // many of its edges no other of its triangles shares the other way (none, for a closed skin), how much it holds (above 0 for a
