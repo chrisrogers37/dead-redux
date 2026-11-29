@@ -157,21 +157,27 @@ describe("each era's stage, whole on a phone", () => {
     expect(new Set(STAGE_DAYS.map(({ shot }: { shot: string }) => shot)).size).toBe(STAGE_DAYS.length);
   });
 
-  it("joins each show at the deepest of its night with the map driving the world, in the song it names where the show has a map, with a minute of it left", () => {
+  it("joins each show at the deepest of its night with the map driving the world, in the song it names, with a minute of it left when the night is shot", () => {
+    // How long after the join the night's still may come: some 12 s on CI (the play step's wait for the player, the start still, and
+    // the later still's 8 s and its wait for the night's hour), and well inside this on a slow runner.
+    const LATE = 30;
     for (const stage of STAGE_DAYS) {
       const url = new URL(stageWholePath(stage), "https://example.test");
       expect(url.pathname).toBe(`/${stage.day}`);
       expect([url.searchParams.get("drive"), url.searchParams.get("at"), url.searchParams.get("t")]).toEqual(["map", String(stage.index), String(stage.seconds)]);
+      // The song at the index: where the show has a map, the map's, which the Maps job writes from the tracks the page plays
+      // (scripts/analyse-show.mjs, from /api/playing: Relisten's title and listed length) and which is the judge; else the row's own
+      // reading of the page's tracks. A map that lands for a show with none today so judges its row by itself, and passes where it is
+      // a map of the recording the row was read from.
       const file = join(ROOT, `public/maps/${stage.show}.json`);
-      if (!existsSync(file)) continue;
-      const map = JSON.parse(readFileSync(file, "utf8")) as { tracks: { title: string; playingDuration: number }[] };
-      expect([stage.show, map.tracks[stage.index].title, map.tracks[stage.index].playingDuration > stage.seconds + 60]).toEqual([stage.show, stage.title, true]);
+      const song = existsSync(file)
+        ? ((map) => ({ title: map.tracks[stage.index]?.title, length: map.tracks[stage.index]?.playingDuration }))(JSON.parse(readFileSync(file, "utf8")) as { tracks: { title: string; playingDuration: number }[] })
+        : { title: stage.title, length: stage.length };
+      expect([stage.show, song.title, (song.length ?? 0) - stage.seconds >= LATE + 60]).toEqual([stage.show, stage.title, true]);
     }
-    // Three of the five have a map: the ballroom's, the hall's and the arena's.
-    expect(STAGE_DAYS.filter(({ show }: { show: string }) => existsSync(join(ROOT, `public/maps/${show}.json`))).map(({ stage }: { stage: string }) => stage)).toEqual(["ballroom", "hall", "arena"]);
   });
 
-  it("shoots each day on a phone, whole, at dusk as the page opens and at night once K has started the show, and the shoot's plan takes each", () => {
+  it("shoots each day on a phone, whole, at dusk as the page opens and at night once K has started the show, before the fixed day's end, and the shoot's plan takes each", () => {
     const pages = stageWholePages(45_000);
     expect(pages).toHaveLength(STAGE_DAYS.length);
     for (const [k, page] of pages.entries()) {
@@ -182,6 +188,12 @@ describe("each era's stage, whole on a phone", () => {
     const whole = plan().filter((page) => page.stills.some((still) => still.includes("-whole-")));
     expect(whole).toEqual(STAGE_DAYS.map((stage: (typeof STAGE_DAYS)[number]) => ({ device: "phone", path: stageWholePath(stage), stills: ["dusk", "start", "night"].map((still) => `phone-${stage.shot}-${still}.png`) })));
     expect(readFileSync(join(ROOT, ".github/screenshots/shoot.mjs"), "utf8")).toContain("...stageWholePages(PLAY_WAIT_MS),");
+    // Each stands before the fixed day's end on a phone, which plays its show out and forgets the point the fixed day's page saves
+    // (Player.tsx finish), so no later step that joins the fixed day's show without naming its place resumes from it.
+    const stills = plan().flatMap((page) => page.stills);
+    const end = stills.findIndex((still) => still.startsWith("phone-fixed-end"));
+    expect(end).toBeGreaterThan(0);
+    expect(stills.filter((still) => still.includes("-whole-")).every((still) => stills.indexOf(still) < end)).toBe(true);
   });
 
   it("is taken from a pose main.js takes, on the stage's axis further up the aisle than the band's phone and ?pose=stage, inside the island and clear of the stage", () => {
