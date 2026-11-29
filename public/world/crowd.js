@@ -237,26 +237,35 @@ export const BUNCH = { at: [[0.09, 1.652, -0.07], [0.152, 1.64, -0.08], [0.18, 1
 /* How far out a hat's brim reaches from the head's middle, in the standard head's units. */
 export const BRIM_OUT = 0.21;
 /* A jester's cap: the cap, its top and its rim over the brow ([y, rx, rz, cz] each); and its three points of cloth, the right one,
-   the left and the one behind, each from where it leaves the cap to its end and JESTER.r thick at each point of it (its fourth point
-   left out on a phone and a TV), with a bell `bell` round hung `hang` under its end. Each point is lower than the one before, so a
-   point droops from the cap and rises nowhere over it, and none reaches out past a hat's brim (BRIM_OUT), its bell with it. */
+   the left and the one behind, each from where it leaves the cap high on the crown, out over the cap and down to its end a little
+   over the rim, JESTER.r thick at each point of it (its fourth point left out on a phone and a TV), with a bell `bell` round hung
+   `hang` under its end. Each point is lower than the one before, so a point droops from the cap and rises nowhere over it; none
+   reaches out past a hat's brim (BRIM_OUT) or forward of the head's middle; and each leaves the cap over the crown, before hair
+   worn under it stands out from under the cap, so that a point and its bell lie clear of every hair, hood, poncho, shawl, strap and
+   pack it is worn with (crowd.test.ts). Hanging lower, beside or behind the head, they went into long and loose hair, a tail, braids
+   and a hood worn down. Each bell is as big as the shoulders' reach lets it be at the largest head (reaches): hung past the brim
+   from the side points' ends and the one behind, it reaches no further out than the shoulders, so it makes no figure broader. The
+   cap is in two dyes (figureGeometry), not the figure's own colours, so that it reads as a jester's from behind and above, its two
+   halves apart, its points apart from the cap they lie on and its bells from their points: in the figure's things' and legs'
+   colours, where both were dark it read as a dark hood. */
 export const JESTER = {
   cap: [[1.84, 0.08, 0.085, -0.02], [1.72, 0.147, 0.154, 0]],
-  points: [[[0.07, 1.788, -0.01], [0.145, 1.78, -0.03], [0.17, 1.72, -0.045], [0.172, 1.65, -0.055], [0.165, 1.6, -0.06]],
-    [[-0.07, 1.788, -0.01], [-0.145, 1.78, -0.03], [-0.17, 1.72, -0.045], [-0.172, 1.65, -0.055], [-0.165, 1.6, -0.06]],
-    [[0, 1.788, -0.085], [0, 1.752, -0.15], [0, 1.695, -0.175], [0, 1.645, -0.178], [0, 1.61, -0.175]]],
-  r: [0.05, 0.042, 0.032, 0.022, 0.012], bell: 0.03, hang: 0.02,
+  points: [[[0.055, 1.808, -0.02], [0.12, 1.805, -0.015], [0.163, 1.788, -0.01], [0.182, 1.768, -0.008], [0.187, 1.752, -0.008]],
+    [[-0.055, 1.808, -0.02], [-0.12, 1.805, -0.015], [-0.163, 1.788, -0.01], [-0.182, 1.768, -0.008], [-0.187, 1.752, -0.008]],
+    [[0, 1.808, -0.07], [0, 1.805, -0.125], [0, 1.788, -0.163], [0, 1.768, -0.181], [0, 1.752, -0.186]]],
+  r: [0.032, 0.03, 0.024, 0.017, 0.01], bell: 0.032, hang: 0.016,
 };
 /* Hair let down loose (figureGeometry): its cap's rings over the head to the nape ([y, rx, rz, rb, cz] each, as loop takes them),
    the ring round the shoulders' slope behind them where it falls broadest, and its locks: on each tier where each ends, and where
    each starts and stops round the nape and that ring (`cuts`, of the way from `from` to `to`, turns as loop turns, from the figure's
    right round the back to its left), so the locks are of uneven breadths; how far its crease stands out (`ridge`); how far down to
    its end it is still `keep` as broad as at the shoulders (`bend`); how far in toward the spine its end comes (`in`, of its
-   crease's) and how far off the back it lies (`off`). */
+   crease's) and how far off the standard figure's back it lies (`off`), which the stoutest belly under the smallest head comes
+   within 0.75 cm of (crowd.test.ts). */
 const LOOSE = [[1.785, 0.105, 0.075, 0.075, -0.035], [1.72, 0.172, 0.1, 0.1, -0.055], [1.62, 0.192, 0.1, 0.106, -0.072], [1.55, 0.17, 0.085, 0.1, -0.098]];
 export const LOOSE_FALL = { y: 1.46, rx: 0.195, rz: 0.04, rb: 0.08, cz: -0.155 };
 export const LOOSE_LOCKS = { desktop: { ends: [1.3, 1.2, 1.245, 1.17, 1.225, 1.32], cuts: [0, 0.15, 0.32, 0.5, 0.65, 0.84, 1], from: 0.58 * Math.PI, to: 1.42 * Math.PI },
-  plain: { ends: [1.28, 1.19, 1.235, 1.31], cuts: [0, 0.27, 0.5, 0.76, 1], from: 0.58 * Math.PI, to: 1.42 * Math.PI }, ridge: 0.01, in: 0.92, off: 0.03, bend: 0.55, keep: 0.8 };
+  plain: { ends: [1.28, 1.19, 1.235, 1.31], cuts: [0, 0.27, 0.5, 0.76, 1], from: 0.58 * Math.PI, to: 1.42 * Math.PI }, ridge: 0.01, in: 0.92, off: 0.04, bend: 0.55, keep: 0.8 };
 /* A cowboy hat's brim, how far out it reaches to the sides and before and behind, in the standard head's units. */
 const COWBOY_BRIM = [0.265, 0.285];
 /* How small a hat or a tambourine held up is in the fist, as it is built and as the parting brings the arm down: the shader grows it
@@ -413,20 +422,24 @@ export function figureGeometry(plain = false) {
     add(rope([[side * 0.1, 1.8, -0.1], [side * 0.2, 2.03, -0.08]], [0.03, 0.024], 3), RIG.BODY, PART.RIDER, TINT.THING);
   }
   /* The other forms of a crown, each on the head as a hat's crown is and raised from CROWN_FOOT as its own number says (aCut.z): a
-     tall knit cap whose tip bends back, with a bobble on it; a jester's cap of two cloths, its three points drooping from it down
-     either side of the head and down behind, each with a bell (JESTER); and a hat's crown with a plume standing up from its band and
-     curling back. */
+     tall knit cap whose tip bends back, with a bobble on it; a jester's cap of two dyes, its three points drooping from it to
+     either side and behind, each with a bell (JESTER); and a hat's crown with a plume standing up from its band and curling back. */
   add(tube([{ y: 2.02, rx: 0.025, cz: -0.12 }, { y: 1.95, rx: 0.07, cz: -0.06 }, { y: 1.85, rx: 0.12, rz: 0.125, cz: -0.015 }, { y: 1.72, rx: 0.145, rz: 0.152 }],
     round(8, 6), { top: true }), RIG.HEAD, PART.CROWN, TINT.THING, null, FORM.CROWN.knit);
   add(new THREE.IcosahedronGeometry(0.042, 0).translate(0, 2.035, -0.135), RIG.HEAD, PART.CROWN, TINT.LEGS, null, FORM.CROWN.knit);
   {
     const cap = JESTER.cap.map(([y, rx, rz, cz]) => ({ y, rx, rz, cz }));
-    add(tube(cap, round(8, 6), { top: true }), RIG.HEAD, PART.CROWN, (x) => (x < 0 ? TINT.LEGS : TINT.THING), null, FORM.CROWN.jester);
+    /* Its two dyes, which dyeFor finds apart from each other and from the hair: the cap's right half in the first (CLOTH) and its
+       left in the second (CLOTH2); each point in the other from the half of the cap it leaves, the one behind halved the other way
+       about; and each bell in the other from its point. */
+    const one = TINT.CLOTH, other = TINT.CLOTH2, halved = (left, right) => (x) => (x < 0 ? left : right);
+    add(tube(cap, round(8, 6), { top: true }), RIG.HEAD, PART.CROWN, halved(other, one), null, FORM.CROWN.jester);
     const keep = (_, j) => !plain || j !== 3;
     JESTER.points.forEach((point, k) => {
-      add(rope(point.filter(keep), JESTER.r.filter(keep), round(4, 3)), RIG.HEAD, PART.CROWN, [() => TINT.LEGS, () => TINT.THING, (x) => (x < 0 ? TINT.THING : TINT.LEGS)][k], null, FORM.CROWN.jester);
+      add(rope(point.filter(keep), JESTER.r.filter(keep), round(4, 3)), RIG.HEAD, PART.CROWN, [other, one, halved(one, other)][k], null, FORM.CROWN.jester);
       const [x, y, z] = point[point.length - 1];
-      add(new (plain ? THREE.TetrahedronGeometry : THREE.OctahedronGeometry)(JESTER.bell, 0).translate(x, y - JESTER.hang, z), RIG.HEAD, PART.CROWN, TINT.CLOTH, null, FORM.CROWN.jester);
+      add(new (plain ? THREE.TetrahedronGeometry : THREE.OctahedronGeometry)(JESTER.bell, 0).translate(x, y - JESTER.hang, z), RIG.HEAD, PART.CROWN,
+        [one, other, halved(other, one)][k], null, FORM.CROWN.jester);
     });
   }
   add(new THREE.CylinderGeometry(0.118, 0.137, 0.1, round(8, 6)).translate(0, TALL - 0.05, 0), RIG.HEAD, PART.CROWN, TINT.THING, null, FORM.CROWN.plume);
@@ -880,19 +893,26 @@ const SHOE = 0.02;
    is 2^24 - 1 exactly. A ninth dye, or a tone of more than 128 levels a channel, would not fit. */
 export const CLOTHS = [0xa8281e, 0xb07a12, 0x2a5fa0, 0x2f8a3c, 0x7a3a98, 0x178a86, 0xa82a6a, 0xb85a18];
 export const CLOTH_MOST = 0.5, DYE = 128 ** 3, DYED = 6;
-/* A jester's bells and a bunch's ties are dyed too (figureGeometry), in the first of CLOTHS on from `from` that stands at least
-   DYE_APART from each colour it lies against (`against`: a cap's two cloths and the hair, and the hair and the top, as it wears
-   them), or in the one that stands furthest from them; apart as two colours' channels are, over the most they could be. */
+/* A jester's cap and a bunch's ties are dyed too (figureGeometry). A tie is in the first of CLOTHS on from `from` that stands at
+   least DYE_APART from each colour it lies against (`against`: its hair and its top, as it wears them), or in the one that stands
+   furthest from them; apart as two colours' channels are, over the most they could be. A jester's cap, against its hair, is in two
+   (`on`: the dye and the one three on, CLOTH2), which stand DYE_APART from each other as well, and from what `rather` names too (its
+   top) where any two are. It is judged on the hexes, and the shader draws each as its hex: it packs a dye's tone under CLOTH_MOST of
+   full light and the rest under MOST (tone), which is only the range each is packed in, and every dye's brightest channel is under
+   CLOTH_MOST. On the crowds of seventeen seeds on the four eras' shows, 21 of 1,504 bunches' ties have no dye DYE_APART from their
+   hair and their top; of 490 jesters' caps, 206 are apart from the hair and the top, 156 from the hair, and 128, on auburn or
+   mid-brown hair, which stand near half the dyes, from neither: where none is apart, the furthest is by 0.187 to 0.193. */
 export const DYE_APART = 0.2;
 const channels = (hex) => [(hex >> 16) & 255, (hex >> 8) & 255, hex & 255];
 export const hexApart = (a, b) => { const p = channels(a), q = channels(b); return Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]) / (255 * Math.sqrt(3)); };
-export function dyeFor(against, from) {
+export function dyeFor(against, from, on = [0], rather = []) {
+  const n = CLOTHS.length, apartOf = (k, hexes) => {
+    const dyes = on.map((m) => CLOTHS[(k + m) % n]);
+    return Math.min(...dyes.flatMap((dye, j) => [...hexes, ...dyes.slice(j + 1)].map((hex) => hexApart(dye, hex))));
+  };
+  for (const hexes of rather.length ? [[...against, ...rather], against] : [against]) for (let m = 0; m < n; m++) if (apartOf((from + m) % n, hexes) >= DYE_APART) return (from + m) % n;
   let best = from, most = -1;
-  for (let m = 0; m < CLOTHS.length; m++) {
-    const k = (from + m) % CLOTHS.length, apart = Math.min(...against.map((hex) => hexApart(CLOTHS[k], hex)));
-    if (apart >= DYE_APART) return k;
-    if (apart > most) [best, most] = [k, apart];
-  }
+  for (let m = 0; m < n; m++) { const k = (from + m) % n, apart = apartOf(k, against); if (apart > most) [best, most] = [k, apart]; }
   return best;
 }
 /* A colour as one number a figure can carry: each channel's light as 0 to 127 on a square-root scale up to MOST, the red in the
@@ -913,8 +933,8 @@ export const lightOf = (hex, most = MOST) => {
 };
 export const topLight = (/** @type {number[]} */ [shirt, pattern, second]) => (second === undefined ? lightOf(shirt) : (1 - COVER[pattern]) * lightOf(shirt) + COVER[pattern] * lightOf(second));
 /* Whose colour a face of a figure shows (SOURCES), by its tint and the figure's cut (CUT), as TONE has it: its top's, its legs', its
-   hair's, its skin's, its things' or a shoe's near black; and -1 for what is held up over the heads, which is no part of the figure
-   (CLOTH). */
+   hair's, its skin's, its things' or a shoe's near black; and -1 for what is dyed (CLOTH): what is held up over the heads, which is no
+   part of the figure, and a jester's cap and a bunch's ties, whose dyes are found once the figure is dressed (dyeFor). */
 export const SOURCES = ["top", "legs", "hair", "self", "thing", "shoe"];
 const SOURCE = Object.fromEntries(SOURCES.map((name, k) => [name, k]));
 export function sourceOf(tint, cut) {
@@ -1368,6 +1388,12 @@ const choose = (r, list) => {
   for (const [name, w] of list) if ((at -= w) < 0) return name;
   return list[list.length - 1][0];
 };
+/* What choose deals from `list` by one draw of `r`; or, where that is one `barred` names, what the same draw deals from the rest. It
+   draws once either way, so what is dealt after it is dealt as before. */
+const chooseBut = (r, list, barred) => {
+  const at = r(), once = () => at, name = choose(once, list);
+  return barred.includes(name) ? choose(once, list.filter(([other]) => !barred.includes(other))) : name;
+};
 /* A list of choices with only those named, and without them. */
 export const only = (list, names) => list.filter(([name]) => names.includes(name));
 export const without = (list, names) => list.filter(([name]) => !names.includes(name));
@@ -1380,7 +1406,10 @@ export const without = (list, names) => list.filter(([name]) => !names.includes(
    jester's cap or plume, and lets down no loose hair. Its hair and its head are its era's (HEADWEAR). What stands up from the head is
    for those who stand, the crowd's skyline: one seated low on the hill wears none of it (seatedOf), so its body can still lean back
    or lie back on a blanket (stances). Bunches tied out at the sides go with nothing held up beside the head and no beret, which tips down over them, and a bag behind the waist
-   with no hoop round it or drum at it, and only on one who stands and has nothing over it (bags). */
+   with no hoop round it or drum at it, and only on one who stands and has nothing over it (bags). Dreadlocks go with no jester's cap:
+   they stand out from under it all round the head, into its points and the bell behind (JESTER), so one dealt one there takes what
+   the same draw deals from the rest (chooseBut). */
+const NO_JESTER = ["dreads"];
 /* What a bag behind the waist goes with: no poncho or shawl, which would hang over its strap and swallow it, and no hair that falls
    to it, a tail, braids, a mane or hair let down loose (figureGeometry, BAG_BOX), which it would stand in. Long hair and dreadlocks
    end over it, and lie on its strap across the back, as hair does. One who sits wears none (person): seated, its thighs and a
@@ -1403,7 +1432,8 @@ function person(r, sits, prop, stature, era = headwearOn(null)) {
   const tops = p.hair === "pigtails" ? without(heads, ["beret"]) : heads;
   p.head = p.hair === "afro" ? "none" : prop === "rider" ? choose(r, only(tops, ["none", "bandana", "band"]))
     : FLIES.includes(prop) || STANDS_ON.includes(prop) || p.hair === "bun" ? choose(r, only(tops, ["none", "bandana", "band", "wreath", "flowers"]))
-    : BALLOONS.includes(prop) ? choose(r, kept(without(tops, ["hat", "topper", "floppy", "plumed", "jester", "flowers", "knit", "cowboy", "beret"]))) : choose(r, kept(tops));
+    : BALLOONS.includes(prop) ? choose(r, kept(without(tops, ["hat", "topper", "floppy", "plumed", "jester", "flowers", "knit", "cowboy", "beret"])))
+    : chooseBut(r, kept(tops), NO_JESTER.includes(p.hair) ? ["jester"] : []);
   p.back = prop === "rider" ? choose(r, only(CHOICES.back, ["none", "pack"])) : prop === "hoop" || prop === "drum" || sits || !bags(p) ? choose(r, without(CHOICES.back, ["bag"]))
     : choose(r, CHOICES.back);
   /* Its numbers: how tall beside the standard figure, and how its body is built. */
@@ -1808,6 +1838,10 @@ export function reaches(p, wear, forms = formsOf(p)) {
   if (has("PONCHO")) reach(0.348);
   if (has("BRIM")) reach(0.21 * p.brim * p.big + forward);
   if (form("CROWN") === FORM.CROWN.knit) reach(0.18 * p.big + forward);
+  /* A jester's points stand no further out than a hat's brim (BRIM_OUT), and its bells than the shoulders at the largest head
+     (JESTER): inside the shoulders' reach on every figure, so this count holds none of them in (crowd.test.ts). It is the reach its
+     points had when they curled out, kept so that no figure is built broader than it was: it narrows a narrow-shouldered or stooped
+     jester a little more than its cap needs. */
   if (form("CROWN") === FORM.CROWN.jester) reach(0.33 * p.big + forward);
   if (form("CROWN") === FORM.CROWN.plume) reach(0.28 * p.big + forward);
   if (form("CROWN") === FORM.CROWN.beanie) reach(0.157 * p.big + forward);
@@ -2511,11 +2545,12 @@ export function buildCrowd(scene, { count, path, line, landmarks, plain = false,
     taken.add(wholeOf(palette, colours));
     const [shirt, pattern, second] = palette.top[colours.top];
     each.dress.set([tone(shirt), second === undefined ? 0 : tone(second), pattern + PATTERNS * seedOf(i)], 3 * i);
-    /* What it holds up is dyed as people dealt it; a jester's cap's bells and a bunch's ties as dyeFor finds, from the dye its place in
-       the seats' order picks. */
+    /* What it holds up is dyed as people dealt it; a jester's cap and a bunch's ties as dyeFor finds, from the dye its place in the
+       seats' order picks. A figure carries one dye, and people() deals neither a jester's cap nor bunches to one who holds up
+       anything dyed (person), so none wants it for both. */
     const jester = one.head === "jester", tied = one.hair === "pigtails", hair = HAIRS[one.colour.hair];
-    const dye = one.colour.cloth ?? (jester || tied ? dyeFor([...(jester ? [palette.thing[colours.thing], palette.legs[colours.legs]] : []), hair,
-      ...(tied ? (second === undefined ? [shirt] : [shirt, second]) : [])], (5 * i) % CLOTHS.length) : 0);
+    const shirts = second === undefined ? [shirt] : [shirt, second], start = (5 * i) % CLOTHS.length;
+    const dye = one.colour.cloth ?? (jester ? dyeFor([hair], start, [0, 3], shirts) : tied ? dyeFor([hair, ...shirts], start) : 0);
     each.aTone.set([tone(palette.legs[colours.legs]), tone(hair), tone(SKIN[one.colour.self]), tone(palette.thing[colours.thing]) + DYE * dye], 4 * i);
     /* The same place as the shader takes it: where it stands and how the ground rises across it; and its breadth, its height, its turn,
        and how much higher it stands the other way, standing or seated, in its own units. */
