@@ -46,6 +46,58 @@ export function enterColumn(o, d, { x, z, r, top }) {
   return o.y + d.y * t1 <= top ? (top - o.y) / d.y : Infinity;
 }
 
+/* The same for a prism, the stage's column as the camera keeps out of it (ground.js stageColumn): `poly`, a convex outline seen from
+   above, counter-clockwise as `hull` gives one, standing from the ground up to `top`. The line enters the outline where it has
+   crossed in past every edge it crosses in by, and leaves it where it first crosses out by one; Infinity if it never does, if it
+   runs level outside an edge, or if the outline stands around `o`, as for enterColumn: from inside, the line has crossed in by
+   every edge it crosses in by behind `o`. Where the prism says how far its corners stand from (x, z) (`prism`), a line is not
+   tried against its edges if, seen from above, it misses the circle `r` round (x, z), or starts outside that circle heading away
+   from (x, z): it meets no corner's circle ahead. A prism that does not say is taken to reach every line, and is tried. Nothing
+   is made: the frame's camera calls it (boom.js). */
+export function enterPrism(o, d, { x = 0, z = 0, r = Infinity, poly, top }) {
+  const a = d.x * d.x + d.z * d.z;
+  if (a < 1e-9) return Infinity;
+  const ox = o.x - x, oz = o.z - z, b = ox * d.x + oz * d.z, c = ox * ox + oz * oz - r * r;
+  if (b * b < a * c || (c > 0 && b >= 0)) return Infinity;
+  let t0 = -Infinity, t1 = Infinity;
+  for (let i = 0; i < poly.length; i++) {
+    const a = poly[i], b = poly[(i + 1) % poly.length], nx = b[1] - a[1], nz = a[0] - b[0];
+    const from = (o.x - a[0]) * nx + (o.z - a[1]) * nz, way = d.x * nx + d.z * nz;
+    if (way === 0) { if (from > 0) return Infinity; continue; }
+    const t = -from / way;
+    if (way < 0) t0 = Math.max(t0, t); else t1 = Math.min(t1, t);
+  }
+  if (t0 > t1 || t0 < 0) return Infinity;
+  if (o.y + d.y * t0 <= top) return t0;
+  return o.y + d.y * t1 <= top ? (top - o.y) / d.y : Infinity;
+}
+
+/* A prism as the walk's camera keeps out of one (boom.js): the convex outline `poly` round (x, z), counter-clockwise as `hull` gives
+   one, standing from the ground up to `top`; and `r`, how far from (x, z) its furthest corner stands, so that a line that misses
+   the circle `r` round (x, z) (enterPrism), or a place further from (x, z) than that and the camera's room more (boom.js), is
+   not tried against its edges. */
+export function prism(x, z, poly, top) {
+  let r = 0;
+  for (const [px, pz] of poly) r = Math.max(r, Math.hypot(px - x, pz - z));
+  return { x, z, r, top, poly };
+}
+
+/* A convex outline `by` m in from `poly` all round, or out from it where `by` is less than 0: each edge moved in along its own square,
+   each corner to where its two edges, moved, meet; counter-clockwise, as `poly` is. An edge shorter than its two corners' turns
+   take up comes out turned back, its two corners crossed, as a few centimetres' edge of a stage's reach does (stage.js
+   reachRound); the hull of what this gives leaves it out (ground.js stageColumn). */
+export function inset(poly, by) {
+  const n = poly.length, out = [];
+  for (let i = 0; i < n; i++) {
+    const p = poly[(i + n - 1) % n], a = poly[i], b = poly[(i + 1) % n];
+    const e0x = a[0] - p[0], e0z = a[1] - p[1], l0 = Math.hypot(e0x, e0z), e1x = b[0] - a[0], e1z = b[1] - a[1], l1 = Math.hypot(e1x, e1z);
+    /* The two edges' inward squares, and the way in along their middle to where the moved edges meet. */
+    const n0x = -e0z / l0, n0z = e0x / l0, n1x = -e1z / l1, n1z = e1x / l1, mx = n0x + n1x, mz = n0z + n1z, m = mx * n1x + mz * n1z || 1;
+    out.push([a[0] + (mx * by) / m, a[1] + (mz * by) / m]);
+  }
+  return out;
+}
+
 /* A landmark stands clear of the bears' line when, seen from above, every point of the line keeps CLEAR from all of it: a bear's
    half-width, 1.5 m (bears.js), and a quarter metre more. */
 export const CLEAR = 1.75;
@@ -73,6 +125,32 @@ export function outside(poly, x, z) {
     d = Math.min(d, Math.hypot(wx - ex * t, wz - ez * t));
   }
   return inside ? -d : d;
+}
+
+/* An outline of `sides` straight edges round (x, z), counter-clockwise as `hull` gives one: each edge touches the circle `r` m round
+   it at its middle, and one edge's middle stands on the bearing `turn` (rad, the way (sin, cos) points), so a walk straight at the
+   centre from there stops `r` m from it, square to that edge. */
+export function ring(x, z, r, sides, turn = 0) {
+  const out = r / Math.cos(Math.PI / sides);
+  return hull(Array.from({ length: sides }, (_, k) => {
+    const a = turn + ((k + 0.5) * 2 * Math.PI) / sides;
+    return [x + out * Math.sin(a), z + out * Math.cos(a)];
+  }));
+}
+
+/* Moves a walker inside a convex outline (`hull`'s) out to the nearest point of its edge, so a held walk slides along the edge instead
+   of passing in; one on the edge or outside it stays where it is, and so does one that stands nowhere, with no finite x or z. */
+export function keepOutside(walker, poly) {
+  if (!Number.isFinite(walker.x) || !Number.isFinite(walker.z)) return;
+  let d = Infinity, nx = 0, nz = 0;
+  for (let i = 0; i < poly.length; i++) {
+    const [ax, az] = poly[i], [bx, bz] = poly[(i + 1) % poly.length], ex = bx - ax, ez = bz - az, wx = walker.x - ax, wz = walker.z - az;
+    if (ex * wz - ez * wx < 0) return;
+    const t = Math.max(0, Math.min(1, (wx * ex + wz * ez) / (ex * ex + ez * ez || 1))), px = ax + ex * t, pz = az + ez * t;
+    const far = Math.hypot(walker.x - px, walker.z - pz);
+    if (far < d) { d = far; nx = px; nz = pz; }
+  }
+  if (poly.length > 2) { walker.x = nx; walker.z = nz; }
 }
 
 /* Where a landmark stands so the bears' line passes clear of it: at its song's point (x, z) if every point of the line `pts` ([x, z])

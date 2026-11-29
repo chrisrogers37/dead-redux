@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BODY_REACH, CLEAR, enterColumn, hull, keepOut, outside, standClear } from "../../../public/world/collide.js";
+import { BODY_REACH, CLEAR, enterColumn, enterPrism, hull, inset, keepOut, keepOutside, outside, prism as prismOf, ring, standClear } from "../../../public/world/collide.js";
 
 // keepOut's own tests use any reach (REACH); BODY_REACH (public/world/collide.js) is the one the world keeps a walk from each bear's
 // centre, in either view.
@@ -256,6 +256,109 @@ describe("enterColumn", () => {
   });
 });
 
+describe("enterPrism", () => {
+  // A 20 m square seen from above, counter-clockwise, standing to 8 m: the column of enterColumn's tests with corners.
+  const prism = { poly: [[-10, -10], [10, -10], [10, 10], [-10, 10]], top: 8 };
+  const start = { x: 15, y: 2, z: 0 };
+
+  it("meets the side of a prism ahead, below its top, through whichever edge it crosses", () => {
+    expect(enterPrism(start, { x: -1, y: 0, z: 0 }, prism)).toBeCloseTo(5, 9);
+    // At a slant: 15 m out, 30 degrees off the line to the centre, it enters the east edge 5 m out of 15 along x.
+    const d = { x: -Math.cos(Math.PI / 6), y: 0, z: Math.sin(Math.PI / 6) };
+    expect(enterPrism(start, d, prism)).toBeCloseTo(5 / Math.cos(Math.PI / 6), 9);
+    // From off a corner: past the corner's east edge first, so in by the north edge, which it crosses later.
+    expect(enterPrism({ x: 12, y: 2, z: 15 }, { x: -Math.SQRT1_2, y: 0, z: -Math.SQRT1_2 }, prism)).toBeCloseTo(5 * Math.SQRT2, 9);
+  });
+
+  it("passes over a prism whose top it clears, by a corner it misses, and comes down through the top of one it falls on", () => {
+    expect(enterPrism({ x: 15, y: 9, z: 0 }, { x: -1, y: 0, z: 0 }, prism)).toBe(Infinity);
+    expect(enterPrism({ x: 15, y: 4, z: 0 }, { x: -Math.SQRT1_2, y: Math.SQRT1_2, z: 0 }, prism)).toBe(Infinity);
+    // Past the north-east corner, a hair outside it.
+    expect(enterPrism({ x: 15, y: 2, z: 10.001 }, { x: -1, y: 0, z: 0 }, prism)).toBe(Infinity);
+    expect(enterPrism({ x: 12, y: 12, z: 0 }, { x: -Math.SQRT1_2, y: -Math.SQRT1_2, z: 0 }, prism)).toBeCloseTo(4 * Math.SQRT2, 9);
+  });
+
+  it("never enters a prism behind it, beside it, or straight up, and leaves out one that stands around the start", () => {
+    expect(enterPrism(start, { x: 1, y: 0, z: 0 }, prism)).toBe(Infinity);
+    expect(enterPrism(start, { x: 0, y: 0, z: 1 }, prism)).toBe(Infinity);
+    expect(enterPrism(start, { x: 0, y: 1, z: 0 }, prism)).toBe(Infinity);
+    expect(enterPrism({ x: 10.01, y: 2, z: 0 }, { x: 0, y: 1, z: 0 }, prism)).toBe(Infinity);
+    expect(enterPrism({ x: 1, y: 2, z: 0 }, { x: -1, y: 0, z: 0 }, prism)).toBe(Infinity);
+    expect(enterPrism({ x: 9.99, y: 2, z: 9.99 }, { x: Math.SQRT1_2, y: 0, z: Math.SQRT1_2 }, prism)).toBe(Infinity);
+  });
+
+  it("meets its side at once from on it, heading in, and never heading out, as enterColumn does a column's", () => {
+    const column = { x: 0, z: 0, r: 10, top: 8 };
+    for (const [o, d, t] of [[{ x: 10, y: 2, z: 0 }, { x: -1, y: 0, z: 0 }, 0], [{ x: 10, y: 2, z: 0 }, { x: 1, y: 0, z: 0 }, Infinity]] as const) {
+      expect(enterPrism(o, d, prism)).toBe(t);
+      expect(enterColumn(o, d, column)).toBe(t);
+    }
+  });
+
+  it("meets a ring of 64 edges where a column of its round meets it, to the millimetres its corners stand out", () => {
+    const poly = ring(10, 20, 10, 64), round = { x: 10, z: 20, r: 10, top: 8 };
+    for (let k = 0; k < 90; k++) {
+      const a = (k * 2 * Math.PI) / 90, o = { x: 10 + 25 * Math.cos(a), y: 2, z: 20 + 25 * Math.sin(a) }, d = { x: -Math.cos(a + 0.2), y: 0.05, z: -Math.sin(a + 0.2) }, l = Math.hypot(d.x, d.y, d.z);
+      d.x /= l; d.y /= l; d.z /= l;
+      const t = enterPrism(o, d, { poly, top: 8 });
+      expect(t).toBeLessThanOrEqual(enterColumn(o, d, round));
+      expect(t).toBeGreaterThan(enterColumn(o, d, round) - 0.02);
+      expect(outside(poly, o.x + d.x * t, o.z + d.z * t)).toBeCloseTo(0, 9);
+    }
+  });
+
+  it("meets a prism that says how far its corners stand where it meets one that does not, on every line: by the corners, where a line passes further from the middle than an edge does, past them, and from just outside them", () => {
+    // From 16 points round it, 72 ways each, level and slanting: lines that miss it, that pass the corners within their reach
+    // from the middle and outside it, and that come down on its top.
+    const said = prismOf(0, 0, prism.poly, prism.top);
+    let met = 0, missed = 0;
+    for (let i = 0; i < 16; i++) for (let k = 0; k < 72; k++) for (const y of [-0.3, 0, 0.4]) {
+      const a = (i * Math.PI) / 8 + 0.03, b = (k * Math.PI) / 36, o = { x: 16 * Math.sin(a), y: 6, z: 16 * Math.cos(a) }, l = Math.hypot(1, y);
+      const d = { x: Math.sin(b) / l, y: y / l, z: Math.cos(b) / l }, t = enterPrism(o, d, said);
+      expect(t, `${i}, ${k}, ${y}`).toBe(enterPrism(o, d, prism));
+      if (t < Infinity) met += 1; else missed += 1;
+    }
+    expect([met > 400, missed > 2000]).toEqual([true, true]);
+    // And from just outside its corners' circle, by a corner of a ring of 64 like the stage's, at every heading: some lines that
+    // pass the corner close, heading a few degrees in from along the circle, meet its edges beside the corner.
+    const poly = ring(10, 20, 11, 64, 0.3), round = prismOf(10, 20, poly, 8);
+    let close = 0;
+    for (let i = 0; i < 64; i += 7) for (const out of [0.001, 0.01, 0.05]) for (let k = 0; k < 720; k++) {
+      const [cx, cz] = poly[i], l = Math.hypot(cx - 10, cz - 20), o = { x: cx + ((cx - 10) / l) * out, y: 2, z: cz + ((cz - 20) / l) * out };
+      const b = (k * Math.PI) / 360, d = { x: Math.sin(b), y: 0, z: Math.cos(b) }, t = enterPrism(o, d, round);
+      expect(t, `${i}, ${out}, ${k}`).toBe(enterPrism(o, d, { poly, top: 8 }));
+      if (t < Infinity && (o.x - 10) * d.x + (o.z - 20) * d.z > -1) close += 1;
+    }
+    expect(close).toBeGreaterThan(10);
+  });
+});
+
+describe("prism", () => {
+  it("says how far its furthest corner stands from its middle, wherever the middle stands, and keeps the outline and top it is given", () => {
+    const poly = [[-10, -10], [10, -10], [10, 10], [-10, 10]];
+    expect(prismOf(0, 0, poly, 8)).toEqual({ x: 0, z: 0, r: 10 * Math.SQRT2, top: 8, poly });
+    expect(prismOf(2, 0, poly, 8).r).toBeCloseTo(Math.hypot(12, 10), 12);
+    expect(prismOf(2, 0, poly, 8).poly).toBe(poly);
+  });
+});
+
+describe("inset", () => {
+  it("brings an outline in all round: every edge along its own square and every corner where the moved edges meet", () => {
+    const square = inset([[-10, -10], [10, -10], [10, 10], [-10, 10]], 0.05);
+    square.flat().forEach((c, i) => expect(c, `${i}`).toBeCloseTo([-9.95, -9.95, 9.95, -9.95, 9.95, 9.95, -9.95, 9.95][i], 12));
+    // A ring's edges each touch their circle at the middle: brought in, the circle they touch is that much less.
+    const poly = ring(3, -4, 11, 64, 0.4), brought = inset(poly, 0.05);
+    expect(brought).toHaveLength(64);
+    for (const [x, z] of brought) expect(outside(poly, x, z)).toBeCloseTo(-0.05, 9);
+    for (let i = 0; i < 64; i++) {
+      const [ax, az] = brought[i], [bx, bz] = brought[(i + 1) % 64];
+      expect(Math.hypot((ax + bx) / 2 - 3, (az + bz) / 2 + 4)).toBeCloseTo(10.95, 9);
+    }
+    // And out, by a negative step.
+    expect(inset([[-1, -1], [1, -1], [1, 1], [-1, 1]], -0.5).flat()).toEqual([-1.5, -1.5, 1.5, -1.5, 1.5, 1.5, -1.5, 1.5]);
+  });
+});
+
 // The bears' line as path.js samples it for the landmarks, a point every quarter metre: here straight along x, at z.
 const lineAt = (z: number): [number, number][] => Array.from({ length: 241 }, (_, i) => [-30 + i * 0.25, z]);
 
@@ -277,6 +380,77 @@ describe("outside", () => {
     expect(outside(square, 2, 2)).toBeCloseTo(Math.SQRT2, 9);
     expect(outside(square, 0, 0)).toBeCloseTo(-1, 9);
     expect(outside(square, 0.5, -0.2)).toBeCloseTo(-0.5, 9);
+  });
+});
+
+describe("ring", () => {
+  it("draws `sides` straight edges round a point, counter-clockwise, each touching the circle at its middle, one of them square to the bearing it is turned to", () => {
+    for (const turn of [0, 1, -2.5]) {
+      const outline = ring(3, -2, 5, 16, turn);
+      expect(outline).toHaveLength(16);
+      expect(hull(outline)).toEqual(outline);
+      for (const [x, z] of outline) expect(Math.hypot(x - 3, z + 2)).toBeCloseTo(5 / Math.cos(Math.PI / 16), 9);
+      for (let k = 0; k < 64; k++) {
+        const a = turn + (k * Math.PI) / 32, x = 3 + 5 * Math.sin(a), z = -2 + 5 * Math.cos(a);
+        // On or inside it at every bearing, on it where an edge's middle is: every other sixty-fourth of a turn from `turn`.
+        expect(outside(outline, x, z)).toBeLessThanOrEqual(1e-9);
+        if (k % 4 === 0) expect(outside(outline, x, z)).toBeCloseTo(0, 9);
+      }
+    }
+  });
+});
+
+describe("keepOutside", () => {
+  it("moves a walker inside an outline out to the nearest point of its edge, and leaves one on it or outside it where it stands", () => {
+    const square = hull(SQUARE);
+    for (const [x, z, toX, toZ] of [[0.5, 0.2, 1, 0.2], [0, -0.9, 0, -1], [-0.6, 0.7, -0.6, 1], [-0.8, 0.3, -1, 0.3], [0.1, 0, 1, 0], [1, 0.3, 1, 0.3], [3, 2, 3, 2], [1, 1, 1, 1]]) {
+      const walker = { x, z, heading: 0.4 };
+      keepOutside(walker, square);
+      expect(walker.x, `${x}, ${z}`).toBeCloseTo(toX, 9);
+      expect(walker.z, `${x}, ${z}`).toBeCloseTo(toZ, 9);
+      expect(walker.heading).toBe(0.4);
+    }
+  });
+
+  // A step that takes a walker round a corner can move it more than the step: it goes to the nearest point of the next edge, no
+  // further from where it stepped to than the edge it left, so at most twice the step; round an eighth of a turn, as here, 1.2
+  // times it.
+  it("slides a held walk along an outline's edge and round its corners instead of through it, never inside it and never moving more than twice a step", () => {
+    const outline = ring(0, 0, 4, 8, 0.3), step = 0.2;
+    let most = 0;
+    for (let k = 0; k < 16; k++) {
+      // From 10 m off, at a point 1.5 m to one side of the middle: the walk meets the edge, slides along it, and goes on past it.
+      const a = (k * Math.PI) / 8, heading = Math.atan2(Math.sin(a), Math.cos(a)), fx = -Math.sin(heading), fz = -Math.cos(heading);
+      const walker = { x: 10 * Math.sin(a) - 1.5 * fz, z: 10 * Math.cos(a) + 1.5 * fx, heading };
+      let met = Infinity;
+      for (let f = 0; f < 150; f++) {
+        const was = { x: walker.x, z: walker.z };
+        walker.x += fx * step; walker.z += fz * step;
+        keepOutside(walker, outline);
+        expect(outside(outline, walker.x, walker.z)).toBeGreaterThanOrEqual(-1e-9);
+        most = Math.max(most, Math.hypot(walker.x - was.x, walker.z - was.z));
+        met = Math.min(met, outside(outline, walker.x, walker.z));
+      }
+      expect(met).toBeCloseTo(0, 9);
+      expect(walker.x * fx + walker.z * fz).toBeGreaterThan(4 / Math.cos(Math.PI / 8));
+    }
+    expect(most).toBeLessThanOrEqual(2 * step);
+    expect(most).toBeLessThan(1.25 * step);
+  });
+
+  it("leaves a walker where it stands when the outline has no inside, as an empty one", () => {
+    const walker = { x: 1, z: 2, heading: 0 };
+    keepOutside(walker, []);
+    expect(walker).toEqual({ x: 1, z: 2, heading: 0 });
+  });
+
+  it("leaves a walker that stands nowhere where it is, with no finite x or z, and does not send it to a corner of the outline", () => {
+    const square = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
+    for (const [x, z] of [[NaN, 0], [0, NaN], [NaN, NaN], [Infinity, 0], [0, -Infinity]]) {
+      const walker = { x, z, heading: 0 };
+      keepOutside(walker, square);
+      expect(walker).toEqual({ x, z, heading: 0 });
+    }
   });
 });
 

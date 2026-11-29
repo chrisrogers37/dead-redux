@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { listenerAt } from "../../../public/world/audio.js";
-import { BODY_REACH } from "../../../public/world/collide.js";
-import { BOUND, STAGE, STAGE_COLUMN, STAGE_POSE, STAGE_REACH } from "../../../public/world/ground.js";
+import { BODY_REACH, outside, ring } from "../../../public/world/collide.js";
+import { BOUND, FACING, PLATFORM_REACH, STAGE, STAGE_POSE, STAGE_REACH } from "../../../public/world/ground.js";
 import { bindInput, REACH } from "../../../public/world/input.js";
 import {
   BEAR_GAP,
@@ -28,8 +28,8 @@ type Walker = Spot & { pitch: number };
 // tests' own, as the world's is the trees' (trees.js).
 const TREE_REACH = 2.8;
 // walkLimits, with the shape of the trees' look-up, which the world's plain module does not spell out.
-const walkLimits = worldLimits as unknown as (bears: Point[], trees?: (x: number, z: number, r: number) => Point[], treeReach?: number) => {
-  bound: number; stages: (Point & { r: number; top: number })[]; stageReach: number; trees(x: number, z: number, r: number): Point[]; treeReach: number; bears: Point[]; bearReach: number;
+const walkLimits = worldLimits as unknown as (bears: Point[], trees?: (x: number, z: number, r: number) => Point[], treeReach?: number, stage?: number[][]) => {
+  bound: number; stage: number[][]; trees(x: number, z: number, r: number): Point[]; treeReach: number; bears: Point[]; bearReach: number;
 };
 const limits = (bears: Point[] = [], trees: Point[] = []) => walkLimits(bears, () => trees, TREE_REACH);
 const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -129,12 +129,13 @@ describe("keepSpot", () => {
 });
 
 describe("walkLimits", () => {
-  it("holds the bears it is given, not a copy, and the trees' look-up and reach, with the stage's column and the world's reaches", () => {
-    const bears = [{ x: -20, z: 30 }], trees = () => [{ x: 40, z: 60 }];
+  it("holds the bears it is given, not a copy, the trees' look-up and reach and the stage's reach, with the world's reaches; and with no stage's reach given, the platform's", () => {
+    const bears = [{ x: -20, z: 30 }], trees = () => [{ x: 40, z: 60 }], reach = ring(STAGE[0], STAGE[1], 13, 8);
     expect(walkLimits(bears, trees, 3).bears).toBe(bears);
     expect(walkLimits(bears, trees, 3).trees).toBe(trees);
-    expect(walkLimits(bears, trees, 3)).toEqual({ bound: BOUND, stages: [STAGE_COLUMN], stageReach: STAGE_REACH, trees, treeReach: 3, bears, bearReach: BODY_REACH });
-    expect(walkLimits(bears).stages[0]).toBe(STAGE_COLUMN);
+    expect(walkLimits(bears, trees, 3, reach)).toEqual({ bound: BOUND, stage: reach, trees, treeReach: 3, bears, bearReach: BODY_REACH });
+    expect(walkLimits(bears, trees, 3, reach).stage).toBe(reach);
+    expect(walkLimits(bears).stage).toBe(PLATFORM_REACH);
     // A world told of no trees has none anywhere.
     expect(walkLimits(bears).trees(40, 60, 3)).toEqual([]);
     expect(walkLimits(bears).treeReach).toBe(0);
@@ -221,7 +222,8 @@ describe("confine", () => {
     asked.length = 0;
     const inStage: Spot = { x: stage.x + STAGE_REACH - 3, z: stage.z, heading: 0 };
     confine(inStage, walkLimits([], near, TREE_REACH));
-    expect(asked).toEqual([[expect.closeTo(stage.x + STAGE_REACH, 9), expect.closeTo(stage.z, 9), TREE_REACH]]);
+    expect(asked).toEqual([[inStage.x, inStage.z, TREE_REACH]]);
+    expect([outside(PLATFORM_REACH, inStage.x, inStage.z), distance(inStage, stage) > STAGE_REACH - 1e-9]).toEqual([expect.closeTo(0, 9), true]);
     // fits asks the same, where the walker would stand.
     asked.length = 0;
     expect(fits({ x: 1, z: BOUND - 2 }, walkLimits([], near, TREE_REACH))).toBe(false);
@@ -255,17 +257,13 @@ describe("confine", () => {
 
   it("clamps before the stage keeps a walker out: one the clamp brings into the stage's reach ends at its edge, past the bound", () => {
     const p = pastBound();
-    confine(p, { ...limits(), stages: [atBound] });
+    confine(p, { ...limits(), stage: ring(atBound.x, atBound.z, STAGE_REACH, 64) });
     expect(p.x).toBeCloseTo(0, 9);
     expect(p.z).toBeCloseTo(atBound.z + STAGE_REACH, 9);
   });
 });
 
 describe("fits", () => {
-  // The stage's column and a second one three reaches west of it. The world has one column, but a walk keeps out of each one `stages`
-  // holds.
-  const second = { ...STAGE_COLUMN, x: STAGE_COLUMN.x - 3 * STAGE_REACH };
-  const twoColumns = { ...limits(), stages: [STAGE_COLUMN, second] };
 
   it("keeps a walker out of every trunk's reach, and lets it stand on one", () => {
     const trees = [{ x: -30, z: 40 }, { x: 20, z: 70 }], lim = limits([], trees);
@@ -279,12 +277,17 @@ describe("fits", () => {
     expect(fits({ x: trees[0].x, z: trees[0].z }, limits())).toBe(true);
   });
 
-  it("keeps a walker out of each column's reach, not only out of one's", () => {
-    // Half a reach from one column's centre, on the side away from the other.
-    expect(fits({ x: STAGE_COLUMN.x + STAGE_REACH / 2, z: STAGE_COLUMN.z }, twoColumns)).toBe(false);
-    expect(fits({ x: second.x - STAGE_REACH / 2, z: second.z }, twoColumns)).toBe(false);
-    // Midway between the two, a reach and a half from each.
-    expect(fits({ x: STAGE_COLUMN.x - 1.5 * STAGE_REACH, z: STAGE_COLUMN.z }, twoColumns)).toBe(true);
+  it("keeps a walker out of the stage's reach it is given, and lets it stand on its edge", () => {
+    // An outline of eight edges 13 m round the stage's centre, one square to the stage's axis at its front (13 / cos 22.5 degrees
+    // out at its corners); and the platform's own, 11 m round, which it takes in.
+    const reach = ring(STAGE[0], STAGE[1], 13, 8, FACING), lim = { ...limits(), stage: reach };
+    const at = (r: number, off = 0) => ({ x: STAGE[0] + r * Math.sin(FACING + off), z: STAGE[1] + r * Math.cos(FACING + off) });
+    expect([12.99, 13, 13.01].map((r) => fits(at(r), lim))).toEqual([false, true, true]);
+    // At a corner, further out.
+    const corner = 13 / Math.cos(Math.PI / 8);
+    expect([corner - 0.01, corner].map((r) => fits(at(r, Math.PI / 8), lim))).toEqual([false, true]);
+    // The platform's own reach lets a walker stand nearer, as the world's walk does where the stage's parts stand back.
+    expect([fits(at(12), lim), fits(at(12), limits()), fits(at(10.99), limits())]).toEqual([false, true, false]);
   });
 });
 
@@ -317,11 +320,15 @@ describe("walkFrom", () => {
     expect(fits(s, limits(bears))).toBe(true);
   });
 
-  it("inside the stage's reach, goes out to its edge on the line from its centre", () => {
-    const s = walkFrom({ x: stage.x + 3, z: stage.z + 4, heading: 0.5 }, SLOT, limits());
+  it("inside the stage's reach, goes out to the nearest point of its edge, facing as it did", () => {
+    const from = { x: stage.x + 3, z: stage.z + 4, heading: 0.5 }, s = walkFrom(from, SLOT, limits());
     expect(s.from).toBe("nearest");
-    expect(s.x).toBeCloseTo(stage.x + (3 * STAGE_REACH) / 5, 9);
-    expect(s.z).toBeCloseTo(stage.z + (4 * STAGE_REACH) / 5, 9);
+    expect(outside(PLATFORM_REACH, s.x, s.z)).toBeCloseTo(0, 9);
+    expect(distance(s, from)).toBeCloseTo(-outside(PLATFORM_REACH, from.x, from.z), 9);
+    // Out on its own side, nearly as far as the platform's reach: within the 1.3 cm its edges' corners stand past it.
+    expect(distance(s, stage)).toBeGreaterThan(STAGE_REACH - 1e-9);
+    expect(distance(s, stage)).toBeLessThan(STAGE_REACH / Math.cos(Math.PI / 64));
+    expect((s.x - stage.x) * 3 + (s.z - stage.z) * 4).toBeGreaterThan(0.99 * 5 * STAGE_REACH);
     expect(s.heading).toBe(0.5);
   });
 

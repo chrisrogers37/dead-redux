@@ -1,38 +1,40 @@
 /* eslint-disable */
-import { BODY_REACH, keepOut } from "./collide.js";
-import { BOUND, STAGE_COLUMN, STAGE_REACH } from "./ground.js";
+import { BODY_REACH, keepOut, keepOutside, outside } from "./collide.js";
+import { BOUND, PLATFORM_REACH } from "./ground.js";
 
 /* Where a walk starts, with no three import so that vitest can load it. A walk is the visitor's own: their bear stands where the
    walker does. Every other camera (the descent, attract, and the ride's two, follow and drift) walks the bear in its place in the
    bears' line, so leaving one would leave the bear there; instead a walk starts where the bear last stood in a walk. A spot is
    { x, z, heading }.
-   `limits` is what a walk's frame keeps the walker to (walkLimits): within `bound` of the island's centre, out of the reach
-   `stageReach` round each column in `stages`, the stage's, out of the reach `treeReach` round each tree's foot, and out of the reach
+   `limits` is what a walk's frame keeps the walker to (walkLimits): within `bound` of the island's centre, out of the stage's reach
+   `stage`, a convex outline seen from above (collide.js), out of the reach `treeReach` round each tree's foot, and out of the reach
    `bearReach` round each of the bears' spots, `bears` (collide.js). `trees(x, z, r)` is the trees a walker at (x, z) could stand
    within `r` of, each with its foot's `x` and `z`: the few near it, so a frame does not try every tree on the island. */
 
-/* The limits of the world's walk: within BOUND of the island's centre, out of STAGE_REACH round the stage's column (ground.js), out
-   of `treeReach` round each tree that `trees` finds near the walker (trees.js), and out of BODY_REACH round each of `bears`
-   (collide.js). `bears` is held, not copied: it is the bears' live spots, which a walk reads when it begins and which the downgrade
-   truncates in place. */
-export function walkLimits(bears, trees = () => [], treeReach = 0) {
-  return { bound: BOUND, stages: [STAGE_COLUMN], stageReach: STAGE_REACH, trees, treeReach, bears, bearReach: BODY_REACH };
+/* The limits of the world's walk: within BOUND of the island's centre, out of the stage's reach `stage`, the outline round the
+   show's stage that keeps every part of the visitor's bear out of it (stage.js reachRound), out of `treeReach` round each tree that
+   `trees` finds near the walker (trees.js), and out of BODY_REACH round each of `bears` (collide.js). `bears` is held, not copied: it
+   is the bears' live spots, which a walk reads when it begins and which the downgrade truncates in place. With no stage's reach given,
+   the walk keeps to the platform's own (ground.js PLATFORM_REACH), which every era's takes in. */
+export function walkLimits(bears, trees = () => [], treeReach = 0, stage = PLATFORM_REACH) {
+  return { bound: BOUND, stage, trees, treeReach, bears, bearReach: BODY_REACH };
 }
 
 /* Whether a walker may stand at `p`. */
-export function fits(p, { bound, stages, stageReach, trees, treeReach, bears, bearReach }) {
-  return Math.hypot(p.x, p.z) <= bound + 1e-9 && stages.every((s) => Math.hypot(p.x - s.x, p.z - s.z) >= stageReach - 1e-9) &&
+export function fits(p, { bound, stage, trees, treeReach, bears, bearReach }) {
+  return Math.hypot(p.x, p.z) <= bound + 1e-9 && outside(stage, p.x, p.z) >= -1e-9 &&
     trees(p.x, p.z, treeReach).every((t) => Math.hypot(p.x - t.x, p.z - t.z) >= treeReach - 1e-9) && bears.every((b) => Math.hypot(p.x - b.x, p.z - b.z) >= bearReach - 1e-9);
 }
 
 /* Moves `p` where each frame of a walk keeps the walker (main.js): back within the bound on the same bearing, then out of the stage's
-   reach, then out of the trees', then out of the bears', so the bears have the last word. No tree stands near enough to the stage, to
-   the bound, to the bears' line or to another tree for one of those to push a walker back into a trunk (trees.js), so the trees near
-   where the walker stands then are all it is tried against. keepOut reads `p.heading` to break a tie on a centre (collide.js). */
-export function confine(p, { bound, stages, stageReach, trees, treeReach, bears, bearReach }) {
+   reach to the nearest point of its edge, then out of the trees', then out of the bears', so the bears have the last word. No tree
+   stands near enough to the stage, to the bound, to the bears' line or to another tree for one of those to push a walker back into a
+   trunk (trees.js), so the trees near where the walker stands then are all it is tried against. keepOut reads `p.heading` to break a
+   tie on a centre (collide.js). */
+export function confine(p, { bound, stage, trees, treeReach, bears, bearReach }) {
   const d = Math.hypot(p.x, p.z);
   if (d > bound) { p.x *= bound / d; p.z *= bound / d; }
-  keepOut(p, stages, stageReach);
+  keepOutside(p, stage);
   keepOut(p, trees(p.x, p.z, treeReach), treeReach);
   keepOut(p, bears, bearReach);
 }
