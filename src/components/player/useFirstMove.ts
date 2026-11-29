@@ -14,10 +14,11 @@ function onWorldOrStick(target: EventTarget | null): boolean {
  * event's own handler, and stays: the player's join takes the first and passes over the rest, unless the browser refused the first's
  * play(), which undoes the join (joinMoves) so that a later one tries again.
  *
- * A touch is tried at both ends because phones let in different ends of it. iOS Safari lets in a touch's lift only while the touch is
- * still a tap, so a touch that walks or looks, which drags or is held, can start the show only as it starts (touchstart). Chrome
- * refuses a touch's start and lets in its lift (pointerup, then touchend). Space joins through the player's play key. Mouse-look, the
- * wheel and gamepads never count. Nothing stops the event, so the world still gets it: the first key press also walks.
+ * A touch is tried at both ends because phones let in different ends of it. iOS Safari refuses the lift of a touch that has dragged or
+ * been held, and lets in only a tap's (WebKit bug 212117), so a touch that walks or looks can start the show there only as it starts
+ * (touchstart). Chrome counts a touch only at its lift (pointerup, then touchend), and refuses its start. Space joins through the
+ * player's play key. Mouse-look, the wheel and gamepads never count. Nothing stops the event, so the world still gets it: the first
+ * key press also walks.
  */
 export function listenForFirstMove(onMove: () => void): () => void {
   const off: (() => void)[] = [];
