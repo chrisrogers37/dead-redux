@@ -1,12 +1,12 @@
 // The build and the draw calls: the one mesh, its attributes, its lights and its frame, the figure's geometry and the shader's plain numbers. The crowds these build, and the helpers they share, are in crowd-shared.ts, which
 // every file here imports first: it holds the mock of seats.js that records what buildCrowd hands it.
 import { describe, expect, it, vi } from "vitest";
-import { Figure, Pose, Rgb, SHOWS, SIDE, STOCK, Seat, Vec, Xyz, at, before, befriended, carries, compiled, crowd, crowdOf, dance, declared, dressLines, figures, figuresOf, hills, hungAt, kept, lampAdds, lampLines, lampSum, lampWeight, landmarkAt, landmarks, line, matrix, nx, nz, offset, own, ownLights, path, phone, phones, placedOf, plain, put, rich, rimLines, row, runLamp, runTones, scale, scene, seats, standard, tones, ux, uz, vec, verticesOf, walk, wears } from "./crowd-shared";
+import { Figure, GLSL, Pose, Rgb, SHOWS, SIDE, STOCK, Seat, Vec, Xyz, at, before, befriended, bounded, carries, faceBound, runPull, compiled, cross3, crowd, crowdOf, dance, declared, dot3, dressLines, figures, figuresOf, hills, hungAt, kept, lampAdds, lampLines, lampSum, lampWeight, landmarkAt, landmarks, line, matrix, nx, nz, offset, own, ownLights, path, phone, phones, placedOf, plain, put, rich, rimLines, row, runLamp, runTones, scale, scene, seats, standard, sub, tones, turned, unit3, ux, uz, vec, verticesOf, walk, wears } from "./crowd-shared";
 // @ts-expect-error -- three ships no types
 import * as THREE from "three";
 import {
-  buildCrowd, CYCLE, figureGeometry, FOLD, FOOT, FORMS, formOfMark, HANG, HIP_X, LEG, MOVES, PART, PLAIN_LEAVES_OUT, RIM, RIM_LEAST, RIM_TO,
-  LIT, HOUSE, HOUSE_LOW, HOUSE_TINT, LAMP_HALF, LAMP_TINT, LAMP_TO, SEAT, SHOULDER_X, SHOULDER_Y, STANDS, TALL, TINTS,
+  BEND, buildCrowd, CYCLE, figureGeometry, FOLD, FOOT, FORMS, formOfMark, HANG, HIP_X, LEG, MOVES, PART, pieces, PLAIN_LEAVES_OUT, RIG, RIM, RIM_LEAST, RIM_TO, ROUND,
+  LIT, HOUSE, HOUSE_LOW, HOUSE_TINT, LAMP_HALF, LAMP_TINT, LAMP_TO, SEAT, SHOULDER_X, SHOULDER_Y, SITS, STANDS, TALL, TINTS,
 } from "../../../public/world/crowd.js";
 import { DAYBREAK, DEEP, lookAt, newLook } from "../../../public/world/night.js";
 import { height, STAGE, STAGE_COLUMN } from "../../../public/world/ground.js";
@@ -133,15 +133,16 @@ describe("the crowd, as buildCrowd builds it", () => {
     expect(phone.count).toBeGreaterThan(144);
     // A frame's cost goes with the triangles sent to be drawn, so the mesh holds no part that its figure does not wear: an instance
     // of the whole figure sent 1,117 triangles to show 513 of them. Figure by figure, on a desktop and on a phone: its corners are
-    // those of its body and of each part it wears, each once, and every one of them carries the figure's own numbers; its faces are
+    // those of its body and of each part it wears, each once (a corner its own place, mark and normal), and every one of them carries the figure's own numbers; its faces are
     // those parts' faces, every one and no other, between its own corners; and what it wears is drawn before its body, so that a
     // renderer that tests depth first shades nothing of the body that its clothes cover.
-    const key = (x: number, y: number, z: number, m: Vec) => [x, y, z, m.x, m.y, m.z, m.w].join();
+    const key = (x: number, y: number, z: number, m: Vec, n: Xyz) => [x, y, z, m.x, m.y, m.z, m.w, n.x, n.y, n.z].join();
+    const along = (attribute: { getX(i: number): number; getY(i: number): number; getZ(i: number): number }, k: number): Xyz => ({ x: attribute.getX(k), y: attribute.getY(k), z: attribute.getZ(k) });
     for (const [c, list] of [[crowd, figures], [phone, phones]] as const) {
-      const geo = c.mesh.geometry, e = c.each, position = geo.getAttribute("position"), mark = geo.getAttribute("aMark"), index = geo.index;
-      const own = c.figure.getAttribute("position"), marks = c.figure.getAttribute("aMark"), facesOf = new Map<string, string[]>();
+      const geo = c.mesh.geometry, e = c.each, position = geo.getAttribute("position"), mark = geo.getAttribute("aMark"), normal = geo.getAttribute("normal"), index = geo.index;
+      const own = c.figure.getAttribute("position"), marks = c.figure.getAttribute("aMark"), normals = c.figure.getAttribute("normal"), facesOf = new Map<string, string[]>();
       for (let t = 0; t < own.count; t += 3) {
-        const face = [0, 1, 2].map((k) => key(own.getX(t + k), own.getY(t + k), own.getZ(t + k), vec(marks, t + k))).join("|"), piece = `${marks.getY(t)} ${formOfMark(marks.getZ(t))}`;
+        const face = [0, 1, 2].map((k) => key(own.getX(t + k), own.getY(t + k), own.getZ(t + k), vec(marks, t + k), along(normals, t + k))).join("|"), piece = `${marks.getY(t)} ${formOfMark(marks.getZ(t))}`;
         facesOf.set(piece, [...(facesOf.get(piece) ?? []), face]);
       }
       const wornBy = (f: Figure) => [...facesOf.keys()].filter((piece) => { const [bit, form] = piece.split(" ").map(Number); return bit === 0 || carries(f, bit, form); });
@@ -153,7 +154,7 @@ describe("the crowd, as buildCrowd builds it", () => {
       for (const f of list) {
         const from = c.corners[f.i], to = c.corners[f.i + 1], seen = new Set<string>();
         for (let k = from; k < to; k++) {
-          seen.add(key(position.getX(k), position.getY(k), position.getZ(k), vec(mark, k)));
+          seen.add(key(position.getX(k), position.getY(k), position.getZ(k), vec(mark, k), along(normal, k)));
           for (const [name, array, size] of rows) for (let q = 0; q < size; q++) if (geo.getAttribute(name).array[size * k + q] !== array[size * f.i + q]) wrong.numbers += 1;
         }
         if (seen.size !== to - from) wrong.corners += 1;
@@ -162,17 +163,18 @@ describe("the crowd, as buildCrowd builds it", () => {
         for (let t = c.faces[f.i]; t < c.faces[f.i + 1]; t += 3) {
           const ks = [0, 1, 2].map((q) => index.getX(t + q) as number);
           if (!ks.every((k) => k >= from && k < to)) wrong.outside += 1;
-          drawn.push(ks.map((k) => key(position.getX(k), position.getY(k), position.getZ(k), vec(mark, k))).join("|"));
+          drawn.push(ks.map((k) => key(position.getX(k), position.getY(k), position.getZ(k), vec(mark, k), along(normal, k))).join("|"));
           if (mark.getY(ks[0]) === 0) { if (body < 0) body = t; } else last = t;
         }
         if (drawn.sort().join(" ") !== worn.flatMap((piece) => facesOf.get(piece)!).sort().join(" ")) wrong.faces += 1;
         if (body < 0 || last > body) wrong.order += 1;
       }
       expect(wrong).toEqual({ corners: 0, numbers: 0, faces: 0, outside: 0, order: 0 });
-      // So the mesh is the triangles its figures wear, and far fewer corners than three to a triangle.
+      // So the mesh is the triangles its figures wear, and far fewer corners than three to a triangle: under 0.83, with a skirt's
+      // corners at its hips and its knees held twice, once for each band (bandOf); a phone's are 0.82.
       const wornFaces = list.reduce((sum, f) => sum + wornBy(f).reduce((n, piece) => n + facesOf.get(piece)!.length, 0), 0);
       expect(index.count / 3).toBe(wornFaces);
-      expect(position.count).toBeLessThan(0.8 * (index.count / 3));
+      expect(position.count).toBeLessThan(0.83 * (index.count / 3));
     }
   }, 10000);
 
@@ -196,6 +198,33 @@ describe("the crowd, as buildCrowd builds it", () => {
     expect(looked).toBeGreaterThan(10000);
     // To a hundredth of a millimetre: the numbers are single floats of places some tens of metres from the island's middle.
     expect(off).toBeLessThan(1e-5);
+  });
+
+  it("turns each corner's normal as its figure's matrix turns its faces, by that matrix's inverse transpose, and hands three's lights a normal of unit length in the view's space", () => {
+    // The shader's own lines run here: a corner's normal sized across and up as its figure is (aSize.xy) and turned with it (aSize.z),
+    // then into the view's space (normalMatrix) and to unit length. As three turns a normal with a mesh's matrix: by its inverse
+    // transpose, so that a figure drawn broader than it is tall keeps each normal square to its faces. Against the matrix buildCrowd
+    // made of the same numbers, for two views.
+    const from = compiled.vertexShader.indexOf("float normalX ="), lines = compiled.vertexShader.slice(from, compiled.vertexShader.indexOf("#endif", from));
+    expect(lines.split(";").length).toBe(3);
+    const js = lines.replace(/\bfloat\s+/g, "let ").replace(/normalMatrix \* (vec3\((?:[^()]|\([^()]*\))*\))/, "times(normalMatrix, $1)").replace("vNormal = ", "return ");
+    const turnOf = new Function("vec3", "normalize", "times", "objectNormal", "aSize", "normalMatrix", "turnC", "turnS", js) as (...reads: unknown[]) => number[];
+    const vec3 = (...v: number[]) => v, times = (m: number[], v: number[]) => [0, 1, 2].map((r) => m[r] * v[0] + m[3 + r] * v[1] + m[6 + r] * v[2]);
+    const views = [new THREE.Matrix3(), new THREE.Matrix3().getNormalMatrix(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(-0.4, 2.2, 0.1)))];
+    const e = crowd.each, normal = crowd.figure.getAttribute("normal"), want = new THREE.Vector3(), turn = new THREE.Matrix3();
+    let off = 0, longest = 0, looked = 0;
+    for (const f of figures.filter((_, k) => k % 4 === 0)) for (let k = 0; k < normal.count; k += 7) for (const view of views) {
+      const n = { x: normal.getX(k), y: normal.getY(k), z: normal.getZ(k) }, size = row(e.aSize, f.i);
+      const got = turnOf(vec3, unit3, times, n, size, view.elements, Math.cos(size.z), Math.sin(size.z));
+      turn.getNormalMatrix(matrix.fromArray(e.matrix, 16 * f.i));
+      want.set(n.x, n.y, n.z).applyMatrix3(turn).applyMatrix3(view).normalize();
+      off = Math.max(off, Math.abs(got[0] - want.x), Math.abs(got[1] - want.y), Math.abs(got[2] - want.z));
+      longest = Math.max(longest, Math.abs(Math.hypot(...got) - 1));
+      looked += 1;
+    }
+    expect(looked).toBeGreaterThan(10000);
+    expect(off).toBeLessThan(1e-5);
+    expect(longest).toBeLessThan(1e-6);
   });
 
   it("turns each figure the way its seat faces, and hands the island the ground its figures stand: their seats, the blankets they sit on and the aisle", () => {
@@ -326,34 +355,35 @@ describe("the crowd, as buildCrowd builds it", () => {
     crowd.cull(camera);
   });
 
-  it("needs 13 of the 16 vertex attribute slots a WebGL program is sure of, and holds 172 bytes to a corner", () => {
+  it("needs 13 of the 16 vertex attribute slots a WebGL program is sure of, and holds 184 bytes to a corner", () => {
     // WebGL promises a program 16 attribute slots and no more, and a program that asks for a 17th does not link: the crowd would not
     // draw at all on a device that gives only what is promised. What the crowd's own shader declares, a slot each:
     const declared = [...compiled.vertexShader.split("#include <common>")[1].split("#include <")[0].matchAll(/attribute (float|vec[234]|mat[234]) (\w+);/g)]
       .map(([, type, name]) => ({ name, slots: type.startsWith("mat") ? Number(type[3]) : 1 }));
     expect(declared.map((d) => d.name).sort()).toEqual(["aBody", "aCut", "aFig", "aMark", "aPart", "aPlace", "aRise", "aSize", "aTone", "aWear"]);
     // And three's own for a mesh with a colour to each corner: a corner's place, its normal and its colour. three's Lambert vertex
-    // shader reads `normal` whatever the shading (beginnormal_vertex), so a linked program may keep its slot though the flat-shaded
-    // crowd lights no face by it and its geometry carries none.
+    // shader reads `normal` whatever the shading (beginnormal_vertex), so its slot was counted here while the crowd was flat-shaded
+    // and its geometry carried none; smooth-shaded, the crowd lights each face by it, and the count is the same 13.
     expect(compiled.vertexShader).toContain("#include <beginnormal_vertex>");
     expect(THREE.ShaderChunk.beginnormal_vertex).toContain("vec3( normal )");
     const threes = { position: 1, normal: 1, color: 1 };
     const slots = declared.reduce((sum, d) => sum + d.slots, 0) + Object.values(threes).reduce((sum, n) => sum + n, 0);
     expect(slots).toBe(13);
     expect(slots).toBeLessThanOrEqual(16);
-    // The geometry holds what the shader declares, each corner's place and its colour, and nothing else: no normal, no texture
-    // coordinates. Every corner repeats its figure's numbers, which is what one mesh of what is worn costs: 43 numbers, 172 bytes,
-    // the last of them the ground's rise across the figure (aPlace.w), which its legs lean with.
+    // The geometry holds what the shader declares, each corner's place, its normal and its colour, and nothing else: no texture
+    // coordinates. Every corner repeats its figure's numbers, which is what one mesh of what is worn costs: 46 numbers, 184 bytes,
+    // among them the ground's rise across the figure (aPlace.w), which its legs lean with, and the normal's three, 12 bytes more than
+    // the flat-shaded crowd's 172.
     for (const c of [crowd, phone]) {
       const attributes = c.mesh.geometry.attributes as Record<string, { itemSize: number; array: Float32Array; isInstancedBufferAttribute?: boolean }>;
-      expect(Object.keys(attributes).sort()).toEqual([...declared.map((d) => d.name), "position", "color"].sort());
+      expect(Object.keys(attributes).sort()).toEqual([...declared.map((d) => d.name), "position", "normal", "color"].sort());
       expect(Object.values(attributes).every((a) => a.array instanceof Float32Array && !a.isInstancedBufferAttribute)).toBe(true);
-      expect(Object.values(attributes).reduce((sum, a) => sum + 4 * a.itemSize, 0)).toBe(172);
+      expect(Object.values(attributes).reduce((sum, a) => sum + 4 * a.itemSize, 0)).toBe(184);
     }
     // A phone's 150 figures fit a two-byte index, which a desktop's 292 do not.
     expect([phone.mesh.geometry.index.array.constructor.name, crowd.mesh.geometry.index.array.constructor.name]).toEqual(["Uint16Array", "Uint32Array"]);
     expect(phone.mesh.geometry.getAttribute("position").count).toBeLessThanOrEqual(65535);
-    expect(Object.keys(figureGeometry().attributes).sort()).toEqual(["aMark", "position"]);
+    expect(Object.keys(figureGeometry().attributes).sort()).toEqual(["aMark", "normal", "position"]);
   });
 
   it("is lit by the sky, the key light and its own steady lights, by no point light and never by a beam, and hides nothing: a solid Lambert material that three's own fragment shader draws, the crowd's lines added", () => {
@@ -363,8 +393,9 @@ describe("the crowd, as buildCrowd builds it", () => {
     expect(material.isMeshLambertMaterial).toBe(true);
     expect([material.transparent, material.opacity, material.depthWrite, material.depthTest, material.blending]).toEqual([false, 1, true, true, THREE.NormalBlending]);
     expect([material.emissive.getHex(), material.map, material.emissiveMap, material.lightMap, material.envMap, material.alphaMap]).toEqual([0, null, null, null, null, null]);
-    // A corner's colour is its figure's numbers for its top, which the shader turns into a colour on every face (below).
-    expect([material.fog, material.flatShading, material.vertexColors, material.side]).toEqual([true, true, true, THREE.FrontSide]);
+    // A corner's colour is its figure's numbers for its top, which the shader turns into a colour on every face (below); and the light
+    // rounds over its faces from each corner's normal, smooth-shaded.
+    expect([material.fog, material.flatShading, material.vertexColors, material.side]).toEqual([true, false, true, THREE.FrontSide]);
     // main.js sets the mesh's render order, after the rig's (main.test.ts); buildCrowd leaves it alone.
     expect(crowd.mesh.renderOrder).toBe(0);
     // The fragment shader is three's own but for the crowd's lines, each once: put back what each replaced and it is three's.
@@ -374,10 +405,10 @@ describe("the crowd, as buildCrowd builds it", () => {
     let depth = 0, to = from;
     for (; to < lines.length; to++) { depth += lines[to].trim().startsWith("#if") ? 1 : lines[to].trim() === "#endif" ? -1 : 0; if (depth === 0) break; }
     const unlit = [...lines.slice(0, from), ...lines.slice(to + 1)].join("\n"), sky = "#include <lights_fragment_end>\nreflectedLight.indirectDiffuse *= uSky;";
-    for (const part of [declared, dressLines, unlit, sky, ownLights]) expect(compiled.fragmentShader.split(part)).toHaveLength(2);
+    for (const part of [declared, dressLines, faceBound, unlit, sky, ownLights]) expect(compiled.fragmentShader.split(part)).toHaveLength(2);
     const gap = STOCK.split("#include <envmap_fragment>")[1].split("#include <opaque_fragment>")[0];
     expect(compiled.fragmentShader.replace(`#include <common>\n${declared}`, "#include <common>").replace(`#include <color_fragment>${dressLines}`, "#include <color_fragment>")
-      .replace(unlit, "#include <lights_fragment_begin>").replace(sky, "#include <lights_fragment_end>").replace(ownLights, gap)).toBe(STOCK);
+      .replace(`#include <normal_fragment_begin>${faceBound}`, "#include <normal_fragment_begin>").replace(unlit, "#include <lights_fragment_begin>").replace(sky, "#include <lights_fragment_end>").replace(ownLights, gap)).toBe(STOCK);
     // So no point light of the scene's lights a figure: not the stage light, which swings with the bass (audio.js mappings), nor the
     // flame. A three that wrote its point lights' loop otherwise would make the crowd refuse to build, not light it unseen.
     expect(begin).toContain("pointLights[");
@@ -385,13 +416,20 @@ describe("the crowd, as buildCrowd builds it", () => {
     expect(compiled.fragmentShader).not.toContain("NUM_POINT_LIGHTS");
     // What the crowd's own lines read and write. Names a line declares are its own; the rest are read from outside.
     const ownNames = (lines: string) => new Set([...lines.matchAll(/\b(?:float|vec[234])\s+([^;]+);/g)].flatMap((m) => m[1].split(/,(?![^(]*\))/).map((d) => d.trim().split(/\s|=/)[0])));
-    const language = ["abs", "atan", "clamp", "dot", "else", "float", "floor", "fract", "fwidth", "if", "length", "mat3", "max", "mix", "normalize", "pow", "sin", "smoothstep", "sqrt", "vec2", "vec3", "vec4"];
+    const language = ["abs", "atan", "clamp", "cross", "dFdx", "dFdy", "dot", "else", "float", "floor", "fract", "fwidth", "if", "length", "mat3", "max", "mix", "normalize", "pow", "sin", "smoothstep", "sqrt", "vec2", "vec3", "vec4"];
     const reads = (lines: string) => { const own = ownNames(lines); return [...new Set([...lines.replace(/\.[xyzwrgb]+\b/g, "").matchAll(/(?<![.\w])[A-Za-z_]\w*/g)].map((m) => m[0]))].filter((name) => !own.has(name) && !language.includes(name)).sort(); };
     const writes = (lines: string) => { const own = ownNames(lines); return [...new Set([...lines.matchAll(/(?:^|[;{}]\s*|\)\s+)([A-Za-z_]\w*)(?:\.[xyzwrgb]+)?\s*[-+*/]?=(?!=)/gm)].map((m) => m[1]).filter((name) => !own.has(name)))].sort(); };
     // The rim reads of the crowd's uniforms only its own two: no beat, no dance, no rise and no sit; of three's, the face's normal, the
     // way to the eye and the view's matrix, and so no light of the scene's. The stage's light and the house lights read their own
     // three, and the face's colour. Each only adds to the light the face sends out.
     expect(reads(rimLines)).toEqual(["normal", "outgoingLight", "uRim", "uStage", "vViewPosition", "viewMatrix"]);
+    // The bound on each face's normal reads the normal and how the face's place changes across the pixels, and writes the normal
+    // alone; three's lights and the crowd's own read it after.
+    expect(reads(faceBound)).toEqual(["normal", "vViewPosition"]);
+    expect(writes(faceBound)).toEqual(["normal"]);
+    expect(faceBound).toContain("vec3 ownWay = normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition)));");
+    expect(faceBound).toContain("float agrees = dot(normal, ownWay);");
+    expect(faceBound.trim().endsWith("normal = normalize(normal + pulled * ownWay);")).toBe(true);
     expect(writes(rimLines)).toEqual(["outgoingLight"]);
     expect(rimLines).toContain("outgoingLight += rimLit * vec3(");
     expect(reads(lampLines)).toEqual(["diffuseColor", "normal", "outgoingLight", "uHouse", "uLamp", "uLit", "vViewPosition", "viewMatrix"]);
@@ -421,13 +459,13 @@ describe("the crowd, as buildCrowd builds it", () => {
     // A top's pattern reads what the vertex shader handed it and writes the face's colour, and nothing else: it lights nothing.
     expect(reads(dressLines)).toEqual(["diffuseColor", "vColor", "vDress", "vSecond"]);
     expect(writes(dressLines)).toEqual(["diffuseColor"]);
-    // What the crowd adds to the vertex shader writes a vertex's place, its colour and what the fragment shader draws a pattern from,
-    // and nothing else.
+    // What the crowd adds to the vertex shader writes a vertex's place, its normal, its colour and what the fragment shader draws a
+    // pattern from, and nothing else.
     const after = compiled.vertexShader.split("#include <fog_vertex>")[1].split("}")[0];
     expect(after.trim()).toBe("vDress.xyz = position;");
     const written = [...`${dance}\n${tones}`.matchAll(/(?:^|[;{}]\s*|\)\s+)([A-Za-z_]\w*)(?:\.[xyzwrgb]+)?\s*[-+*/]?=(?!=)/gm)].map((m) => m[1]);
     const names = new Set([...`${dance}\n${tones}`.matchAll(/\b(?:float|bool)\s+([^;]+);/g)].flatMap((m) => m[1].split(/,(?![^(]*\))/).map((d) => d.trim().split(/\s|=/)[0])));
-    expect([...new Set(written.filter((name) => !names.has(name)))].sort()).toEqual(["transformed", "vColor", "vDress", "vSecond"]);
+    expect([...new Set(written.filter((name) => !names.has(name)))].sort()).toEqual(["objectNormal", "transformed", "vColor", "vDress", "vSecond"]);
   });
 
   it("tests, for each figure, a sphere that holds every corner it wears however it moves, and draws the crowd for a camera that has only a figure's edge in view", () => {
@@ -697,6 +735,90 @@ describe("the figure, as figureGeometry builds it", () => {
     expect(bits.reduce((sum, b) => sum + b, 0)).toBeLessThan(2 ** 24);
   });
 
+  it("rounds the light over a figure from a normal of unit length at each corner: one at each place on its head, its arms, its legs and its body, and an edge only where a thing has one, at a hat's brim and a pack's corners", () => {
+    const degrees = (a: ArrayLike<number>, b: ArrayLike<number>) => (Math.acos(Math.max(-1, Math.min(1, a[0] * b[0] + a[1] * b[1] + a[2] * b[2]))) * 180) / Math.PI;
+    const place = (piece: { position: Float32Array }, k: number) => [0, 1, 2].map((j) => Math.round(piece.position[3 * k + j] * 1e6)).join();
+    const normalAt = (piece: { normal: Float32Array }, k: number) => piece.normal.subarray(3 * k, 3 * k + 3);
+    for (const c of [crowd, phone]) {
+      // Every corner carries a normal, a direction and nothing more: of unit length, in the figure and in the crowd's mesh.
+      for (const normal of [c.figure.getAttribute("normal"), c.mesh.geometry.getAttribute("normal")]) {
+        let most = 0;
+        for (let k = 0; k < normal.count; k++) most = Math.max(most, Math.abs(Math.hypot(normal.getX(k), normal.getY(k), normal.getZ(k)) - 1));
+        expect(most).toBeLessThan(1e-6);
+      }
+      // The head, each arm and its hand, each leg, and the torso with its shoulders are each round all over: at every place on one
+      // of them, every face that meets there takes one normal, so the light rounds over it and shows no edge. The faces beside each
+      // other on them turn from each other by less than a tube's crease (ROUND), and no corner's normal leans 90° from a face of its
+      // own, which would light that face from behind.
+      const body = pieces(c.figure, 0, 0), faces = body.index.length / 3;
+      const own = Array.from({ length: faces }, (_, t) => unit3(cross3(sub(...[1, 0].map((d) => [0, 1, 2].map((j) => body.position[3 * body.index[3 * t + d] + j])) as [number[], number[]]),
+        sub(...[2, 0].map((d) => [0, 1, 2].map((j) => body.position[3 * body.index[3 * t + d] + j])) as [number[], number[]]))));
+      for (const rig of [RIG.HEAD, RIG.ARM_L, RIG.ARM_R, RIG.LEG, RIG.BODY]) {
+        const normals = new Map<string, Set<string>>(), edges = new Map<string, number[]>();
+        let leans = 0;
+        for (let t = 0; t < faces; t++) {
+          const corners = [0, 1, 2].map((d) => body.index[3 * t + d]);
+          if (body.mark[4 * corners[0]] !== rig) continue;
+          for (const [d, k] of corners.entries()) {
+            const at = place(body, k);
+            if (!normals.has(at)) normals.set(at, new Set());
+            normals.get(at)!.add([...normalAt(body, k)].join());
+            leans = Math.max(leans, degrees(normalAt(body, k), own[t]));
+            const edge = [at, place(body, corners[(d + 1) % 3])].sort().join(" ");
+            if (!edges.has(edge)) edges.set(edge, []);
+            edges.get(edge)!.push(t);
+          }
+        }
+        expect([c === crowd, rig, Math.max(...[...normals.values()].map((n) => n.size))]).toEqual([c === crowd, rig, 1]);
+        const turns = [...edges.values()].filter((list) => list.length === 2).map(([s, t]) => degrees(own[s], own[t]));
+        expect(turns.length).toBeGreaterThan(20);
+        expect(Math.max(...turns)).toBeLessThan((ROUND * 180) / Math.PI);
+        expect(leans).toBeLessThan(90);
+      }
+      // A hat's brim has an edge at its rim, flat or a cowboy hat's curled one (made by the crease, CREASE, for its faces are of no
+      // group): at each place round its rim the faces of the brim and of the rim meet with a normal each, nearly square to each other,
+      // as a rim's faces are. And a pack has an edge at each of its corners: three normals at each, square to each other.
+      for (const form of [0, 1]) {
+        const brim = pieces(c.figure, PART.BRIM, form), normals = new Map<string, number[][]>();
+        const reach = Math.max(...Array.from({ length: brim.position.length / 3 }, (_, k) => Math.hypot(brim.position[3 * k], brim.position[3 * k + 2]) * (brim.position[3 * k + 2] > 0 ? 1 : 0)));
+        for (let k = 0; k < brim.position.length / 3; k++) {
+          const z = brim.position[3 * k + 2], x = brim.position[3 * k];
+          if (z > 0 && Math.abs(x) < 1e-6 && Math.hypot(x, z) > reach - 1e-4) {
+            const at = place(brim, k);
+            if (!normals.has(at)) normals.set(at, []);
+            if (!normals.get(at)!.some((n) => n.join() === [...normalAt(brim, k)].join())) normals.get(at)!.push([...normalAt(brim, k)]);
+          }
+        }
+        expect(normals.size).toBe(2);
+        for (const list of normals.values()) {
+          expect(list).toHaveLength(2);
+          expect(degrees(list[0], list[1])).toBeGreaterThan(75);
+        }
+      }
+      // And on every piece of the figure, worn or carried, no corner's normal leans FACING or more from a face of its own: where the
+      // crease joins faces round a bend whose mean would face away from one of them, that face leaves the surface (smoothed).
+      const position = c.figure.getAttribute("position"), normals = c.figure.getAttribute("normal");
+      let furthest = 0;
+      for (let t = 0; t < position.count; t += 3) {
+        const corner = (k: number) => [position.getX(k), position.getY(k), position.getZ(k)], way = cross3(sub(corner(t + 1), corner(t)), sub(corner(t + 2), corner(t)));
+        if (!(Math.hypot(...way) > 1e-12)) continue;
+        for (let k = t; k < t + 3; k++) furthest = Math.max(furthest, degrees([normals.getX(k), normals.getY(k), normals.getZ(k)], unit3(way)));
+      }
+      expect(furthest).toBeLessThan(80);
+      const pack = pieces(c.figure, PART.PACK, 0), corners = new Map<string, number[][]>();
+      for (let k = 0; k < pack.position.length / 3; k++) {
+        const at = place(pack, k);
+        if (!corners.has(at)) corners.set(at, []);
+        if (!corners.get(at)!.some((n) => n.join() === [...normalAt(pack, k)].join())) corners.get(at)!.push([...normalAt(pack, k)]);
+      }
+      expect(corners.size).toBe(8);
+      for (const list of corners.values()) {
+        expect(list).toHaveLength(3);
+        for (const [a, b] of [[0, 1], [1, 2], [0, 2]]) expect(Math.abs(degrees(list[a], list[b]) - 90)).toBeLessThan(1e-3);
+      }
+    }
+  });
+
   it("is 3,534 triangles on a desktop and 2,263 on a phone, a cup and every form of every part among them, whose figure leaves out five parts and keeps the rest, and a crowd draws of them only what its figures wear", () => {
     const lean = figureGeometry(true);
     expect([geo.index, lean.index]).toEqual([null, null]);
@@ -783,6 +905,272 @@ describe("the figure, as figureGeometry builds it", () => {
 });
 
 describe("the crowd's shader", () => {
+  it("turns each corner's normal as it moves the faces round it, on every part a figure wears, standing and seated, and lights no face from behind once each is bound to its own way", () => {
+    // Where the dance moves a figure's faces, it turns the normal at each corner with them, and tips it as it stretches them (the
+    // cofactor); a skirt's it takes from its rings as it moves them. Measured against the faces themselves as the dance moves them,
+    // which owe nothing to the shader's normals: at each corner, the mean of their own normals at its place, each weighed by its angle
+    // there, as figureGeometry weighs them, and across a skirt's ring only where the dance has not folded its bands apart past EDGE.
+    // Every tenth figure of each tier, and of every form of every part, wearers that take in each way the crowds pose it (below),
+    // dancing, risen, held still and seated, at two beats; a figure the gathering seats sits in all of them. A coat's tail, the
+    // skirt's second form, is measured apart from a skirt. The sample took a coat's tail on one wearer of each tier, one the
+    // gathering seats, until a review sat coat wearers who stand: then 8.6 % of a seated coat's area leaned over 30 degrees, where
+    // its bound was 0.5 %. Widened, it takes in so many more crowns and coats that a crown raised the wrong way, and a coat cut
+    // lower at the hips, no longer broke their bounds, until they were held closer (below).
+    const degrees = (a: number[], b: number[]) => (Math.acos(Math.max(-1, Math.min(1, a[0] * b[0] + a[1] * b[1] + a[2] * b[2]))) * 180) / Math.PI;
+    // unit3 and sub, written out for three numbers, as the test takes them tens of millions of times.
+    const unitOf = (a: number[]) => { const l = Math.hypot(a[0], a[1], a[2]); return [a[0] / l, a[1] / l, a[2] / l]; }, minus = (a: number[], b: number[]) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+    const poses: Omit<Pose, "beat">[] = [{ dance: 1.6 }, { dance: 1.6, rise: 1 }, { dance: 1.6, still: 1, rising: 0 }, { dance: 1.2, sit: 1 }];
+    // The build's edge (CREASE) and the bound to a face's own way (FACING), in degrees, written here apart from crowd.js.
+    const EDGE = 80, BOUND = 80;
+    const RIGS: Record<number, string> = { [RIG.HEAD]: "head", [RIG.ARM_L]: "arms", [RIG.ARM_R]: "arms", [RIG.BODY]: "body", [RIG.FOOT]: "feet", [RIG.LEG]: "legs" };
+    const NAMES = Object.fromEntries(Object.entries(PART).map(([name, bit]) => [bit, name === "TAIL2" ? "TAIL" : name])) as Record<number, string>, COAT = (FORMS.SKIRT as string[]).indexOf("coat");
+    type Tally = { area: number; over30: number; over60: number; inverted: number; askew: number; leans: number[]; behind: number; furthest: number };
+    const tallies = new Map<string, Tally>(), knees: Record<string, number[]> = { standing: [], seated: [] }, misplaced = new Set<string>();
+    const tally = (key: string) => { if (!tallies.has(key)) tallies.set(key, { area: 0, over30: 0, over60: 0, inverted: 0, askew: 0, leans: [], behind: 0, furthest: 0 }); return tallies.get(key)!; };
+    for (const [c, list, tier] of [[crowd, figures, "desktop"], [phone, phones, "phone"]] as const) {
+      const kit = new Map<string, ReturnType<typeof pieces> & { of: number[]; surfaces: number; corners: Parameters<typeof put>[1][]; normalOf: Float32Array[] }>();
+      const pieceOf = (bit: number, form: number) => {
+        const key = `${bit} ${form}`;
+        if (!kit.has(key)) {
+          const piece = pieces(c.figure, bit, form), surface = new Map<string, number>();
+          const of = Array.from({ length: piece.position.length / 3 }, (_, k) => {
+            const place = [...[0, 1, 2].map((j) => Math.round(piece.position[3 * k + j] * 1e6)), ...piece.normal.subarray(3 * k, 3 * k + 3)].join();
+            if (!surface.has(place)) surface.set(place, surface.size);
+            return surface.get(place) as number;
+          });
+          // And each corner as put takes it, with its normal, made once for every figure and pose.
+          const m = piece.mark, corners = of.map((_, k) => ({ x: piece.position[3 * k], y: piece.position[3 * k + 1], z: piece.position[3 * k + 2], mark: { x: m[4 * k], y: m[4 * k + 1], z: m[4 * k + 2], w: m[4 * k + 3] } }));
+          kit.set(key, { ...piece, of, surfaces: surface.size, corners, normalOf: of.map((_, k) => piece.normal.subarray(3 * k, 3 * k + 3)) });
+        }
+        return kit.get(key)!;
+      };
+      const wornBy = (f: Figure) => [[0, 0], ...Object.entries(FORMS).flatMap(([name, forms]) => forms.map((_, form) => [PART[name as keyof typeof PART], form])),
+        ...Object.entries(PART).filter(([name]) => !(name in FORMS)).map(([, bit]) => [bit, 0])].filter(([bit, form]) => bit === 0 || carries(f, bit, form));
+      // Every tenth figure of the tier's crowd, and, of every form of every part worn in it and in the three shows' crowds of the tier
+      // (SHOWS), the wearers that take in each way the crowds pose it: one the gathering seats and one it does not, who sits only as
+      // the crowd does; one of each way of sitting (SITS); and those on the ground that falls furthest and rises furthest ahead of
+      // their seats (aFig.w) and across them (aPlace.w). Each form's wearers are counted across the crowds, and taken from the
+      // tier's own crowd first. The shows' crowds are drawn with the tier's own figure.
+      const looked = list.filter((_, i) => i % 10 === 0), pool = [...list], wearers = new Map<string, Figure[]>();
+      for (const show of SHOWS) {
+        const other = show[tier].figure.getAttribute("position").array as Float32Array, own = c.figure.getAttribute("position").array as Float32Array;
+        expect(other.length === own.length && other.every((v, k) => v === own[k])).toBe(true);
+        pool.push(...figuresOf(show[tier]));
+      }
+      for (const f of pool) for (const w of wornBy(f)) (wearers.get(w.join()) ?? wearers.set(w.join(), []).get(w.join())!).push(f);
+      const kinds = (f: Figure) => [`seated ${f.fig.x > 0.5}`, `sits ${SITS[Math.floor(f.wear.y / 262144)]}`], take = (f?: Figure) => { if (f && !looked.includes(f)) looked.push(f); };
+      for (const of of wearers.values()) {
+        for (const kind of new Set(of.flatMap(kinds))) if (!of.some((f) => looked.includes(f) && kinds(f).includes(kind))) take(of.find((f) => kinds(f).includes(kind)));
+        for (const by of [(f: Figure) => f.fig.w, (f: Figure) => f.place!.w]) {
+          const sorted = [...of].sort((a, b) => by(a) - by(b));
+          take(sorted[0]); take(sorted[sorted.length - 1]);
+        }
+      }
+      for (const f of looked) for (const pose of poses) for (const beat of [0.3, 0.3 + CYCLE / 2]) for (const [bit, form] of wornBy(f)) {
+        const piece = pieceOf(bit, form), n = piece.corners.length, at: number[][] = [], normals: number[][] = [], posed = { ...pose, beat };
+        if (n === 0) continue;
+        for (let k = 0; k < n; k++) {
+          const q = put(f, piece.corners[k], posed, piece.normalOf[k]);
+          at.push([q.x, q.y, q.z]); normals.push(unitOf([turned.x, turned.y, turned.z]));
+          // And the dance that turns no normal, which put runs when handed none (runPlace), places the corner just there.
+          const p = put(f, piece.corners[k], posed);
+          if (p.x !== at[k][0] || p.y !== at[k][1] || p.z !== at[k][2]) misplaced.add(`${tier} ${f.i} ${bit} ${form}`);
+        }
+        // A skirt's faces and a coat's are each of a band of it (bandOf, aMark.w), and at a ring between two bands a corner is of its
+        // own band's faces, and of the other's where the dance has not folded those from its own by EDGE or more: there the build would
+        // keep an edge (CREASE).
+        const bandOf = (k: number) => (piece.mark[4 * k] === RIG.SKIRT ? piece.mark[4 * k + 3] : 0);
+        const faced = Array.from({ length: piece.surfaces }, () => new Map<number, number[]>()), ways: (number[] | null)[] = [], areas: number[] = [];
+        for (let t = 0; t < piece.index.length; t += 3) {
+          const k = [0, 1, 2].map((d) => piece.index[t + d]), normal = cross3(minus(at[k[1]], at[k[0]]), minus(at[k[2]], at[k[0]])), area = Math.hypot(normal[0], normal[1], normal[2]);
+          ways.push(area > 1e-9 ? normal.map((v) => v / area) : null); areas.push(area / 2);
+          if (!(area > 1e-9)) continue;
+          for (let d = 0; d < 3; d++) {
+            const u = unitOf(minus(at[k[(d + 1) % 3]], at[k[d]])), v = unitOf(minus(at[k[(d + 2) % 3]], at[k[d]])), angle = Math.acos(Math.max(-1, Math.min(1, u[0] * v[0] + u[1] * v[1] + u[2] * v[2])));
+            const sums = faced[piece.of[k[d]]], band = bandOf(k[d]);
+            if (!sums.has(band)) sums.set(band, [0, 0, 0]);
+            for (let j = 0; j < 3; j++) sums.get(band)![j] += (angle * normal[j]) / area;
+          }
+        }
+        const placeOf = (q: number) => {
+          const sums = faced[piece.of[q]], own = sums.get(bandOf(q));
+          if (!own || !(Math.hypot(...own) > 1e-9)) return null;
+          const mean = [...own];
+          for (const [band, sum] of sums) if (band !== bandOf(q) && Math.hypot(...sum) > 1e-9 && degrees(unit3(own), unit3(sum)) < EDGE) for (let j = 0; j < 3; j++) mean[j] += sum[j];
+          return unit3(mean);
+        };
+        const places = Array.from({ length: n }, (_, q) => placeOf(q));
+        const seated = f.fig.x > 0.5 || (pose.sit ?? 0) > 0 ? "seated" : "standing";
+        for (let t = 0; t < ways.length; t++) {
+          const way = ways[t];
+          if (!way) continue;
+          const k = [0, 1, 2].map((d) => piece.index[3 * t + d]), part = bit === 0 ? RIGS[piece.mark[4 * k[0]]] : bit === PART.SKIRT && form === COAT ? "COAT" : NAMES[bit], s = tally(`${part} ${seated}`), area = areas[t];
+          s.area += area;
+          for (const q of k) {
+            const place = places[q], lean = place ? degrees(normals[q], place) : 0;
+            s.leans.push(lean);
+            if (part === "legs" && Math.abs(piece.position[3 * q + 1] - LEG / 2) < 1e-4) knees[seated].push(lean);
+            if (lean > 30) s.over30 += area / 3;
+            if (lean > 60) s.over60 += area / 3;
+          }
+          const mean = unitOf([0, 1, 2].map((j) => normals[k[0]][j] + normals[k[1]][j] + normals[k[2]][j]));
+          if (dot3(way, mean) < 0) s.inverted += area;
+          // And askew: the share of it whose corners' mean leans more than 60 degrees from the face itself, which the moved faces' own
+          // normals, joined only where the build would join them (EDGE), give none of on any part.
+          if (degrees(mean, way) > 60) s.askew += area;
+          // And as the fragment shader bounds each to the face's own way (FACE_BOUND), at its corners and so all across it.
+          const kept = k.map((q) => bounded(normals[q], way));
+          if (dot3(way, unitOf([0, 1, 2].map((j) => kept[0][j] + kept[1][j] + kept[2][j]))) < 0) s.behind += area;
+          s.furthest = Math.max(s.furthest, ...kept.map((v) => degrees(v, way)));
+        }
+      }
+    }
+    // Each part, standing and seated: the share of its faces' area whose corners lean more than 30 and more than 60 degrees from their
+    // faces, the share of it whose corners' mean faces away from the face itself (lit from behind, as the shader hands them on), and
+    // the lean of half its corners, of all but one in twenty and of all but one in a hundred. On every part but a seated figure's legs,
+    // a skirt and a coat's tail, under 0.5 % leans 30 degrees, none leans 60 and none faces away; half lean under 4 degrees (the feet's
+    // under 5, as the ground's lean shears them, and the hoop's under 8, as a shear tips it, or seated on sloping ground 10), all but
+    // one in twenty under 20 and all but one in a hundred under 25. The head's, the body's, the poncho's and the crown's are held
+    // closer, as their stretches tip them: an afro puffed from its hairline, broad or narrow shoulders, a shawl raised from its hem
+    // and a crown raised from its foot (aCut.z), each by its cofactor. Here the head's one in a hundred leaned 15.9 degrees, the
+    // body's 9.9, the poncho's one in twenty 8.6 and the crown's one in a hundred 7.4, or 17.7 seated; tipped the wrong way, or not
+    // at all, they leaned 25.4, 14.7, 11.5, and 22.5 or 23.7. A coat's tail, seated, is 3.6 % over 30 degrees and 0.20 % over 60,
+    // and leans 5.8 degrees at half its corners, 25.5 at all but one in twenty and 38.6 at all but one in a hundred, most of it where
+    // its wearer sits cross-legged, on level ground or not; standing, 2.0, 23.5 and 25.1, and half its corners leaned 3.3 with its
+    // ring at the hips cut 3 cm lower, into the thighs. A seated knee folds the back of a leg into itself, and a lap and a short
+    // hem fold a skirt so (crowd.js FACE_BOUND), where the faces either side of a corner face apart:
+    // there it is 8.8 % over 30 degrees, 2.7 % over 60 and 1.84 % lit from behind on the legs (9.5 and 48.0 degrees), 6.9, 1.77 and
+    // 0.35 % on a seated skirt (6.3 and 38.4), and 0.62, 0.13 and 0.10 % on a standing one, whose hem a slope lifts over the ring at
+    // the knee (1.9 and 11.6). At 324bf8e, before the shader kept an edge where the seat folds a skirt (BEND), a seated skirt was
+    // 13.5, 2.1 and 1.24 % here (8.2 and 40.2) and a seated coat's tail 4.7, 0.51 and 1.64 % (5.9 and 28.1). On the sample this
+    // test took before, of every tenth figure and the first to wear each form: before the shader took a skirt's normals from its
+    // rings and the knee's from both its bones, 46.5, 16.6 and 11.9 % on a seated skirt or coat and 12.8, 3.0 and 4.6 % on seated
+    // legs; and with the way round a ring found 0.05 to either side of a corner, not ASIDE, 9.0, 2.91 and 0.35 % (5.9 and 40.9) on a
+    // seated skirt, where ASIDE gave 5.9, 1.85 and 0.35 %.
+    const bound = (key: string) => ({
+      "legs seated": [10, 3, 2.5, 11, 52, 135], "SKIRT seated": [7.5, 2.5, 0.4, 7, 40, 85], "SKIRT standing": [1, 0.5, 0.25, 3, 14, 70],
+      "COAT seated": [4.5, 0.5, 0, 7, 28, 42], "COAT standing": [0.5, 0, 0, 3, 25, 28], "HOOP seated": [0.5, 0, 0, 10, 22, 25], "HOOP standing": [0.5, 0, 0, 8, 20, 25],
+      "CROWN seated": [0.5, 0, 0, 4, 20, 20], "CROWN standing": [0.5, 0, 0, 4, 20, 12],
+    })[key] ?? (key.startsWith("head") ? [0.5, 0, 0, 4, 20, 20] : key.startsWith("body") ? [0.5, 0, 0, 4, 20, 11] : key.startsWith("PONCHO") ? [0.5, 0, 0, 4, 10, 25]
+      : [0.5, 0, 0, key.startsWith("feet") ? 5 : 4, 20, 25]);
+    // How much of each is askew, its corners' mean more than 60 degrees from the face, which the moved faces give none of. A corner
+    // shared across a fold the seat makes lights the faces either side of it as neither faces: at 324bf8e, before the shader kept an
+    // edge there, 12.1 % of a seated skirt's area here was askew, 0.28 % of a standing one's and 6.0 % of a seated coat's tail, and a
+    // lap, which faces up, was lit as if it faced forward and down, so that the thighs showing through it read as pale lines; now
+    // 1.40, 0.11 and 0.08 %. A seated knee folds the back of a leg into itself (12.4 %). The hoop's few sides (2.5 %, standing) and
+    // the rider's limbs (0.08 %) are askew where a face is a sliver across its piece's round. And a seated figure on sloping ground
+    // tips with it, and some of what it holds and wears is askew there, and on level ground none of it but the rider's 0.08: a hoop
+    // 10.1 %, a wreath 1.6, a finger 0.78, the rider 0.70 and a crown 0.09.
+    const askew = (key: string) => ({
+      "SKIRT seated": 2, "SKIRT standing": 0.25, "COAT seated": 0.25, "legs seated": 13, "HOOP seated": 11, "HOOP standing": 3, "WREATH seated": 2, "FINGER seated": 1,
+      "RIDER seated": 1, "RIDER standing": 0.1, "CROWN seated": 0.15,
+    })[key] ?? 0.05;
+    const shares = (leans: number[]) => { const sorted = Float64Array.from(leans).sort(); return (p: number) => sorted[Math.floor(p * (sorted.length - 1))]; };
+    for (const [key, s] of tallies) {
+      const share = shares(s.leans), [over30, over60, inverted, half, most, nearly] = bound(key);
+      expect([key, 100 * s.over30 / s.area <= over30, 100 * s.over60 / s.area <= over60, 100 * s.inverted / s.area <= inverted, share(0.5) < half, share(0.95) < most, share(0.99) < nearly,
+        100 * s.askew / s.area <= askew(key)]).toEqual([key, true, true, true, true, true, true, true]);
+      // And bound to its own way as the fragment shader bounds it, no face of any part is lit from behind, nor by a normal that
+      // leans FACING from it.
+      expect([key, s.behind, s.furthest < BOUND + 0.01]).toEqual([key, 0, true]);
+    }
+    // The knee's ring, cut on the mitre between the thigh and the shin: its normal turns by the mean of the two bones' frames, and
+    // tips as the mitre stretches the ring along the leg (boneL), so a standing figure's knee is as round as the rest of its leg. Here
+    // half its corners leaned 2.5 degrees, all but one in twenty 10.1 and all but one in a hundred 13.3; turned by the thigh's frame
+    // alone they leaned 5.7, 29.3 and 44.3, and not tipped by the stretch 2.5, 11.1 and 17.7. Seated, the knee folds the leg into
+    // itself behind it, and half its corners lean 16.5 degrees; by the thigh's frame alone, 39.1.
+    const standingKnee = shares(knees.standing), seatedKnee = shares(knees.seated);
+    expect(knees.standing.length).toBeGreaterThan(1000);
+    expect(knees.seated.length).toBeGreaterThan(1000);
+    expect([standingKnee(0.5) < 4, standingKnee(0.95) < 12, standingKnee(0.99) < 15, seatedKnee(0.5) < 20]).toEqual([true, true, true, true]);
+    expect([...misplaced]).toEqual([]);
+    // Every part a figure wears is among them, standing and seated: the crown and the beanie's cuff, the brim, the hair, the tails,
+    // the skirt and the coat, the poncho and the hood, the pack and the bag, the rider and what is held up.
+    for (const part of ["head", "arms", "body", "feet", "legs", "CROWN", "BRIM", "HAIR", "TAIL", "SKIRT", "COAT", "PONCHO", "HOOD", "PACK", "RIDER", "FLAG", "POLE", "BALLOON", "FINGER", "WREATH"])
+      for (const seated of ["standing", "seated"]) expect(tallies.has(`${part} ${seated}`)).toBe(true);
+  }, 120000);
+
+  it("bounds each face's normal to within FACING of the face's own way, and leaves alone one that lies within it", () => {
+    // The fragment shader's line that weighs how far it pulls the normal to the face's own way, run for every way the two can agree,
+    // from opposite to the same: what it leaves leans less than FACING from the face, and where they agree within it, nothing moves.
+    const least = Math.cos((80 * Math.PI) / 180), own = [0, 0, 1];
+    let worst = 0;
+    for (let k = 0; k <= 2000; k++) {
+      const agree = -1 + k / 1000, n = [Math.sqrt(Math.max(1 - agree * agree, 0)), 0, agree], kept = bounded(n, own);
+      worst = Math.max(worst, (Math.acos(Math.min(1, kept[2])) * 180) / Math.PI);
+      if (agree >= least + 1e-4) expect(runPull(agree)).toBe(0);
+      else expect(kept[2]).toBeGreaterThan(least - 2e-4);
+    }
+    expect(worst).toBeLessThan(80.01);
+    expect(runPull(-1)).toBeGreaterThan(1);
+  });
+
+  it("lights a skirt's corner from both bands either side of its ring where they fold gently, from its own alone where they fold sharply, and as the dance turned it where its band has no breadth", () => {
+    // The vertex shader's lines that weigh a skirt corner's two bands, each the band of cloth from its ring to the next, square to
+    // the way round the ring (DANCE), run here on bands of the test's own: up, the band above the ring, and down, the one under it.
+    // A corner of the band under the ring (aMark.w, its band) and one of the band above it each take both bands' light where they
+    // fold no further than BEND's first, their own band's alone where they fold past its second, and between, ever less of the
+    // other's; and where its own band has no breadth to be square to, nor the other any share, the corner keeps the normal the
+    // dance turned it to, which it would otherwise lose for none.
+    const lines = dance.split("\n"), from = lines.findIndex((line) => line.includes("float upX = bandUpX / bandUpL"));
+    const to = lines.findIndex((line) => line.includes("if (bandX * bandX + bandY * bandY + bandZ * bandZ > 1e-6)"));
+    expect([from > 0, to > from]).toEqual([true, true]);
+    const run = new Function(...Object.keys(GLSL), `return function (bandUpX, bandUpY, bandUpZ, bandUpL, bandDownX, bandDownY, bandDownZ, bandDownL, ring, aMark, nX, nY, nZ) {\n${
+      lines.slice(from, to + 1).join("\n").replace(/\b(float|bool)\s+/g, "let ")}\nreturn [nX, nY, nZ];\n};`)(...Object.values(GLSL)) as (...v: unknown[]) => number[];
+    const lit = (up: number[], down: number[], ring: number, band: number, normal = [0, 0, 1], upL = 1, downL = 1) =>
+      run(up[0] * upL, up[1] * upL, up[2] * upL, upL, down[0] * downL, down[1] * downL, down[2] * downL, downL, ring, { w: band }, ...normal);
+    // Bands that lean every way, so that each of the three goes into the fold: up, and down turned from it by `deg` about a line
+    // square to it.
+    const up = unit3([0.3, 0.5, 0.81]), aside = unit3(cross3(up, [1, 0, 0]));
+    const turn = (deg: number) => up.map((v, j) => Math.cos((deg * Math.PI) / 180) * v + Math.sin((deg * Math.PI) / 180) * aside[j]);
+    const degrees = (a: number[], b: number[]) => (Math.acos(Math.min(1, dot3(unit3(a), unit3(b)))) * 180) / Math.PI;
+    const [gentle, sharp] = BEND.map((a: number) => (a * 180) / Math.PI);
+    expect([gentle, sharp].map((a) => Math.round(a * 1e9) / 1e9)).toEqual([60, 100]);
+    for (const fold of [0, 30, 59, 70, 80, 90, 101, 140, 180]) {
+      const down = turn(fold), mean = unit3(up.map((v, j) => v + down[j]));
+      // Ring 1, between the band above it (0) and the band under it (1): a corner of band 0 lies under its band, one of band 1 over.
+      const ofAbove = lit(up, down, 1, 0), ofUnder = lit(up, down, 1, 1);
+      expect(ofAbove.every(Number.isFinite) && ofUnder.every(Number.isFinite) && Math.hypot(...ofAbove) > 0.9 && Math.hypot(...ofUnder) > 0.9).toBe(true);
+      if (fold <= gentle) expect([fold, degrees(ofAbove, mean) < 1e-4, degrees(ofUnder, mean) < 1e-4]).toEqual([fold, true, true]);
+      else if (fold >= sharp) expect([fold, degrees(ofAbove, up) < 1e-4, degrees(ofUnder, down) < 1e-4]).toEqual([fold, true, true]);
+      else expect([fold, degrees(ofAbove, up) > 1, degrees(ofAbove, up) < degrees(mean, up) - 1, degrees(ofUnder, down) > 1, degrees(ofUnder, down) < degrees(mean, down) - 1]).toEqual([fold, true, true, true, true]);
+    }
+    // The waist's ring has no band above it, nor the hem's under it (their lengths, 1e9, leave none): their corners take their own.
+    expect(degrees(lit([0, 0, 0], turn(40), 0, 0, [0, 0, 1], 1e9), turn(40))).toBeLessThan(1e-4);
+    expect(degrees(lit(turn(-40), [0, 0, 0], 3, 2, [0, 0, 1], 1, 1e9), turn(-40))).toBeLessThan(1e-4);
+    // A corner whose bands have no breadth (a ring that met the next: each length clamped, 1e-9, over nothing), at the hem or
+    // between two rings, keeps the normal the dance turned it to.
+    expect(lit([0, 0, 0], [0, 0, 0], 3, 2, [0.6, 0.8, 0], 1e-9, 1e9)).toEqual([0.6, 0.8, 0]);
+    expect(lit([0, 0, 0], [0, 0, 0], 1, 0, [0.6, 0.8, 0], 1e-9, 1e-9)).toEqual([0.6, 0.8, 0]);
+    // And the build holds each place of a skirt's ring, and of a coat's, once for each band it edges (bandOf): the hips' and the
+    // knee's rings once for the band over them and once for the band under them, the waist's and the hem's once, so that at a sharp
+    // fold each band's corners are its own to light.
+    for (const c of [crowd, phone]) for (const form of [0, (FORMS.SKIRT as string[]).indexOf("coat")]) {
+      const piece = pieces(c.figure, PART.SKIRT, form), places = new Map<string, Set<number>>(), wrong: string[] = [];
+      for (let k = 0; k < piece.position.length / 3; k++) {
+        const y = piece.position[3 * k + 1], place = [piece.position[3 * k].toFixed(5), y, piece.position[3 * k + 2].toFixed(5)].join();
+        (places.get(place) ?? places.set(place, new Set()).get(place)!).add(piece.mark[4 * k + 3]);
+      }
+      for (const [place, bands] of places) {
+        const y = Number(place.split(",")[1]), ring = y > 0.95 ? 0 : y > 0.6 ? 1 : y > 0.2 ? 2 : 3;
+        if ([...bands].sort().join() !== [Math.max(ring - 1, 0), Math.min(ring, 2)].filter((b, j, all) => all.indexOf(b) === j).join()) wrong.push(`${place}: ${[...bands]}`);
+      }
+      expect([form, places.size > 20, wrong]).toEqual([form, true, []]);
+    }
+    // And the strip lights each from the rings the build made. It reads the heights of the two rings at the top of a skirt and of a
+    // coat's tail, the waist or the ribs and the hips (skirtRingAt's Ly), and sets those under the hips at the figure's own knee and
+    // hem. The two it reads are the build's two highest rings of that piece: read lower than built, a coat's top ring (by 5 cm)
+    // turned its light up to 10.5 degrees and its hips' (by 3 cm) 6.2, with no corner moved.
+    const ly = dance.match(/aboveLy = (\(coat \? [^;]*\));/);
+    expect(ly).not.toBeNull();
+    const heightOf = new Function("coat", "upRing", `return ${ly![1]};`) as (coat: boolean, ring: number) => number;
+    for (const c of [crowd, phone]) for (const [form, coat] of [[0, false], [(FORMS.SKIRT as string[]).indexOf("coat"), true]] as const) {
+      const piece = pieces(c.figure, PART.SKIRT, form), heights = [...new Set(Array.from({ length: piece.position.length / 3 }, (_, k) => Number(piece.position[3 * k + 1].toFixed(4))))];
+      heights.sort((a, b) => b - a);
+      expect([form, heights.length, heightOf(coat, 0), heightOf(coat, 1)]).toEqual([form, 4, heights[0], heights[1]]);
+    }
+  });
+
   it("is written in plain numbers, one to a name, so that it runs here as it stands: no vector, matrix, whole number or loop", () => {
     for (const text of [dance, tones]) expect(text.replace(/\/\*[\s\S]*?\*\//g, "").match(/\b(?:vec[234]|mat[234]|u?int|[iub]vec[234]|for|while|do|struct|void|const|return)\b/g)).toBeNull();
     // And it reads a part of what is passed in by one letter at a time, never two or more, which JavaScript has no word for.
