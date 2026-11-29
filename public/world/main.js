@@ -367,11 +367,11 @@ function start(gl) {
   /* The bears walk their own line at a lively pace, five BEAR_GAP m apart by distance along it (modes.js), and pass the landmarks
      rather than walk through them (path.js). */
   const BEAR_SPEED = 2.5;
-  /* What a walk keeps the walker to (modes.js): within the island's bound, out of the stage's reach, since its platform is solid too, out
-     of the trunk of each tree near it, and out of each bear's reach, whose spots `bearSpots` holds live: the downgrade drops a bear's
-     spot with the bear. */
+  /* What a walk keeps the walker to (modes.js): within the island's bound, out of the reach round the show's stage, which keeps every
+     part of the visitor's bear out of its platform and its era's parts (stage.js reachRound), out of the trunk of each tree near it, and
+     out of each bear's reach, whose spots `bearSpots` holds live: the downgrade drops a bear's spot with the bear. */
   const bearSpots = bears.map((b) => b.g.position);
-  const limits = walkLimits(bearSpots, trees.trunks, TREE_REACH);
+  const limits = walkLimits(bearSpots, trees.trunks, TREE_REACH, stage.reach);
   /* How far the lead bear is along its line. Until the show first plays the bears stand where it is, from the world's first frame
      even if it is already playing; then they set off and keep their own pace while it plays. Under reduced motion they stand at the
      landmark of the song that plays. */

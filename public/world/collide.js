@@ -75,6 +75,31 @@ export function outside(poly, x, z) {
   return inside ? -d : d;
 }
 
+/* An outline of `sides` straight edges round (x, z), counter-clockwise as `hull` gives one: each edge touches the circle `r` m round
+   it at its middle, and one edge's middle stands on the bearing `turn` (rad, the way (sin, cos) points), so a walk straight at the
+   centre from there stops `r` m from it, square to that edge. */
+export function ring(x, z, r, sides, turn = 0) {
+  const out = r / Math.cos(Math.PI / sides);
+  return hull(Array.from({ length: sides }, (_, k) => {
+    const a = turn + ((k + 0.5) * 2 * Math.PI) / sides;
+    return [x + out * Math.sin(a), z + out * Math.cos(a)];
+  }));
+}
+
+/* Moves a walker inside a convex outline (`hull`'s) out to the nearest point of its edge, so a held walk slides along the edge instead
+   of passing in; one on the edge or outside it stays where it is. */
+export function keepOutside(walker, poly) {
+  let d = Infinity, nx = 0, nz = 0;
+  for (let i = 0; i < poly.length; i++) {
+    const [ax, az] = poly[i], [bx, bz] = poly[(i + 1) % poly.length], ex = bx - ax, ez = bz - az, wx = walker.x - ax, wz = walker.z - az;
+    if (ex * wz - ez * wx < 0) return;
+    const t = Math.max(0, Math.min(1, (wx * ex + wz * ez) / (ex * ex + ez * ez || 1))), px = ax + ex * t, pz = az + ez * t;
+    const far = Math.hypot(walker.x - px, walker.z - pz);
+    if (far < d) { d = far; nx = px; nz = pz; }
+  }
+  if (poly.length > 2) { walker.x = nx; walker.z = nz; }
+}
+
 /* Where a landmark stands so the bears' line passes clear of it: at its song's point (x, z) if every point of the line `pts` ([x, z])
    keeps CLEAR outside its outline `poly`, given in its own frame and turned `rot` about the vertical as the landmark is; else at the
    nearest spot where they do, searched on rings 0.25 m apart in 32 directions, the roomiest spot of the first ring that has one. A

@@ -1,7 +1,9 @@
 /* eslint-disable */
 import * as THREE from "three";
+import { reachOver } from "./avatar.js";
 import { buildBand, SIX } from "./band.js";
-import { FACING, height, STAGE, SHELF_Y } from "./ground.js";
+import { hull } from "./collide.js";
+import { FACING, height, PLATFORM_REACH, STAGE, SHELF_Y, STAGE_REACH } from "./ground.js";
 import { mesh, mergeStill } from "./landmarks.js";
 import { eraOn, lineupOn } from "./lineup.js";
 import { BEAMS, buildRig, lampOf } from "./rig.js";
@@ -17,9 +19,9 @@ import { BEAMS, buildRig, lampOf } from "./rig.js";
    one or two drummers, and the organ, the keys, the piano and a singer as its era had them), with their instruments and the stage's
    furniture. */
 
-/* The walk's reach round the stage and the column the third-person camera keeps out of, STAGE_REACH and STAGE_COLUMN, are ground.js's:
-   they follow the platform's edge, the PA stacks', the ballroom's PA's, the hall's deck's and PA's, the Wall's, the arena's truss's
-   and the stadium's wings' outer corners and the tops of the roof, the Wall, the arena's truss and the stadium's roof built here. */
+/* The column the third-person camera keeps out of, STAGE_COLUMN, is ground.js's: it follows the PA stacks', the ballroom's PA's, the
+   hall's deck's and PA's, the Wall's, the arena's truss's and the stadium's wings' outer corners and the tops of the roof, the Wall,
+   the arena's truss and the stadium's roof built here. The walk's reach round the stage is each era's own (reachRound). */
 /* Where the show sounds from: over the platform's centre, 2 m above the shelf, which puts it 0.8 m above the platform's floor (1.2 m
    up); and the way its sound faces: the stage's own. */
 export const STAGE_SOUND = { x: STAGE[0], y: SHELF_Y + 2, z: STAGE[1], facing: [Math.sin(FACING), 0, Math.cos(FACING)] };
@@ -178,6 +180,7 @@ export function buildStage(scene, sun, shadows, panelMat, colors, showDate) {
   still.add(mesh(new THREE.CylinderGeometry(FLOOR_R, 9.5, 2.7, FLOOR_SIDES), wood, 0, -0.15, 0));
   STILL[showDate ? stageOn(showDate).stage : "roof"](still, group, { dark, stone });
   group.add(still);
+  const reach = reachRound(still.children.slice(1), group);
   mergeStill(still);
   for (const m of still.children) { m.castShadow = true; m.receiveShadow = true; }
 
@@ -205,7 +208,56 @@ export function buildStage(scene, sun, shadows, panelMat, colors, showDate) {
     sun.shadow.normalBias = 0.02;
   }
 
-  return { group, panel, light, rig, band, move: band.move, fit: band.fit, lightBand: band.light };
+  return { group, panel, light, rig, band, reach, move: band.move, fit: band.fit, lightBand: band.light };
+}
+
+/* The walk's reach round the stage (modes.js walkLimits): the outline, seen from above, that the visitor's bear's centre keeps out
+   of, so that no part of the bear comes into the stage, from any side and facing any way, standing, walking or turning. It is the
+   convex outline round the platform's reach (ground.js PLATFORM_REACH) and round each of the era's still parts `parts`, as stage.js
+   builds them in the stage's `group`, by the bear's reach at the heights the part stands (avatar.js reachOver): a part that stands
+   under the bear's chest, as the hall's deck and its skirt do, is kept out of by its paws' reach; one that stands as high as its
+   head, as a PA stack, a post or a curtain does, by its nose's; one that hangs over its brow, as the arena's flown PA does, by its
+   head's or its crown's; and one over its head, as a roof is, by none. Each part is taken as its outline seen from above, and the
+   bear's feet as standing as high or as low as the ground does anywhere they could stand while a part is within its reach (ground.js
+   height). Convex, so a walk slides along it and never into a corner of it; where the parts stand back from the platform's edge, as
+   at the front, it is the platform's own. In the world's frame, counter-clockwise, as collide.js's outlines are. */
+export function reachRound(parts, group) {
+  const p = new THREE.Vector3(), each = [];
+  let far = 0;
+  group.updateMatrixWorld(true);
+  for (const part of parts) {
+    const at = part.geometry.getAttribute("position"), feet = [];
+    let low = Infinity, high = -Infinity;
+    for (let i = 0; i < at.count; i++) {
+      p.fromBufferAttribute(at, i).applyMatrix4(part.matrixWorld);
+      feet.push([p.x, p.z]);
+      low = Math.min(low, p.y); high = Math.max(high, p.y);
+      far = Math.max(far, Math.hypot(p.x - STAGE[0], p.z - STAGE[1]));
+    }
+    each.push({ feet, low: low - SHELF_Y, high: high - SHELF_Y });
+  }
+  /* How far over and under the shelf the ground stands where the bear could stand within reach of a part: from the platform's reach
+     out to the furthest part's reach, read every degree round and every quarter metre out. */
+  const out = far + reachOver(-Infinity, Infinity);
+  let rise = -Infinity, dip = -Infinity;
+  for (let k = 0; k < 360; k++) for (let r = STAGE_REACH; r <= out + 0.25; r += 0.25) {
+    const a = (k * Math.PI) / 180, h = height(STAGE[0] + r * Math.sin(a), STAGE[1] + r * Math.cos(a)) - SHELF_Y;
+    rise = Math.max(rise, h); dip = Math.max(dip, -h);
+  }
+  /* The parts by how far the bear reaches at their heights, each reach's parts as one outline; each corner of it carried that far out
+     every way, on a ring of 32 corners whose edges touch the circle of the reach. */
+  const byReach = new Map();
+  for (const { feet, low, high } of each) {
+    const reach = reachOver(low - rise, high + dip);
+    if (reach === 0) continue;
+    if (!byReach.has(reach)) byReach.set(reach, []);
+    byReach.get(reach).push(...feet);
+  }
+  const corners = [...PLATFORM_REACH], k = 1 / Math.cos(Math.PI / 32);
+  for (const [reach, feet] of byReach) for (const [x, z] of hull(feet)) {
+    for (let j = 0; j < 32; j++) corners.push([x + reach * k * Math.sin((j * Math.PI) / 16), z + reach * k * Math.cos((j * Math.PI) / 16)]);
+  }
+  return hull(corners);
 }
 
 /* The two posts, of stone, at the front of the platform: the roof's stage's and the Wall's, each era's first parts. */

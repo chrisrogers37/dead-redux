@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BODY_REACH, CLEAR, enterColumn, hull, keepOut, outside, standClear } from "../../../public/world/collide.js";
+import { BODY_REACH, CLEAR, enterColumn, hull, keepOut, keepOutside, outside, ring, standClear } from "../../../public/world/collide.js";
 
 // keepOut's own tests use any reach (REACH); BODY_REACH (public/world/collide.js) is the one the world keeps a walk from each bear's
 // centre, in either view.
@@ -277,6 +277,68 @@ describe("outside", () => {
     expect(outside(square, 2, 2)).toBeCloseTo(Math.SQRT2, 9);
     expect(outside(square, 0, 0)).toBeCloseTo(-1, 9);
     expect(outside(square, 0.5, -0.2)).toBeCloseTo(-0.5, 9);
+  });
+});
+
+describe("ring", () => {
+  it("draws `sides` straight edges round a point, counter-clockwise, each touching the circle at its middle, one of them square to the bearing it is turned to", () => {
+    for (const turn of [0, 1, -2.5]) {
+      const outline = ring(3, -2, 5, 16, turn);
+      expect(outline).toHaveLength(16);
+      expect(hull(outline)).toEqual(outline);
+      for (const [x, z] of outline) expect(Math.hypot(x - 3, z + 2)).toBeCloseTo(5 / Math.cos(Math.PI / 16), 9);
+      for (let k = 0; k < 64; k++) {
+        const a = turn + (k * Math.PI) / 32, x = 3 + 5 * Math.sin(a), z = -2 + 5 * Math.cos(a);
+        // On or inside it at every bearing, on it where an edge's middle is: every other sixty-fourth of a turn from `turn`.
+        expect(outside(outline, x, z)).toBeLessThanOrEqual(1e-9);
+        if (k % 4 === 0) expect(outside(outline, x, z)).toBeCloseTo(0, 9);
+      }
+    }
+  });
+});
+
+describe("keepOutside", () => {
+  it("moves a walker inside an outline out to the nearest point of its edge, and leaves one on it or outside it where it stands", () => {
+    const square = hull(SQUARE);
+    for (const [x, z, toX, toZ] of [[0.5, 0.2, 1, 0.2], [0, -0.9, 0, -1], [-0.6, 0.7, -0.6, 1], [-0.8, 0.3, -1, 0.3], [0.1, 0, 1, 0], [1, 0.3, 1, 0.3], [3, 2, 3, 2], [1, 1, 1, 1]]) {
+      const walker = { x, z, heading: 0.4 };
+      keepOutside(walker, square);
+      expect(walker.x, `${x}, ${z}`).toBeCloseTo(toX, 9);
+      expect(walker.z, `${x}, ${z}`).toBeCloseTo(toZ, 9);
+      expect(walker.heading).toBe(0.4);
+    }
+  });
+
+  // A step that takes a walker round a corner can move it more than the step: it goes to the nearest point of the next edge, no
+  // further from where it stepped to than the edge it left, so at most twice the step; round an eighth of a turn, as here, 1.2
+  // times it.
+  it("slides a held walk along an outline's edge and round its corners instead of through it, never inside it and never moving more than twice a step", () => {
+    const outline = ring(0, 0, 4, 8, 0.3), step = 0.2;
+    let most = 0;
+    for (let k = 0; k < 16; k++) {
+      // From 10 m off, at a point 1.5 m to one side of the middle: the walk meets the edge, slides along it, and goes on past it.
+      const a = (k * Math.PI) / 8, heading = Math.atan2(Math.sin(a), Math.cos(a)), fx = -Math.sin(heading), fz = -Math.cos(heading);
+      const walker = { x: 10 * Math.sin(a) - 1.5 * fz, z: 10 * Math.cos(a) + 1.5 * fx, heading };
+      let met = Infinity;
+      for (let f = 0; f < 150; f++) {
+        const was = { x: walker.x, z: walker.z };
+        walker.x += fx * step; walker.z += fz * step;
+        keepOutside(walker, outline);
+        expect(outside(outline, walker.x, walker.z)).toBeGreaterThanOrEqual(-1e-9);
+        most = Math.max(most, Math.hypot(walker.x - was.x, walker.z - was.z));
+        met = Math.min(met, outside(outline, walker.x, walker.z));
+      }
+      expect(met).toBeCloseTo(0, 9);
+      expect(walker.x * fx + walker.z * fz).toBeGreaterThan(4 / Math.cos(Math.PI / 8));
+    }
+    expect(most).toBeLessThanOrEqual(2 * step);
+    expect(most).toBeLessThan(1.25 * step);
+  });
+
+  it("leaves a walker where it stands when the outline has no inside, as an empty one", () => {
+    const walker = { x: 1, z: 2, heading: 0 };
+    keepOutside(walker, []);
+    expect(walker).toEqual({ x: 1, z: 2, heading: 0 });
   });
 });
 

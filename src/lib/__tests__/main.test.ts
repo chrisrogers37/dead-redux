@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { BODY_REACH } from "../../../public/world/collide.js";
-import { BOUND, height, STAGE, STAGE_COLUMN, STAGE_REACH } from "../../../public/world/ground.js";
+import { BODY_REACH, outside, ring } from "../../../public/world/collide.js";
+import { BOUND, FACING, height, STAGE, STAGE_COLUMN, STAGE_REACH } from "../../../public/world/ground.js";
 import { DEAD, REACH } from "../../../public/world/input.js";
 import { BEAR_GAP, DESCENT_S } from "../../../public/world/modes.js";
 import { DEEP, HOUR_RATE, lookAt, newLook } from "../../../public/world/night.js";
@@ -63,6 +63,7 @@ const fake = vi.hoisted(() => {
     move: (dt: number, t: number, beats: number) => number;
     fit: (perPx: number) => void;
     lightBand: (dark: number) => void;
+    reach: number[][];
   };
   type CrowdMesh = { renderOrder?: number };
   type Sky = { uniforms: Record<string, { value: number | Vec }> };
@@ -77,6 +78,8 @@ const fake = vi.hoisted(() => {
   // at its top: on a phone, its feet.
   const world = {
     line: undefined as unknown as Line,
+    // The reach round the stage that the stand-in stage hands main.js, which each test sets.
+    stageReach: [] as number[][],
     scene: undefined as unknown as Scene,
     camera: undefined as unknown as Camera,
     bears: [] as Bear[],
@@ -440,6 +443,8 @@ const fake = vi.hoisted(() => {
           lightBand: (dark: number) => {
             world.bandDark.push(dark);
           },
+          // The walk's reach round it (stage.js reachRound).
+          reach: world.stageReach,
         };
         return world.stage;
       },
@@ -524,6 +529,9 @@ const LINE: Line = {
 const along = (p: Point) => (p.x - stage.x) * toCentre.x + (p.z - stage.z) * toCentre.z - START;
 const across = (p: Point) => (p.x - stage.x) * toCentre.z - (p.z - stage.z) * toCentre.x;
 const fromCentre = (p: Point) => Math.hypot(p.x, p.z);
+// The reach the stand-in stage hands main.js: an outline 2 m further out than the platform's own, which a walk with no stage's reach
+// given keeps to (ground.js PLATFORM_REACH), so a walk that stops on it stops where the stage said and nowhere else.
+const STAGE_OUTLINE = ring(stage.x, stage.z, STAGE_REACH + 2, 64, FACING);
 
 // The show the page plays: one track, from one recording.
 const SHOW = "1986-07-04";
@@ -661,6 +669,7 @@ async function startWorld({ playing = false, routing = "webaudio", search = "", 
   vi.stubGlobal("ResizeObserver", class { observe() {} });
   vi.stubGlobal("MutationObserver", class { constructor(told: () => void) { observers.push(told); } observe() {} });
   fake.world.line = LINE;
+  fake.world.stageReach = STAGE_OUTLINE;
   fake.world.landmarks = landmarks;
   fake.world.treeSpots = trees;
   fake.world.treesAsked = [];
@@ -778,11 +787,11 @@ describe("main.js's frames", () => {
     expect(across(page.stepped())).toBeCloseTo(0, 9);
   });
 
-  it("keeps a walk out of the stage's reach: a walk back down the line into the stage stops STAGE_REACH from its centre", async () => {
+  it("keeps a walk out of the reach the stage hands it: a walk back down the line, the stage's axis, into the stage stops on that reach, square to its front edge", async () => {
     const page = await afterDescent();
-    expect(distance(page.stepped(), stage)).toBeGreaterThan(STAGE_REACH);
-    page.hold("ArrowDown", 4, () => expect(distance(page.stepped(), stage)).toBeGreaterThan(STAGE_REACH - 1e-9));
-    expect(distance(page.stepped(), stage)).toBeCloseTo(STAGE_REACH, 9);
+    expect(distance(page.stepped(), stage)).toBeGreaterThan(STAGE_REACH + 2);
+    page.hold("ArrowDown", 4, () => expect(outside(STAGE_OUTLINE, page.stepped().x, page.stepped().z)).toBeGreaterThan(-1e-9));
+    expect(distance(page.stepped(), stage)).toBeCloseTo(STAGE_REACH + 2, 9);
     expect(across(page.stepped())).toBeCloseTo(0, 9);
   });
 

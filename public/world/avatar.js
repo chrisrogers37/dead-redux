@@ -15,6 +15,26 @@ const WALK = 2.5, STRIDE = 12, RUN = 19.2;
 /* How far the visitor's bear swings its legs each way at `speed`, in radians: 0.5 at a walk and up to 0.7 at a run (the crowd parts
    round it at the widest, crowd-ground.test.ts). */
 export const swingAt = (speed) => 0.5 + 0.2 * Math.min(1, Math.max(0, (speed - STRIDE) / (RUN - STRIDE)));
+/* How far the visitor's bear leans forward at a walk's pace and over, in radians; less below it, and none standing (step). */
+export const LEAN = 0.12;
+/* How far the visitor's bear reaches from its centre, seen from above, whichever way it faces: standing, walking or running, leaning
+   into its pace or easing out of it as it stops, and turning. Each row is [up, reach]: no point of the bear's skin from the row
+   before's `up` (from its feet, for the first) to `up` m over its feet stands further than `reach` m from its centre. Its paws reach
+   furthest low down, at a run's swing; its belly stands back over them and its chest less far; its nose's tip is SNOUT m ahead
+   of it standing (bears.js) and 2.76 m when the walk leans it; then its head and brow, and over them its crown and ears, to its top and
+   a stride's bob over it. What the walk keeps a part of the stage out of, it keeps it out of by the reach at the heights the part
+   stands (stage.js reachRound). */
+export const BEAR_REACH = [[0.75, 1.58], [1.8, 1.35], [2.55, 1.99], [3.65, 2.77], [4.45, 2.35], [4.9, 1.84]];
+/* How far the visitor's bear reaches from its centre at any height from `low` to `high` m over its feet: the most of BEAR_REACH's rows
+   whose heights meet those; 0 over its top. */
+export function reachOver(low, high) {
+  let most = 0, from = -Infinity;
+  for (const [up, reach] of BEAR_REACH) {
+    if (high >= from && low <= up) most = Math.max(most, reach);
+    from = up;
+  }
+  return most;
+}
 /* The walk's camera climbs over the crowd, and comes down after it, at CLIMB m/s at most, looking AHEAD s along its way, LOOKS times. */
 const CLIMB = 3, AHEAD = 2.2, LOOKS = 22;
 /* How high a bear's head stands over its feet: the visitor's head point and the boom's pivot stand there. And the top of its head. */
@@ -89,7 +109,7 @@ export function buildAvatar(scene, landmarks, { phone, reduced, columns = [], ov
     const drop = stride(bear, swing);
     const y = height(x, z);
     g.position.set(x, y + 0.06 * stance * Math.sin(2 * gait), z);
-    g.rotation.set(0.12 * stance * Math.min(1, speed / STRIDE), heading + Math.PI, 0);
+    g.rotation.set(LEAN * stance * Math.min(1, speed / STRIDE), heading + Math.PI, 0);
     feet.set(x, y, z);
     /* The head and the top of it come down with the stride, as the body does. */
     head.set(x - Math.sin(heading) * 0.8, g.position.y - drop + HEAD, z - Math.cos(heading) * 0.8);

@@ -4,7 +4,8 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 import * as THREE from "three";
 import { boomLength, buildAvatar, crane, eyeRoom, GATHER, GRACE, HEAD, keepOutBox, LAND, PAN, SLACK, swift } from "../../../public/world/avatar.js";
 import { LEAST, nearest } from "../../../public/world/boom.js";
-import { BOUND, height, STAGE, STAGE_COLUMN, STAGE_REACH } from "../../../public/world/ground.js";
+import { outside } from "../../../public/world/collide.js";
+import { BOUND, height, PLATFORM_REACH, STAGE, STAGE_COLUMN, STAGE_REACH } from "../../../public/world/ground.js";
 import { confine, walkLimits } from "../../../public/world/modes.js";
 import { TREE_REACH } from "../../../public/world/trees.js";
 import { type Avatar, crossings, DT, landmarksOf, pace, path, stride, tracksOf, treesOf, type Walker, walkCamera, within } from "./world-walks";
@@ -637,8 +638,11 @@ describe("the walk's camera at a landmark and the stage", () => {
         const far = camera.position.distanceTo(head.set(walker.x, height(walker.x, walker.z) + HEAD, walker.z));
         if (f >= WALK_FRAMES + TURN_FRAMES) nearAfter = Math.min(nearAfter, far); else if (f >= WALK_FRAMES) nearTurn = Math.min(nearTurn, far);
       }
-      // It stands at the platform's edge, hard against the column, and the camera rests straight over it at the boom's length.
-      expect(Math.hypot(walker.x - STAGE[0], walker.z - STAGE[1]), tier).toBeCloseTo(STAGE_REACH, 6);
+      // It stands at the platform's edge, hard against the column, and the camera rests straight over it at the boom's length. The
+      // platform's reach is a ring of flats round STAGE_REACH (ground.js PLATFORM_REACH), and the pose's walk meets the front one
+      // 0.08 degrees off its middle, 0.01 mm further out than its middle.
+      expect(outside(PLATFORM_REACH, walker.x, walker.z), tier).toBeCloseTo(0, 9);
+      expect(Math.hypot(walker.x - STAGE[0], walker.z - STAGE[1]), tier).toBeCloseTo(STAGE_REACH, 4);
       expect(camera.position.distanceTo(head), tier).toBeCloseTo(boomLength(phone), 2);
       expect(Math.hypot(camera.position.x - head.x, camera.position.z - head.z), tier).toBeLessThan(0.01);
       stand.head.copy(head);
