@@ -34,10 +34,11 @@ jobs:
       - run: ${{ matrix.run }}
 
   unit-shard:
-    # The tests run in four shards at once, each on a runner of its own. As one job, main's run of 2026-11-29 took 582 s of its
-    # 10 minutes, and a slower runner had cut the run before it off at the limit. vitest deals the files to the shards by a hash
-    # of their paths, not by their times, so the shards' loads differ: main's 1,564 s of tests split 202, 378, 384 and 600 s, and
-    # the most, over a runner's three workers, takes about 4 minutes.
+    # The tests run in four shards at once, each on a runner of its own. As one job, on main's run of 2026-11-29, vitest took
+    # 582 s and the job 599 s of its 10 minutes, and a slower runner had cut the run before it off at the limit. vitest deals the
+    # files to the shards by a hash of their paths, not by their times, so the shards' loads differ: main's 1,564 s of tests split
+    # 202, 378, 384 and 600 s. On the shards' first run vitest took 79, 181, 203 and 346 s, and the longest job 6 minutes. More
+    # shards would gain little: the heaviest files, 180 and 171 s on main's run, each run whole in one shard.
     name: Unit tests (${{ matrix.shard }} of 4)
     runs-on: ubuntu-24.04
     timeout-minutes: 10
