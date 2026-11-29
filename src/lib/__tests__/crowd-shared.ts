@@ -197,6 +197,13 @@ export const declared = compiled.fragmentShader.split("#include <common>\n")[1].
 export const dressLines = compiled.fragmentShader.split("#include <color_fragment>")[1].split("\n\t#include <")[0];
 export const ownLights = compiled.fragmentShader.split("#include <envmap_fragment>")[1].split("#include <opaque_fragment>")[0];
 export const rimLines = ownLights.slice(ownLights.indexOf("vec3 toEye"));
+// The bound on how far a face's normal leans from the face's own way, after normal_fragment_begin; and its line that weighs how far
+// it pulls the normal to that way, run here given how far the two agree (a cosine).
+export const faceBound = compiled.fragmentShader.split("#include <normal_fragment_begin>")[1].split("\n\t#include <")[0];
+export const pullLine = faceBound.split("\n").find((line) => line.startsWith("float pulled")) ?? "";
+export const runPull = new Function(...Object.keys(GLSL), `return function (agrees) {${pullLine.replace(/\bfloat\s+/g, "let ")}\nreturn pulled;\n};`)(...Object.values(GLSL)) as (agrees: number) => number;
+// A normal `n` as the bound leaves it on a face whose own way is `own`, both of unit length.
+export const bounded = (n: number[], own: number[]) => { const k = runPull(dot3(n, own)); return unit3(n.map((v, j) => v + k * own[j])); };
 export const lampLines = ownLights.slice(0, ownLights.indexOf("vec3 toEye"));
 export const rimWeight = rimLines.split("\n").find((line) => line.startsWith("float rimLit")) ?? "";
 export const runRim = new Function(...Object.keys(GLSL), "pow", `return function (uRim, facing, stageward, behind) {${rimWeight.replace(/\bfloat\s+/g, "let ")}\nreturn rimLit;\n};`)(

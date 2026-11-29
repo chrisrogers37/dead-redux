@@ -51,6 +51,10 @@ export const OPEN = { sleeve: 1.2, shorts: 1.18, ankle: 0.72 };
    skirt's, 0.45 both ways): flat enough to lie on them, and no flatter than leaves them inside it, with room: flattened 0.4
    behind, it went into a kneeling figure's (crowd-fit.test.ts). */
 export const COAT_SAT = [0.1, 0.2];
+/* A skirt's rings from its waist down, each [y, rx, rz, rb] (tube's): at the waist, the hips, the knees and the hem; and a coat's tail's,
+   from the ribs. The vertex shader moves them (DANCE), and lights a skirt from them as it moves them. */
+const SKIRT_RINGS = [[1.0, 0.172, 0.128, 0.128], [LEG, 0.2, 0.16, 0.16], [LEG / 2, SKIRT_X, 0.22, 0.22], [0.08, 0.32, 0.27, 0.27]];
+const COAT_RINGS = [[1.17, 0.155, 0.12, 0.115], [LEG, 0.2, 0.16, 0.16], [0.4, 0.27, 0.215, 0.235], [0.08, 0.275, 0.22, 0.24]];
 /* A hood, down, as a rope through five points, each [x, y, z], at its own thickness: from inside one shoulder, over it, round the
    back of the neck, where it lies on it, and over the other shoulder to inside it (crowd-fit.test.ts). */
 export const HOOD_ROPE = { points: [[-0.135, 1.47, -0.02], [-0.105, 1.53, -0.1], [0, 1.565, -0.12], [0.105, 1.53, -0.1], [0.135, 1.47, -0.02]], radii: [0.035, 0.05, 0.06, 0.05, 0.035] };
@@ -145,9 +149,16 @@ function grouped(out, cuts, crease) {
    are one surface there, with one normal, where each turns from the next no more sharply than `crease` and both are of one group of
    the piece's (three's own: a cylinder's side and its two caps, a box's six faces; grouped's: a tube's sides and its lids). That
    normal is the mean of their own, each weighed by its angle at the corner, so it does not lean to the side a quad was cut on. Faces
-   that turn more sharply, or are of two groups, meet at an edge, and each side of it keeps its own. */
+   that turn more sharply, or are of two groups, meet at an edge, and each side of it keeps its own.
+   The crease is kept between two faces, not across a surface: faces each of which turns gently from the next are one surface,
+   however far the first turns from the last (find(), which joins a corner to every corner joined to one it is joined to). So a
+   rope bent round a corner, a bunch of hair or a jester's points can join faces that face apart, and their mean face away from
+   one of them, which it would then light from behind. No surface's normal leans FACING or more from a face of its own: where one
+   would, the face it leans furthest from leaves the surface and the rest are weighed again, as often as it takes; and the faces
+   that left are joined among themselves by the crease, and weighed so, in turn. */
+export const FACING = (80 * Math.PI) / 180;
 function smoothed(g, crease) {
-  const p = g.getAttribute("position"), count = p.count, faces = count / 3, least = Math.cos(crease);
+  const p = g.getAttribute("position"), count = p.count, faces = count / 3, least = Math.cos(crease), most = Math.cos(FACING);
   const group = new Int32Array(faces);
   for (const { start, count: many, materialIndex } of g.groups) group.fill(materialIndex, start / 3, (start + many) / 3);
   const key = Array.from({ length: count }, (_, k) => `${Math.round(p.getX(k) * 1e6)} ${Math.round(p.getY(k) * 1e6)} ${Math.round(p.getZ(k) * 1e6)}`);
@@ -162,23 +173,38 @@ function smoothed(g, crease) {
       angle[a] = Math.acos(Math.max(-1, Math.min(1, (e[0] * f[0] + e[1] * f[1] + e[2] * f[2]) / (Math.hypot(...e) * Math.hypot(...f)))));
     }
   }
-  /* The corners that are one: at each place, those of faces that turn from each other no more than that, and those of the faces
-     they turn so from in turn. */
-  const root = Int32Array.from({ length: count }, (_, k) => k), find = (k) => { while (root[k] !== k) k = root[k] = root[root[k]]; return k; };
-  const places = new Map();
-  for (let k = 0; k < count; k++) if (angle[k] > 0) { if (!places.has(key[k])) places.set(key[k], []); places.get(key[k]).push(k); }
-  for (const list of places.values()) for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) {
-    const s = Math.floor(list[i] / 3), t = Math.floor(list[j] / 3);
-    if (group[s] !== group[t] || own[3 * s] * own[3 * t] + own[3 * s + 1] * own[3 * t + 1] + own[3 * s + 2] * own[3 * t + 2] < least) continue;
-    root[find(list[i])] = find(list[j]);
-  }
-  const sum = new Float64Array(3 * count);
-  for (let k = 0; k < count; k++) for (let j = 0; j < 3; j++) sum[3 * find(k) + j] += angle[k] * own[3 * Math.floor(k / 3) + j];
+  /* How far corner a's face turns toward corner b's (a cosine), and toward a way `n`; and whether two corners' faces may be one
+     surface. */
+  const toward = (a, n) => own[3 * Math.floor(a / 3)] * n[0] + own[3 * Math.floor(a / 3) + 1] * n[1] + own[3 * Math.floor(a / 3) + 2] * n[2];
+  const joins = (a, b) => group[Math.floor(a / 3)] === group[Math.floor(b / 3)] && toward(a, own.subarray(3 * Math.floor(b / 3), 3 * Math.floor(b / 3) + 3)) >= least;
+  /* The corners at each place, and those of them that are one surface, joined as above. */
+  const surfacesOf = (list) => {
+    const root = new Map(list.map((k) => [k, k])), find = (k) => { while (root.get(k) !== k) k = root.get(k); return k; };
+    for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) if (joins(list[i], list[j])) root.set(find(list[i]), find(list[j]));
+    const out = new Map();
+    for (const k of list) { const r = find(k); if (!out.has(r)) out.set(r, []); out.get(r).push(k); }
+    return [...out.values()];
+  };
   const normal = new Float32Array(3 * count);
+  const settle = (surface) => {
+    const left = [];
+    for (;;) {
+      const sum = [0, 0, 0];
+      for (const k of surface) for (let j = 0; j < 3; j++) sum[j] += angle[k] * own[3 * Math.floor(k / 3) + j];
+      const length = Math.hypot(...sum), mean = length > 0 ? sum.map((v) => v / length) : [0, 1, 0];
+      const leans = surface.map((k) => toward(k, mean)), furthest = leans.indexOf(Math.min(...leans));
+      if (surface.length < 2 || !(length > 0) || leans[furthest] >= most) { for (const k of surface) normal.set(mean, 3 * k); break; }
+      left.push(...surface.splice(furthest, 1));
+    }
+    if (left.length) for (const rest of surfacesOf(left)) settle(rest);
+  };
+  const places = new Map();
   for (let k = 0; k < count; k++) {
-    const r = 3 * find(k), length = Math.hypot(sum[r], sum[r + 1], sum[r + 2]);
-    normal.set(length > 0 ? [sum[r] / length, sum[r + 1] / length, sum[r + 2] / length] : [0, 1, 0], 3 * k);
+    if (!(angle[k] > 0)) { normal.set([0, 1, 0], 3 * k); continue; }
+    if (!places.has(key[k])) places.set(key[k], []);
+    places.get(key[k]).push(k);
   }
+  for (const list of places.values()) for (const surface of surfacesOf(list)) settle(surface);
   g.setAttribute("normal", new THREE.BufferAttribute(normal, 3));
   g.clearGroups();
   return g;
@@ -433,8 +459,7 @@ export function figureGeometry(plain = false) {
   /* A skirt, from the waist down round the legs to a hem that the figure's own number sets anywhere from the ankle to the thigh
      (aCut.y); its rings stand at the waist, the hips, the knees and the hem, and below the hips they follow the legs as they bend.
      A poncho, from the neck out over the shoulders to a hem that dips to a point before and behind; a shawl is the same cut short. */
-  add(tube([{ y: 1.0, rx: 0.172, rz: 0.128 }, { y: LEG, rx: 0.2, rz: 0.16 }, { y: LEG / 2, rx: SKIRT_X, rz: 0.22 }, { y: 0.08, rx: 0.32, rz: 0.27 }], round(10, 8)),
-    RIG.SKIRT, PART.SKIRT, TINT.SKIRT);
+  add(tube(SKIRT_RINGS.map(([y, rx, rz, rb]) => ({ y, rx, rz, rb })), round(10, 8)), RIG.SKIRT, PART.SKIRT, TINT.SKIRT);
   const ponchoSides = round(10, 8), ponchoDip = (a) => -0.13 * Math.cos(2 * a), ponchoRings = [{ y: 1.545, rx: 0.085, rz: 0.08 }, { y: 1.43, rx: 0.33, rz: 0.2 }, { y: 1.02, rx: 0.345, rz: 0.25 }];
   for (const form of [FORM.PONCHO.poncho, FORM.PONCHO.fringed]) {
     add(tube(ponchoRings, ponchoSides, { dy: ponchoDip }), RIG.BODY, PART.PONCHO, TINT.THING, (x, y) => (y < 1.3 ? 1 : 0), form);
@@ -452,8 +477,7 @@ export function figureGeometry(plain = false) {
   /* A coat's tail, open down the front: from the ribs out over the hips to a hem that the figure's own number sets (aCut.y), its rings
      at the ribs, the hips, the thigh and the hem, which follow the legs as a skirt's do. It is the top's colour, for the coat is the
      top. */
-  add(tube([{ y: 1.17, rx: 0.155, rz: 0.12, rb: 0.115 }, { y: LEG, rx: 0.2, rz: 0.16 }, { y: 0.4, rx: 0.27, rz: 0.215, rb: 0.235 }, { y: 0.08, rx: 0.275, rz: 0.22, rb: 0.24 }],
-    round(10, 8), { open: 1 }), RIG.SKIRT, PART.SKIRT, TINT.TOP, null, FORM.SKIRT.coat);
+  add(tube(COAT_RINGS.map(([y, rx, rz, rb]) => ({ y, rx, rz, rb })), round(10, 8), { open: 1 }), RIG.SKIRT, PART.SKIRT, TINT.TOP, null, FORM.SKIRT.coat);
   /* A hood, down: a roll of the top's cloth round the back of the neck, from one shoulder to the other (HOOD_ROPE). */
   add(rope(HOOD_ROPE.points, HOOD_ROPE.radii, round(6, 4)), RIG.BODY, PART.HOOD, TINT.TOP);
   /* On the back: a pack, and a bedroll across the top of it or alone. */
@@ -2022,6 +2046,42 @@ const swung = (counts, per, move) => {
   const m = Math.min(move, per / 4) / per, u = `fract((${counts}) / ${f(per)})`;
   return `(${u} < 0.5 ? clamp(1.0 - 2.0 * (${u} - ${f(0.5 - m)}) / ${f(m)}, -1.0, 1.0) : clamp(-1.0 + 2.0 * (${u} - ${f(1 - m)}) / ${f(m)}, -1.0, 1.0))`;
 };
+/* A choice among the rings of a skirt's (SKIRT_RINGS) or a coat's (COAT_RINGS) by `j`, a ring's place from the waist down, in the
+   shader's plain numbers: of each ring's `k`th number (its height, its half breadth, and how far it goes ahead and behind). */
+const ASIDE = 0.05;
+const chainOf = (j, values) => values.slice(0, -1).map((v, i) => `${j} < ${n(i + 0.5)} ? ${v} : `).join("") + values[values.length - 1];
+const ringOf = (j, k) => `(coat ? ${chainOf(j, COAT_RINGS.map((r) => f(r[k])))} : ${chainOf(j, SKIRT_RINGS.map((r) => f(r[k])))})`;
+/* Where DANCE moves the corner of a skirt's ring `j` that lies `s` and `c` round it (the sine and the cosine of its turn from straight
+   ahead), as it moves the skirt's own corners: puffed with the belly at the waist and the hips, the ring at the knee and the hem
+   fuller or flared and raised as they flare turning, broader on a coat; and then on the legs, as its ring at the hips and those
+   under them go, or with the body above them, as the waist goes. Its place is `p`X, `p`Y and `p`Z. */
+const skirtRingAt = (p, j, s, c) => `float ${p}Sin = ${s}, ${p}Cos = ${c};
+    float ${p}Lx = ${ringOf(j, 1)} * ${p}Sin, ${p}Lz = (${p}Cos < 0.0 ? ${ringOf(j, 3)} : ${ringOf(j, 2)}) * ${p}Cos, ${p}Ly = ${ringOf(j, 0)};
+    if (${j} < 1.5) {
+      float ${p}Belly = (girth - 1.0) * clamp(1.0 - abs(${p}Ly - 1.02) / 0.4, 0.0, 1.0);
+      ${p}Lx *= 1.0 + ${p}Belly; ${p}Lz *= 1.0 + ${p}Belly * (${p}Lz < 0.0 ? 0.35 : 1.5); ${p}Ly += up;
+    } else if (${j} < 2.5) { ${p}Lx *= full * coatThick; ${p}Lz *= full * coatThick; ${p}Ly = mid * ${f(LEG)} * aBody.z; }
+    else {
+      float ${p}Out = sqrt(${p}Lx * ${p}Lx + ${p}Lz * ${p}Lz) * flare * swirl;
+      ${p}Lx *= flare * (1.0 + swirl) * coatThick; ${p}Lz *= flare * (1.0 + swirl) * coatThick;
+      ${p}Ly = (hem * ${f(LEG)} + min(0.3 * ${p}Out, max((mid - hem) * ${f(LEG)} - 0.02, 0.0))) * aBody.z;
+    }
+    float ${p}X = ${p}Lx, ${p}Y = ${p}Ly, ${p}Z = ${p}Lz;
+    if (${j} < 0.5) {
+      float ${p}Up = ${p}Ly - lower - hip;
+      ${p}X = ch * ${p}Lx - sh * ${p}Up + ${f(SHIFT)} * weight; ${p}Y = hip - ${f(HIP_DROP / 2)} * abs(weight) + sh * ${p}Lx + ch * ${p}Up;
+      float ${p}Over = ${p}Y - hip;
+      ${p}Y = hip + ${p}Over * cp - ${p}Lz * sp; ${p}Z = ${p}Lz * cp + ${p}Over * sp;
+    } else {
+      float ${p}T = clamp(${p}Ly / legL, 0.0, 1.0);
+      float ${p}OverZ = ${p}T > 0.51 ? thighZ : ${p}T < 0.49 ? mix(1.0, shinZ, sit) : (thighZ + shinZ) / mitre;
+      float ${p}OverY = ${p}T > 0.51 ? thighY : ${p}T < 0.49 ? shinY * sit : (thighY + shinY) / mitre;
+      float ${p}AtZ = ${p}T > 0.5 ? mix(kneeZ, 0.0, 2.0 * ${p}T - 1.0) : mix(footZ, kneeZ, 2.0 * ${p}T), ${p}AtY = ${p}T > 0.5 ? mix(kneeY, hipY, 2.0 * ${p}T - 1.0) : mix(footY, kneeY, 2.0 * ${p}T);
+      float ${p}Deep = ${p}Lz * (1.0 - (coat ? (${p}Lz > 0.0 ? ${f(COAT_SAT[0])} : ${f(COAT_SAT[1])}) : 0.45) * sit);
+      ${p}Z = ${p}AtZ + ${p}Deep * ${p}OverZ; ${p}Y = ${p}AtY + ${p}Deep * ${p}OverY;
+      float ${p}Spread = min(abs(${p}Lx) / ${f(HIP_X)}, 1.0) * (coat ? 1.0 : 1.0 - 0.5 * clamp((abs(${p}Lx) - ${f(HIP_X)}) / ${f(SKIRT_X - HIP_X)}, 0.0, 1.0));
+      ${p}X = ${p}Lx + (${p}Lx > 0.0 ? 1.0 : -1.0) * ${p}Spread * wide * (${p}T > 0.5 ? 2.0 - 2.0 * ${p}T : 2.0 * ${p}T) - sideL * sitCross * sit * max(1.0 - 2.0 * ${p}T, 0.0) + ${f(SHIFT)} * weight * ${p}T;
+    }`;
 const DANCE = `
 float rig = aMark.x, bit = aMark.y, parts = aWear.x, form = floor(aMark.z / ${n(TINTS)});
 {
@@ -2136,24 +2196,24 @@ float rig = aMark.x, bit = aMark.y, parts = aWear.x, form = floor(aMark.z / ${n(
     x = legSide * ${f(HIP_X)} * (0.5 + 0.5 * thick) + (x - legSide * ${f(HIP_X)}) * (legRig ? thick * flare : 1.0);
     if (legRig) { z *= thick * flare; y *= aBody.z; }
   }
+  /* A skirt's hem and its ring at the knee (mid), how far it flares turning (swirl), how far out its hem goes (flare) and its ring at
+     the knee (full), and how much broader a coat's tail hangs (coatThick, below). */
+  bool coat = skirtRig && ${is("form", FORM.SKIRT.coat)};
+  float hem = aCut.y, swirl = 0.5 * spin * dance * fling * (1.0 - sit), mid = hem < 0.5 ? 0.5 : 0.5 * (1.0 + hem);
+  float flare = 0.62 + 0.38 * (1.0 - hem) / 0.907, full = (0.62 + 0.38 * clamp((1.0 - mid) / 0.5, 0.0, 1.0)) * (1.0 + 0.5 * swirl), coatThick = coat ? 1.0 + 0.5 * (girth - 1.0) : 1.0;
   if (skirtRig) {
-    float hem = aCut.y, swirl = 0.5 * spin * dance * fling * (1.0 - sit), mid = hem < 0.5 ? 0.5 : 0.5 * (1.0 + hem);
     if (y < 0.2) {
       /* As it flares out turning, its hem rises, 0.3 of the way it goes out: flared flat, it went 5.5 cm into a phone's ground, which
          lies off the plane its figure stands on further out. And it rises to no more than 2 cm under the ring at the knee (mid): a
          dress's hem, a few centimetres under it, rose past it and folded the skirt up over itself. */
-      float flare = 0.62 + 0.38 * (1.0 - hem) / 0.907, spread = sqrt(x * x + z * z) * flare * swirl;
+      float spread = sqrt(x * x + z * z) * flare * swirl;
       x *= flare * (1.0 + swirl); z *= flare * (1.0 + swirl); y = hem * ${f(LEG)} + min(0.3 * spread, max((mid - hem) * ${f(LEG)} - 0.02, 0.0));
-      nY *= flare * (1.0 + swirl);
     } else if (y < 0.6) {
-      float full = (0.62 + 0.38 * clamp((1.0 - mid) / 0.5, 0.0, 1.0)) * (1.0 + 0.5 * swirl);
       x *= full; z *= full; y = mid * ${f(LEG)};
-      nY *= full;
     }
     /* A coat's tail hangs outside the thighs, which a stout figure's are thicker: under the hips, it is as much broader (a skirt,
        which the hips' and the knees' rings shape, is not). */
-    if (${is("form", FORM.SKIRT.coat)} && y < ${f(LEG - 0.001)}) { float thick = 1.0 + 0.5 * (girth - 1.0); x *= thick; z *= thick; nY *= thick; }
-    if (y <= ${f(LEG - 0.001)}) { nX *= aBody.z; nZ *= aBody.z; }
+    if (coat && y < ${f(LEG - 0.001)}) { x *= coatThick; z *= coatThick; }
     y = y > ${f(LEG - 0.001)} ? y + up : y * aBody.z;
   }
   if (!legRig && !footRig && !skirtRig && !groundRig) y += up;
@@ -2262,22 +2322,30 @@ float rig = aMark.x, bit = aMark.y, parts = aWear.x, form = floor(aMark.z / ${n(
   bool onLeg = legRig || footRig || (skirtRig && y < legL + 0.001);
   /* How far the ground falls (or, below nought, rises) from the seat to the seated feet ahead of it. */
   float fall = clamp(aFig.w, ${f(DROP[0])}, ${f(DROP[1])});
+  /* The hip, the foot and the knee between them, as forward (Z) and up (Y): the hip of the leg the figure's weight is off comes
+     down, and its knee bends; seated, the feet stand where its stance puts them, and go down with the ground as it falls from the
+     seat to them, with the rest of the figure (below). A skirt's corner above the hips takes them too, to light it (below). */
+  float sideL = legSide, t = clamp(y / legL, 0.0, 1.0);
+  float hipY = legL - lower - ${f(HIP_DROP)} * max(-weight * sideL, 0.0);
+  float footZ = sit * sitFoot, footY = sit * ${f(FOOT[1])};
+  float span = max(sqrt(footZ * footZ + (footY - hipY) * (footY - hipY)), 1e-4);
+  float alongZ = footZ / span, alongY = (footY - hipY) / span, halfway = 0.5 * min(span, legL - 1e-3);
+  float bow = sqrt(max(0.25 * legL * legL - halfway * halfway, 0.0));
+  /* Seated, the knee falls out to its side: of how far it stands off the line from the hip to the foot, the share SPLAY's sine
+     gives goes out sideways (wide), and the rest stays up and ahead. */
+  float splay = sitSplay * sit, wide = bow * sin(splay);
+  bow *= cos(splay);
+  float kneeZ = alongZ * halfway - alongY * bow, kneeY = hipY + alongY * halfway + alongZ * bow;
+  footZ = alongZ * min(span, legL); footY = hipY + alongY * min(span, legL);
+  float thighL = max(sqrt(kneeZ * kneeZ + (kneeY - hipY) * (kneeY - hipY)), 1e-5);
+  float shinL = max(sqrt((footZ - kneeZ) * (footZ - kneeZ) + (footY - kneeY) * (footY - kneeY)), 1e-5);
+  float thighZ = -(kneeY - hipY) / thighL, thighY = kneeZ / thighL, shinZ = -(footY - kneeY) / shinL, shinY = (footZ - kneeZ) / shinL;
+  float mitre = max(thighZ * (thighZ + shinZ) + thighY * (thighY + shinY), 0.4);
+  /* Above the hips, standing on one leg: down by half the hip that drops, out over that foot and tipped toward it, and toward a
+     friend; and seated, leaning forward or back from the hips as its stance sits it. */
+  float hip = legL - lower, tilt = ${f(TILT)} * weight - ${f(LEAN_TO)} * friend, ch = cos(tilt), sh = sin(tilt);
+  float pitch = sit * sitPitch, cp = cos(pitch), sp = sin(pitch);
   if (onLeg) {
-    /* The hip, the foot and the knee between them, as forward (Z) and up (Y): the hip of the leg the figure's weight is off comes
-       down, and its knee bends; seated, the feet stand where its stance puts them, and go down with the ground as it falls from the
-       seat to them, with the rest of the figure (below). */
-    float sideL = legSide, t = clamp(y / legL, 0.0, 1.0);
-    float hipY = legL - lower - ${f(HIP_DROP)} * max(-weight * sideL, 0.0);
-    float footZ = sit * sitFoot, footY = sit * ${f(FOOT[1])};
-    float span = max(sqrt(footZ * footZ + (footY - hipY) * (footY - hipY)), 1e-4);
-    float alongZ = footZ / span, alongY = (footY - hipY) / span, halfway = 0.5 * min(span, legL - 1e-3);
-    float bow = sqrt(max(0.25 * legL * legL - halfway * halfway, 0.0));
-    /* Seated, the knee falls out to its side: of how far it stands off the line from the hip to the foot, the share SPLAY's sine
-       gives goes out sideways (wide), and the rest stays up and ahead. */
-    float splay = sitSplay * sit, wide = bow * sin(splay);
-    bow *= cos(splay);
-    float kneeZ = alongZ * halfway - alongY * bow, kneeY = hipY + alongY * halfway + alongZ * bow;
-    footZ = alongZ * min(span, legL); footY = hipY + alongY * min(span, legL);
     if (footRig) {
       /* A kneeling figure's foot is turned about its own middle to point back. */
       float middle = sideL * ${f(HIP_X)} * (0.75 + 0.25 * girth), about = 3.1416 * kneel * sit, cu = cos(about), su = sin(about), mx = x - middle;
@@ -2286,10 +2354,6 @@ float rig = aMark.x, bit = aMark.y, parts = aWear.x, form = floor(aMark.z / ${n(
       z += footZ; y += footY;
       x -= sideL * sitCross * sit;
     } else {
-      float thighL = max(sqrt(kneeZ * kneeZ + (kneeY - hipY) * (kneeY - hipY)), 1e-5);
-      float shinL = max(sqrt((footZ - kneeZ) * (footZ - kneeZ) + (footY - kneeY) * (footY - kneeY)), 1e-5);
-      float thighZ = -(kneeY - hipY) / thighL, thighY = kneeZ / thighL, shinZ = -(footY - kneeY) / shinL, shinY = (footZ - kneeZ) / shinL;
-      float mitre = max(thighZ * (thighZ + shinZ) + thighY * (thighY + shinY), 0.4);
       float overZ = t > 0.51 ? thighZ : t < 0.49 ? shinZ : (thighZ + shinZ) / mitre, overY = t > 0.51 ? thighY : t < 0.49 ? shinY : (thighY + shinY) / mitre;
       /* The normal turns as the bone it lies along does, the thigh or the shin, and at the knee halfway between them. */
       float boneZ = overZ, boneY = overY;
@@ -2307,14 +2371,15 @@ float rig = aMark.x, bit = aMark.y, parts = aWear.x, form = floor(aMark.z / ${n(
       float lie = skirtRig ? 1.0 - (${is("form", FORM.SKIRT.coat)} ? (z > 0.0 ? ${f(COAT_SAT[0])} : ${f(COAT_SAT[1])}) : 0.45) * sit : 1.0, deep = z * lie;
       z = atZ + deep * overZ; y = atY + deep * overY;
       float boneL = max(sqrt(boneZ * boneZ + boneY * boneY), 1e-5), bz = boneZ / boneL, by = boneY / boneL, lnY = lie * nY;
-      nX *= lie; nY = lnY * bz + nZ * by; nZ = nZ * bz - lnY * by;
+      nX *= lie * boneL; nY = lnY * bz + nZ * by; nZ = nZ * bz - lnY * by;
       /* Out to the side with its knee, the knee all the way and the hip and the foot not at all. A skirt goes with the knees as far
          as it hangs over a leg, and half as far at its sides, which so stand just past the knees and no further; but a coat's tail,
          open before and hanging outside the thighs, goes with them all the way at its sides, for half as far left its hem's sides 4 cm
          inside the thighs of one sitting cross-legged. */
       float spread = skirtRig ? min(abs(x) / ${f(HIP_X)}, 1.0) * (${is("form", FORM.SKIRT.coat)} ? 1.0 : 1.0 - 0.5 * clamp((abs(x) - ${f(HIP_X)}) / ${f(SKIRT_X - HIP_X)}, 0.0, 1.0)) : 1.0;
       /* Both carry the leg's faces aside as they go down it, by sheer, so those turn from the way the leg goes. */
-      float sheer = ((x > 0.0 ? 1.0 : -1.0) * spread * wide * (t > 0.5 ? -2.0 : 2.0) + (t < 0.5 ? 2.0 * sideL * sitCross * sit : 0.0) + ${f(SHIFT)} * weight) / legL;
+      float knee = t > 0.49 && t < 0.51 ? 1.0 : 0.0;
+      float sheer = ((x > 0.0 ? 1.0 : -1.0) * spread * wide * (1.0 - knee) * (t > 0.5 ? -2.0 : 2.0) + (knee > 0.5 ? 1.0 : t < 0.5 ? 2.0 : 0.0) * sideL * sitCross * sit + ${f(SHIFT)} * weight) / legL;
       nY -= sheer * bz * nX; nZ += sheer * by * nX;
       x += (x > 0.0 ? 1.0 : -1.0) * spread * wide * (t > 0.5 ? 2.0 - 2.0 * t : 2.0 * t);
       /* Crossed, the shin goes over to the other side, the foot all the way and the knee not at all; and the hip goes out over the
@@ -2323,14 +2388,34 @@ float rig = aMark.x, bit = aMark.y, parts = aWear.x, form = floor(aMark.z / ${n(
     }
   } else if (!groundRig) {
     y -= lower;
-    /* Above the hips, standing on one leg: down by half the hip that drops, out over that foot and tipped toward it, and toward a
-       friend; and seated, leaning forward or back from the hips as its stance sits it. */
-    float hip = legL - lower, tilt = ${f(TILT)} * weight - ${f(LEAN_TO)} * friend, ch = cos(tilt), sh = sin(tilt), hx = x, hy = y - hip;
+    float hx = x, hy = y - hip;
     x = ch * hx - sh * hy + ${f(SHIFT)} * weight; y = hip - ${f(HIP_DROP / 2)} * abs(weight) + sh * hx + ch * hy;
     float nhX = ch * nX - sh * nY; nY = sh * nX + ch * nY; nX = nhX;
-    float pitch = sit * sitPitch, cp = cos(pitch), sp = sin(pitch), py = y - hip;
+    float py = y - hip;
     y = hip + py * cp - z * sp; z = z * cp + py * sp;
     float npY = nY * cp - nZ * sp; nZ = nZ * cp + nY * sp; nY = npY;
+  }
+  if (skirtRig) {
+    /* A skirt is lit from its rings as they are moved: each ring is a band of cloth from the one above to the one below, and where
+       the dance moves its rings apart, together or across, flares it turning, folds it over a knee or lays it in a lap, a corner's
+       normal is the mean of the bands either side of it, square to the way round its ring and to the way to the next ring, each
+       ring moved as the corner is (SKIRT_RINGS). The way round is where the corner's own ring goes a little way to either side of it
+       (aside). */
+    float yo = transformed.y, ring = yo > 0.95 ? 0.0 : yo > 0.6 ? 1.0 : yo > 0.2 ? 2.0 : 3.0, upRing = max(ring - 1.0, 0.0), downRing = min(ring + 1.0, 3.0);
+    float ringX = ${ringOf("ring", 1)}, ringZ = transformed.z < 0.0 ? ${ringOf("ring", 3)} : ${ringOf("ring", 2)};
+    float sa = transformed.x / ringX, ca = transformed.z / ringZ, cosA = ${f(Math.cos(ASIDE))}, sinA = ${f(Math.sin(ASIDE))};
+    ${skirtRingAt("above", "upRing", "sa", "ca")}
+    ${skirtRingAt("below", "downRing", "sa", "ca")}
+    ${skirtRingAt("next", "ring", "sa * cosA + ca * sinA", "ca * cosA - sa * sinA")}
+    ${skirtRingAt("last", "ring", "sa * cosA - ca * sinA", "ca * cosA + sa * sinA")}
+    float roundX = nextX - lastX, roundY = nextY - lastY, roundZ = nextZ - lastZ;
+    float toAboveX = aboveX - x, toAboveY = aboveY - y, toAboveZ = aboveZ - z, toBelowX = belowX - x, toBelowY = belowY - y, toBelowZ = belowZ - z;
+    float bandUpX = roundY * toAboveZ - roundZ * toAboveY, bandUpY = roundZ * toAboveX - roundX * toAboveZ, bandUpZ = roundX * toAboveY - roundY * toAboveX;
+    float bandDownX = toBelowY * roundZ - toBelowZ * roundY, bandDownY = toBelowZ * roundX - toBelowX * roundZ, bandDownZ = toBelowX * roundY - toBelowY * roundX;
+    float bandUpL = ring > 0.5 ? max(sqrt(bandUpX * bandUpX + bandUpY * bandUpY + bandUpZ * bandUpZ), 1e-9) : 1e9;
+    float bandDownL = ring < 2.5 ? max(sqrt(bandDownX * bandDownX + bandDownY * bandDownY + bandDownZ * bandDownZ), 1e-9) : 1e9;
+    float bandX = bandUpX / bandUpL + bandDownX / bandDownL, bandY = bandUpY / bandUpL + bandDownY / bandDownL, bandZ = bandUpZ / bandUpL + bandDownZ / bandDownL;
+    if (bandX * bandX + bandY * bandY + bandZ * bandZ > 1e-6) { nX = bandX; nY = bandY; nZ = bandZ; }
   }
 
   if (!groundRig) {
@@ -2429,6 +2514,21 @@ gl_Position = projectionMatrix * mvPosition;
 float normalX = objectNormal.x * aSize.y, normalZ = objectNormal.z * aSize.y;
 vNormal = normalize(normalMatrix * vec3(turnC * normalX + turnS * normalZ, objectNormal.y * aSize.x, turnC * normalZ - turnS * normalX));
 #endif`;
+
+/* After normal_fragment_begin, where three takes the corners' normals rounded across the face (`normal`): no part of a face is lit
+   by a normal that leans FACING or more from the face itself, its own way (three's flat shading's, from how the face's place changes
+   across the pixels), as no corner's normal leans so from its faces as figureGeometry builds them (smoothed). Where the dance folds a
+   figure's cloth or limb into itself, at a seated knee, in a lap or at a short skirt's hem, the faces either side of the fold face
+   apart, and no one normal at a corner between them serves both: a corner's would light one of them from behind. There the face's
+   own way takes as much of the light as keeps the normal within FACING of it; elsewhere, where the corners' normals lie within it,
+   the light is theirs alone. How far it pulls the normal is written in plain numbers, after the line that takes how far the two
+   agree, so that the unit tests run it. */
+const FACE_BOUND = `
+vec3 ownWay = normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition)));
+float agrees = dot(normal, ownWay);
+float pulled = 2.0 * max(${f(Math.cos(FACING))} - agrees, 0.0);
+normal = normalize(normal + pulled * ownWay);
+`;
 
 /* The rim: a thin edge of light on each figure's stage side, as a stage lights a crowd from behind, which parts the figures from
    one another and from the ground at night. It is light added to what the figure reflects, and the night alone gives it: RIM at
@@ -2586,6 +2686,7 @@ export function buildCrowd(scene, { count, path, line, landmarks, plain = false,
     shader.fragmentShader = shader.fragmentShader
       .replace("#include <common>", `#include <common>\n${FRAGMENT_DECLARE}`)
       .replace("#include <color_fragment>", `#include <color_fragment>${DRESS_LOOK}`)
+      .replace("#include <normal_fragment_begin>", `#include <normal_fragment_begin>${FACE_BOUND}`)
       .replace("#include <lights_fragment_begin>", unlitByPoints())
       .replace("#include <lights_fragment_end>", "#include <lights_fragment_end>\nreflectedLight.indirectDiffuse *= uSky;")
       .replace("#include <opaque_fragment>", `${STAGE_LIGHT}${RIM_LIGHT}#include <opaque_fragment>`);
