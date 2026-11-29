@@ -527,7 +527,8 @@ function rulesFrom(start: string) {
 
 // The page bindInput binds the controls on (public/world/input.js), played by stand-ins, since node has no DOM: the window and the
 // document take listeners, and the document answers bindInput's two queries, <main> (none here) and the stick, 112 px across with its
-// centre at (100, 700). `press` sends a key's keydown to the window; `touch` sends the stick a pointer event at an offset from its centre.
+// centre at (100, 700). `press` sends a key's keydown to the window; `touch` sends the stick a pointer event at an offset from its centre,
+// and then the window, where a browser's goes on to.
 function bindWorld(userInput: (action: string) => void) {
   const stickEl = Object.assign(new EventTarget(), {
     dataset: {},
@@ -549,8 +550,9 @@ function bindWorld(userInput: (action: string) => void) {
   const walker = { heading: 0, pitch: 0 };
   const input = bindInput(container, walker, userInput);
   const press = (code: string) => window.dispatchEvent(Object.assign(new Event("keydown"), { code, repeat: false }));
-  const touch = (type: string, dx: number, dy: number) =>
-    stickEl.dispatchEvent(Object.assign(new Event(type), { pointerId: 7, clientX: 100 + dx, clientY: 700 + dy }));
+  const touch = (type: string, dx: number, dy: number) => {
+    for (const target of [stickEl, window]) target.dispatchEvent(Object.assign(new Event(type), { pointerId: 7, clientX: 100 + dx, clientY: 700 + dy }));
+  };
   // A press on the world at (x, y) px, and the same pointer moved there.
   const drag = (type: string, x: number, y: number) =>
     (type === "pointerdown" ? container : window).dispatchEvent(Object.assign(new Event(type), { pointerId: 3, clientX: x, clientY: y }));
