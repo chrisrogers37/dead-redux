@@ -7,16 +7,17 @@ import { eraOn, lineupOn } from "./lineup.js";
 import { BEAMS, buildRig, lampOf } from "./rig.js";
 
 /* The stage, on its shelf at the island's north-east edge: a platform whose open front faces the island's middle (ground.js), and on
-   it the stage of the show's era (STAGES): a roof on two posts over a back wall, with a PA stack at each side; in 1974, the Wall
-   of Sound; from 1975 to 1989, an arena's stage, with a lighting truss, flown PA and a backline; or, from 1990, a stadium's stage,
-   a roof on a scaffold with the PA flown on its wings; a light panel that plays the sky's liquid light; a light; the rig's beams
+   it the stage of the show's era (STAGES): to 1970, a roof on two posts over a back wall, with a PA stack at each side; from 1971,
+   the early seventies' stage, its PA stacked in columns at the deck's sides and a drape behind the band; in 1974, the Wall of
+   Sound; from 1975 to 1989, an arena's stage, with a lighting truss, flown PA and a backline; or, from 1990, a stadium's stage, a
+   roof on a scaffold with the PA flown on its wings; a light panel that plays the sky's liquid light; a light; the rig's beams
    under the roof's front edge (rig.js); and the band (band.js): the line-up that played the show (lineup.js), five to seven players,
    lit, dressed in their era's colours and faceless, never likenesses, in its roles (two guitars and a bass, one or two drummers, and
    the organ, the keys, the piano and a singer as its era had them), with their instruments and the stage's furniture. */
 
 /* The walk's reach round the stage and the column the third-person camera keeps out of, STAGE_REACH and STAGE_COLUMN, are ground.js's:
-   they follow the platform's edge, the PA stacks', the Wall's, the arena's truss's and the stadium's wings' outer corners and the tops
-   of the roof, the Wall, the arena's truss and the stadium's roof built here. */
+   they follow the platform's edge, the PA stacks', the hall's deck's and PA's, the Wall's, the arena's truss's and the stadium's
+   wings' outer corners and the tops of the roof, the Wall, the arena's truss and the stadium's roof built here. */
 /* Where the show sounds from: over the platform's centre, 2 m above the shelf, which puts it 0.8 m above the platform's floor (1.2 m
    up); and the way its sound faces: the stage's own. */
 export const STAGE_SOUND = { x: STAGE[0], y: SHELF_Y + 2, z: STAGE[1], facing: [Math.sin(FACING), 0, Math.cos(FACING)] };
@@ -29,11 +30,19 @@ export const FLOOR = 1.2, FLOOR_R = 9, FLOOR_SIDES = 16;
 /* The stage by the show's date, as the band's line-up is (lineup.js LINEUPS, whose rule for a date, eraOn, it shares): each row is
    [from, to, stage], both dates the row's own, in date order and with no two overlapping, and a date takes the last row that starts on
    or before it. "roof" is the roof on its two posts, the back wall and the PA stacks, which every era stood on before this table;
-   "wall" is the Wall of Sound; "arena" is the arena years' stage, an arena rock show's: the roof's, its front a lighting truss, its
-   PA flown at its sides, with side-fills and a backline on its floor; "stadium" is the stadium years' stage, a stadium rock show's of
-   the early nineties: a broader roof on a scaffold, its front the arena's lighting truss, its PA flown on the scaffold's wings, with
-   subwoofers under it, and the arena's side-fills and backline. A show with no date stands on the roof's stage, as it does on the six
-   (band.js SIX).
+   "hall" is the early seventies' stage, a rock stage of the big halls, the theatres and the summer fields before the Wall: its deck
+   wider than the platform, with an edge and a skirt, the PA stacked in columns of cabinets at its sides, the rig's bridge on the
+   posts and a drape behind the band; "wall" is the Wall of Sound; "arena" is the arena years' stage, an arena rock show's: the
+   roof's, its front a lighting truss, its PA flown at its sides, with side-fills and a backline on its floor; "stadium" is the
+   stadium years' stage, a stadium rock show's of the early nineties: a broader roof on a scaffold, its front the arena's lighting
+   truss, its PA flown on the scaffold's wings, with subwoofers under it, and the arena's side-fills and backline. A show with no
+   date stands on the roof's stage, as it does on the six (band.js SIX).
+
+   The hall's row runs from the year's turn to the day before the Wall's first show: the years the stage pass's research reads as
+   one era of the stage, 1971 to the Wall. Its edges are the catalog's (data/shows.json) and fall between two of its shows, so they
+   move none: the roof's last show is 1970-12-31 (Winterland) and the hall's first 1971-01-21 (Freeborn Hall, in Davis); its last on
+   a stage is 1974-02-24 (Winterland), then 1974-03-01 (Mars Hotel outtakes, a studio date), and the Wall's first 1974-03-23; 249
+   shows. 1965 to 1970 stay on the roof's stage.
 
    The Wall's dates are Wikipedia's "Wall of Sound (Grateful Dead)" (https://en.wikipedia.org/wiki/Wall_of_Sound_(Grateful_Dead), read
    2026-11-26): the completed Wall's touring debut, at the Cow Palace on March 23, 1974, to the shows at Winterland of October 16 to 20,
@@ -52,7 +61,8 @@ export const FLOOR = 1.2, FLOOR_R = 9, FLOOR_SIDES = 16;
    at the Oakland-Alameda County Coliseum, the first after the arena's last, and its last 1995-07-09, at Soldier Field in Chicago, the
    band's last; 430 shows. The table's first row starts on the line-up table's first day, and its last ends on the band's last show. */
 export const STAGES = [
-  ["1965-06-01", "1974-03-22", "roof"],
+  ["1965-06-01", "1970-12-31", "roof"],
+  ["1971-01-01", "1974-03-22", "hall"],
   ["1974-03-23", "1974-10-20", "wall"],
   ["1974-10-21", "1989-12-31", "arena"],
   ["1990-01-01", "1995-07-09", "stadium"],
@@ -548,4 +558,229 @@ function subs(still, group, mats, side) {
       still.add(mesh(new THREE.CircleGeometry((SUB_WOOFER * Math.min(w, h)) / 2, WOOFER_SIDES), mats.speaker, x, y, z + PROUD));
     }
   }
+}
+
+/* ---------- the early seventies ---------- */
+
+/* The hall's stage, in the stage's own frame: a rock stage of the early seventies, of the big halls, the theatres and the summer
+   fields before the Wall of Sound, read from the hill by its PA, stacked in columns at the deck's two sides: the Wall's ancestors.
+   The column the walk and the camera keep out of (ground.js STAGE_COLUMN) holds it, 10.95 m round and its top the roof's.
+
+   - The deck (deck): the platform, and at each side a wing of deck as high as its floor, out to DECK_X, from the platform's corner
+     at its front (DECK_FRONT) back to DECK_BACK, its back corner cut at DECK_CORNER, so that it keeps inside the column. Its edge is
+     a band EDGE m deep of the platform's wood, and under it, down into the ground (SKIRT_FOOT), the stage's dark, a skirt that hangs
+     in folds (folds) along the front: along each of the platform's sides between the wings, on a board FASCIA_P m proud of the side,
+     the folds on the side itself, which leans out under it; and along each wing's front, FASCIA m behind its edge, from the platform's
+     corner, which leans out in front of it. A wing is three pieces, each a solid whose side against the platform leans as the
+     platform's does, so that it meets the platform and does not pass into it.
+   - The PA, at each side on the wing (pa): two columns of two bass cabinets each (BIN), side by side from PA_X m out, their faces
+     PA_Z m forward, each face one woofer, a disc BIN_R m round; on the inner column three cabinets of the mids (MID), each face four
+     speakers, and on them a horn's cabinet (HORN_BOX), its face a horn's mouth (MOUTH); and on the outer column a vocal column (VOX),
+     VOX_ROWS cabinets high, each face two speakers one over the other, turned VOX_TURN rad in toward the crowd's middle, and up past
+     the bridge's end to 20 cm under its top. Every cabinet's face is the Wall's (framed) and its speakers discs in the speakers' shade,
+     PROUD m proud, as the Wall's are, so that the cabinets can be counted.
+   - Over the front of the platform, on the posts, the bridge the lamps hang from (bridge), the Wall's (BRIDGE), its face a valance:
+     folds of the dark between two pipes of the truss's grey, PIPE m square, the lower along the roof's front edge and the upper along
+     its top, so that from every camera it shows the panel as the roof's front does; and under it, straight over each of the rig's
+     lamps (rig.js lampOf), the arena's clamp.
+   - Behind the band, a drape on a frame of pipe (drape): the panel's backing, the back wall's up to BACK_TOP and no higher; on it
+     beside the panel, and over it from BACK_TOP to DRAPE_TOP, a cloth of the dark in folds; and the frame it hangs from, a pipe along
+     its head and one upright at each end, on the wings. No roof stands behind the bridge, so that the drape and the PA stand against
+     the sky.
+   - On the floor, the arena's backline at the wings (AMPS).
+
+   No part of it passes through another but where they are joined: a post's foot in the platform and its head in the bridge, a
+   clamp's in the bridge, and the drape's head pipe's ends in its uprights; the deck's edge and its skirt leave a gap round each post
+   (stage.test.ts). Every part is in the stage's own shades: the dark, the platform's wood, the posts' stone, the truss's grey, the
+   grilles', and the PA's seams and speakers. */
+const EDGE = 0.12, SKIRT_FOOT = -0.25, FOLD = 0.3, FOLD_D = 0.07, FASCIA = FOLD_D + 0.01, FASCIA_P = 0.1;
+const DECK_X = 10.25, DECK_FRONT = FLOOR_R * Math.cos((3 * Math.PI) / 8), DECK_BACK = -4.5, DECK_CORNER = [9.8, DECK_BACK];
+const PA_X = 8.45, PA_Z = 3.3, BIN = [0.9, 0.9, 0.8], BIN_R = 0.3, BIN_SIDES = 16;
+const MID = [0.9, 0.62, 0.7], MID_ROWS = 3, MID_R = 0.115, HORN_BOX = [0.9, 0.42, 0.7], MOUTH = [0.76, 0.2];
+const VOX = [0.56, 0.75, 0.5], VOX_ROWS = 7, VOX_R = 0.12, VOX_Z = 3.2, VOX_TURN = 0.3, DISC_SIDES = 10;
+const PIPE = 0.06, BACK_TOP = 6.25, DRAPE_TOP = ROOF_TOP - 2 * PIPE, DRAPE_Z = -4.1;
+/* The platform's foot, under its floor (buildStage): FOOT_R m out at FOOT m. */
+const FOOT_R = 9.5, FOOT = -1.5;
+
+/* The hall's stage (EDGE and the rest): the posts, the deck's wings, edge and skirt, the PA, the bridge, the drape on its frame, and
+   the backline. */
+STILL.hall = function hall(still, group, { dark, stone }) {
+  const grey = new THREE.MeshLambertMaterial({ color: TRUSS, flatShading: true });
+  const wood = new THREE.MeshLambertMaterial({ color: 0x6b4e2e, flatShading: true });
+  const mats = { dark, seam: new THREE.Color(SEAM), speaker: new THREE.MeshLambertMaterial({ color: SPEAKER, flatShading: true }) };
+  posts(still, stone);
+  deck(still, wood, dark);
+  for (const side of [-1, 1]) pa(still, mats, side);
+  bridge(still, grey, dark);
+  drape(still, grey, dark);
+  backline(still, dark);
+};
+
+/* How far the platform's side stands out at `y` over the shelf, against its edge at the floor: its sixteen corners there are the
+   floor's (corner) scaled by this, from 1 at the floor to FOOT_R / FLOOR_R at its foot. */
+const lean = (y) => (FLOOR_R + ((FOOT_R - FLOOR_R) * (FLOOR - y)) / (FLOOR - FOOT)) / FLOOR_R;
+/* The platform's corner k at the floor, counted from straight ahead (+z) round toward +x, as three's cylinder makes them. */
+const corner = (k) => [FLOOR_R * Math.sin((k * Math.PI) / 8), FLOOR_R * Math.cos((k * Math.PI) / 8)];
+/* The line through two points [x, z], as { n, c }: the points p with n · p = c, n a unit square to it. */
+function lineOf([x0, z0], [x1, z1]) {
+  const k = Math.hypot(z1 - z0, x0 - x1), n = [(z1 - z0) / k, (x0 - x1) / k];
+  return { n, c: n[0] * x0 + n[1] * z0 };
+}
+/* Where two lines meet. */
+function meet(a, b) {
+  const det = a.n[0] * b.n[1] - a.n[1] * b.n[0];
+  return [(a.c * b.n[1] - b.c * a.n[1]) / det, (a.n[0] * b.c - b.n[0] * a.c) / det];
+}
+/* A solid between its outline at `yTop` and at `yBottom` (lists of [x, z], corner for corner, each in order round it), its sides the
+   quads between them, its faces looking out. */
+function solid(mat, top, bottom, yTop, yBottom) {
+  const n = top.length, at = [...top.map(([x, z]) => [x, yTop, z]), ...bottom.map(([x, z]) => [x, yBottom, z])].flat(), index = [];
+  // Seen from over it, the outline's order: its top faces up when its signed area this way is less than nothing.
+  const up = top.reduce((sum, [x, z], i) => sum + x * top[(i + 1) % n][1] - top[(i + 1) % n][0] * z, 0) < 0;
+  const tri = (a, b, c) => index.push(...(up ? [a, b, c] : [a, c, b]));
+  for (let i = 1; i + 1 < n; i++) { tri(0, i, i + 1); tri(n, n + i + 1, n + i); }
+  for (let i = 0; i < n; i++) { const j = (i + 1) % n; tri(i, n + i, n + j); tri(i, n + j, j); }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.Float32BufferAttribute(at, 3));
+  geo.setIndex(index);
+  return new THREE.Mesh(geo, mat);
+}
+/* A cloth hung in folds, from `y0` up to `y1`: along a run `length` m long whose back is at place(u, y) ([x, z]) a share u of the way
+   along it at a height y, each fold FOLD m or so along it, its two sides from the back at its ends to a ridge `depth` m out at its
+   middle, out the way `out` ([x, z], level) says. Its faces look out. */
+function folds(mat, place, out, y0, y1, length, depth) {
+  const count = Math.max(1, Math.round(length / FOLD)), at = [], index = [];
+  for (let i = 0; i <= 2 * count; i++) for (const y of [y0, y1]) {
+    const [x, z] = place(i / (2 * count), y), proud = i % 2 ? depth : 0;
+    at.push(x + out[0] * proud, y, z + out[1] * proud);
+  }
+  // The way the run goes, and so whether a quad wound along it looks out.
+  const [a, b] = [place(0, y0), place(1, y0)], looks = (b[1] - a[1]) * -out[0] + (b[0] - a[0]) * out[1] > 0;
+  for (let i = 0; i < 2 * count; i++) {
+    const p = 2 * i, q = p + 2;
+    index.push(...(looks ? [p, q, q + 1, p, q + 1, p + 1] : [p, q + 1, q, p, p + 1, q + 1]));
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.Float32BufferAttribute(at, 3));
+  geo.setIndex(index);
+  return new THREE.Mesh(geo, mat);
+}
+
+/* The deck's wings, its edge and its skirt (EDGE and the rest). */
+function deck(still, wood, dark) {
+  const low = FLOOR - EDGE, v = corner;
+  // The line from the stage's middle out through the platform's corner 5, where it meets the cut corner's line; and the platform's side
+  // from its corner 5 to 6, where it meets the wing's back.
+  const cut = meet(lineOf([0, 0], v(5)), lineOf([DECK_X, -DECK_FRONT], DECK_CORNER)), back = meet(lineOf(v(5), v(6)), lineOf([0, DECK_BACK], [1, DECK_BACK]));
+  /* A wing's pieces, each its corners at the floor's height in order round it, each with what the edge from it to the next is: the
+     platform's side, which leans out under the floor, the front, where the skirt hangs in folds FASCIA behind the edge, or neither. */
+  const PIECES = [
+    [[v(3), "front"], [[DECK_X, DECK_FRONT], ""], [[DECK_X, 0], ""], [v(4), "platform"]],
+    [[v(4), ""], [[DECK_X, 0], ""], [[DECK_X, -DECK_FRONT], ""], [cut, ""], [v(5), "platform"]],
+    [[v(5), ""], [cut, ""], [DECK_CORNER, ""], [back, "platform"]],
+  ];
+  for (const side of [-1, 1]) {
+    for (const piece of PIECES) {
+      const at = piece.map(([[x, z]]) => [side * x, z]), n = at.length, mid = at.reduce(([x, z], p) => [x + p[0] / n, z + p[1] / n], [0, 0]);
+      // Its edges' lines, each turned to face out of it; at a height y, the platform's leaning out, and the front's moved in by `inset`.
+      const outline = (y, inset) => {
+        const lines = at.map((p, i) => {
+          let l = lineOf(p, at[(i + 1) % n]);
+          if (l.n[0] * mid[0] + l.n[1] * mid[1] > l.c) l = { n: [-l.n[0], -l.n[1]], c: -l.c };
+          const kind = piece[i][1];
+          return { n: l.n, c: kind === "platform" ? l.c * lean(y) : kind === "front" ? l.c - inset : l.c };
+        });
+        return lines.map((l, i) => meet(lines[(i + n - 1) % n], l));
+      };
+      still.add(solid(wood, outline(FLOOR, 0), outline(low, 0), FLOOR, low), solid(dark, outline(low, FASCIA), outline(SKIRT_FOOT, FASCIA), low, SKIRT_FOOT));
+    }
+    /* The skirt's folds at the wing's front: on the platform's side from its corner 3, which leans out in front of the wing's skirt,
+       to where at each height it meets the skirt's front (meets, a share of the side); and from there along the wing's front, FASCIA
+       behind its edge, to its end. */
+    const a = v(3), b = v(4), front = DECK_FRONT - FASCIA, out = [Math.sin((3.5 * Math.PI) / 8), Math.cos((3.5 * Math.PI) / 8)];
+    const meets = (y) => 1 - front / (a[1] * lean(y)), w = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    const side34 = (u, y) => [side * (a[0] + (b[0] - a[0]) * u * meets(y)) * lean(y), (a[1] + (b[1] - a[1]) * u * meets(y)) * lean(y)];
+    still.add(folds(dark, side34, [side * out[0], out[1]], SKIRT_FOOT, low, meets(SKIRT_FOOT) * w, FOLD_D));
+    const along = (u, y) => { const x = Math.abs(side34(1, y)[0]); return [side * (x + (DECK_X - x) * u), front]; };
+    still.add(folds(dark, along, [0, 1], SKIRT_FOOT, low, DECK_X - Math.abs(side34(1, SKIRT_FOOT)[0]), FOLD_D));
+  }
+  // The platform's front between the wings, its sides from its corner -3 to 3: on each, the edge, a board from the side to FASCIA_P
+  // out, its ends at the corners on the lines out from the stage's middle, so that two boards meet there; and under it on the side,
+  // which leans out, the skirt's folds; both but where a post stands in the side, which they leave a gap round.
+  for (let k = -3; k < 3; k++) {
+    const a = v(k), b = v(k + 1), w = Math.hypot(b[0] - a[0], b[1] - a[1]), t = [(b[0] - a[0]) / w, (b[1] - a[1]) / w];
+    const n = [-t[1], t[0]].map((c) => c * Math.sign(-t[1] * (a[0] + b[0]) + t[0] * (a[1] + b[1])));
+    const on = (u, y) => [(a[0] + (b[0] - a[0]) * u) * lean(y), (a[1] + (b[1] - a[1]) * u) * lean(y)];
+    // The shares of the side, at its top and its foot, that each post's corners stand over, with 3 cm either way.
+    const gaps = [-8, 8].map((x) => {
+      const us = [low, SKIRT_FOOT].flatMap((y) => [-0.3, 0.3].flatMap((dx) => [-0.3, 0.3].map((dz) => {
+        const o = on(0, y);
+        return ((x + dx - o[0]) * t[0] + (4 + dz - o[1]) * t[1]) / (w * lean(y));
+      })));
+      return [Math.min(...us) - 0.03 / w, Math.max(...us) + 0.03 / w];
+    }).filter(([u0, u1]) => u1 > 0 && u0 < 1);
+    let runs = [[0, 1]];
+    for (const [g0, g1] of gaps) runs = runs.flatMap(([r0, r1]) => (g1 <= r0 || g0 >= r1 ? [[r0, r1]] : [[r0, g0], [g1, r1]].filter(([p, q]) => q - p > 1e-6)));
+    const inner = (y) => { const l = lineOf(a, b), s = Math.sign(l.n[0] * n[0] + l.n[1] * n[1]); return { n: [s * l.n[0], s * l.n[1]], c: s * l.c * lean(y) }; };
+    const outer = { n, c: n[0] * a[0] + n[1] * a[1] + FASCIA_P };
+    for (const [u0, u1] of runs) {
+      const end = (u) => (u <= 0 ? lineOf([0, 0], a) : u >= 1 ? lineOf([0, 0], b) : lineOf(on(u, FLOOR), [on(u, FLOOR)[0] + n[0], on(u, FLOOR)[1] + n[1]]));
+      const board = (y) => { const l = [end(u0), inner(y), end(u1), outer]; return l.map((m, i) => meet(l[(i + 3) % 4], m)); };
+      still.add(solid(wood, board(FLOOR), board(low), FLOOR, low));
+      still.add(folds(dark, (u, y) => on(u0 + (u1 - u0) * u, y), n, SKIRT_FOOT, low, (u1 - u0) * w, FOLD_D));
+    }
+  }
+}
+
+/* The PA at `side` (BIN and the rest). */
+function pa(still, mats, side) {
+  const x = (k) => side * (PA_X + (k + 0.5) * BIN[0]), y = FLOOR + 2 * BIN[1];
+  for (const k of [0, 1]) column(still, mats, [x(k), PA_Z], 0, FLOOR, BIN, 2, [[0, 0, BIN_R, BIN_SIDES]]);
+  column(still, mats, [x(0), PA_Z], 0, y, MID, MID_ROWS, [-1, 1].flatMap((i) => [-1, 1].map((j) => [i / 4, j / 4, MID_R, DISC_SIDES])));
+  column(still, mats, [x(0), PA_Z], 0, y + MID_ROWS * MID[1], HORN_BOX, 1, [], MOUTH);
+  column(still, mats, [x(1), VOX_Z], -side * VOX_TURN, y, VOX, VOX_ROWS, [-1, 1].map((j) => [0, j / 4, VOX_R, DISC_SIDES]));
+}
+
+/* A column of `rows` cabinets of one kind, each [w, h, d], from `y` up, its front's middle at [x, z] and facing `turn` rad round from
+   the crowd: one box of the dark, FACE m short of its front; on it each cabinet's face (framed), as the Wall's; and on each face its
+   speakers, PROUD m proud of it in the speakers' shade: each of `speakers` [u, v, r, sides] a disc of radius r, u of the face's width
+   across and v of its height up from its middle, and a horn's mouth `mouth` ([w, h]) at its middle. */
+function column(still, { dark, seam, speaker }, [x, z], turn, y, [w, h, d], rows, speakers, mouth = null) {
+  const sin = Math.sin(turn), cos = Math.cos(turn);
+  const put = (m, across, up, out) => {
+    m.position.set(x + across * cos + out * sin, up, z - across * sin + out * cos);
+    m.rotation.y = turn;
+    return m;
+  };
+  still.add(put(new THREE.Mesh(new THREE.BoxGeometry(w, rows * h, d - FACE), dark), 0, y + (rows * h) / 2, -(d + FACE) / 2));
+  const faced = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+  for (let k = 0; k < rows; k++) {
+    const up = y + h * (k + 0.5);
+    still.add(put(new THREE.Mesh(framed(w, h, BEVEL, seam, dark.color), faced), 0, up, 0));
+    for (const [u, v, r, sides] of speakers) still.add(put(new THREE.Mesh(new THREE.CircleGeometry(r, sides), speaker), u * w, up + v * h, PROUD));
+    if (mouth) still.add(put(new THREE.Mesh(new THREE.PlaneGeometry(...mouth), speaker), 0, up, PROUD));
+  }
+}
+
+/* The bridge (BRIDGE and the rest): the Wall's, the roof's front 2.5 m, its face PIPE m behind the roof's front edge; the valance on
+   it, its folds between the pipes, whose fronts are the roof's front; and a clamp over each lamp, its head in the bridge. */
+function bridge(still, grey, dark) {
+  const front = 4.5, face = front - PIPE, back = front - BRIDGE;
+  still.add(mesh(new THREE.BoxGeometry(18, ROOF_TOP - ROOF_UNDER, face - back), dark, 0, (ROOF_UNDER + ROOF_TOP) / 2, (face + back) / 2));
+  for (const y of [ROOF_UNDER + PIPE / 2, ROOF_TOP - PIPE / 2]) still.add(mesh(new THREE.BoxGeometry(18, PIPE, PIPE), grey, 0, y, front - PIPE / 2));
+  still.add(folds(dark, (u) => [-9 + 18 * u, face], [0, 1], ROOF_UNDER + PIPE, ROOF_TOP - PIPE, 18, PIPE));
+  const under = ROOF_UNDER - CLAMP[2] + CHORD / 2;
+  for (let i = 0; i < BEAMS; i++) still.add(mesh(new THREE.BoxGeometry(CLAMP[0], CHORD, CLAMP[1]), grey, lampOf(i).x, under, lampOf(i).z));
+}
+
+/* The drape (BACK_TOP and the rest): the panel's backing, the back wall to BACK_TOP; the folds on it beside the panel, 2 cm clear of
+   its ends, and over it to DRAPE_TOP; and its frame, the pipe along its head, whose ends stand in the uprights 3 cm past its ends. */
+function drape(still, grey, dark) {
+  still.add(mesh(new THREE.BoxGeometry(18, BACK_TOP - FLOOR, 0.4), dark, 0, (BACK_TOP + FLOOR) / 2, DRAPE_Z - 0.2));
+  const run = (x0, x1) => (u) => [x0 + (x1 - x0) * u, DRAPE_Z], end = PANEL.w / 2 + 0.02;
+  still.add(folds(dark, run(-9, 9), [0, 1], BACK_TOP, DRAPE_TOP, 18, FOLD_D));
+  for (const side of [-1, 1]) still.add(folds(dark, run(side * end, side * 9), [0, 1], FLOOR, BACK_TOP, 9 - end, FOLD_D));
+  const z = DRAPE_Z + PIPE / 2, x = 9 + 0.03 + PIPE / 2;
+  still.add(mesh(new THREE.BoxGeometry(2 * x + PIPE, PIPE, PIPE), grey, 0, DRAPE_TOP + PIPE / 2, z));
+  for (const side of [-1, 1]) still.add(mesh(new THREE.BoxGeometry(PIPE, DRAPE_TOP + PIPE - FLOOR, PIPE), grey, side * x, (DRAPE_TOP + PIPE + FLOOR) / 2, z));
 }
