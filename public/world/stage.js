@@ -7,8 +7,8 @@ import { eraOn, lineupOn } from "./lineup.js";
 import { BEAMS, buildRig, lampOf } from "./rig.js";
 
 /* The stage, on its shelf at the island's north-east edge: a platform whose open front faces the island's middle (ground.js), and on
-   it the stage of the show's era (STAGES): to 1970, a ballroom's stage, a proscenium of stone with its curtains drawn back, an
-   amplifiers' backline at its wings and a small PA of horns at its sides; with no show, a roof on two posts over a back wall, with a
+   it the stage of the show's era (STAGES): to 1970, a ballroom's stage, an arch of stone with its curtains of wine drawn back, a
+   backline of amplifier stacks at its wings, a PA of horns at its sides and a panelled apron; with no show, a roof on two posts over a back wall, with a
    PA stack at each side; from 1971, the early seventies' stage, its PA stacked in columns at the deck's sides and a drape behind the
    band; in 1974, the Wall of Sound; from 1975 to 1989, an arena's stage, with a lighting truss, flown PA and a backline; or, from
    1990, a stadium's stage, a roof on a scaffold with the PA flown on its wings; a light panel that plays the sky's liquid light; a
@@ -32,8 +32,9 @@ export const FLOOR = 1.2, FLOOR_R = 9, FLOOR_SIDES = 16;
 /* The stage by the show's date, as the band's line-up is (lineup.js LINEUPS, whose rule for a date, eraOn, it shares): each row is
    [from, to, stage], both dates the row's own, in date order and with no two overlapping, and a date takes the last row that starts on
    or before it. "ballroom" is the late sixties' stage, a rock stage of the ballrooms, the free shows in the parks and the first
-   festivals: the roof's stage made a proscenium, its posts and the face of its roof in the posts' stone, its curtains drawn back to
-   its sides, a backline of amplifiers at its wings and a small PA of horn-loaded cabinets on the ground at its sides; "roof" is the
+   festivals: the roof's stage made a proscenium, its posts and its header one arch of the posts' stone under a cornice, its
+   curtains of wine drawn back to its sides under a pelmet, a backline of amplifier stacks and combos at its wings, a PA of bass
+   horns under a horn on the ground at its sides, and a panelled apron on the platform's front; "roof" is the
    roof on its two posts, the back wall and the PA stacks, which every era stood on before this table and which a show with no date
    stands on; "hall" is the early seventies' stage, a rock stage of the big halls, the theatres and the summer fields before the
    Wall: its deck wider than the platform, with an edge and a skirt, the PA stacked in columns of cabinets at its sides, the rig's
@@ -822,84 +823,169 @@ function drape(still, grey, dark) {
 /* ---------- the late sixties ---------- */
 
 /* The ballroom's stage, in the stage's own frame: a rock stage of the late sixties, of the ballrooms, the free shows in the parks and
-   the first festivals, read from the front by its proscenium and its backline, and from the hill by the PA at its sides. The column
-   the walk and the camera keep out of (ground.js STAGE_COLUMN) holds it, 10.95 m round and its top the roof's.
+   the first festivals, read from the front by its proscenium, its curtains and its backline, and from the hill by the arch and the
+   PA at its sides. The column the walk and the camera keep out of (ground.js STAGE_COLUMN) holds it, 10.95 m round and its top the
+   roof's.
 
-   - The proscenium: the roof's stage's posts, its slab over the band and its back wall, as on the roof's stage, so that from every
-     camera it shows the panel as the roof's stage does and the stage light warms the slab's underside over the band as it warms the
-     roof's; and on the slab's front, its header, a face of the posts' stone ARCH_FACE m thick, so that the posts and the header are
-     one arch. Under the header, straight over each of the rig's lamps (rig.js lampOf), the arena's clamp.
-   - The curtains, drawn back (curtain): at each side, outboard of the post, from the header's underside down past the platform's
-     edge into the ground, a cloth of the platform's wood in CURTAIN.folds folds CURTAIN.depth m deep, gathered at its tie-back
-     (CURTAIN.tie m up) toward the header's end: CURTAIN.top, CURTAIN.waist and CURTAIN.foot are its run's inner and outer edges
-     across the stage at its head, its tie-back and its foot, and CURTAIN.z its back.
+   - The proscenium (arch): the roof's stage's posts, its slab over the band, WIDE m to each side, and its back wall, so that from
+     every camera it shows the panel as the roof's stage does and the stage light warms the slab's underside over the band as it warms
+     the roof's. The posts and the header are one arch of the posts' stone: on each post's front a pilaster, its face framed in the
+     truss's grey (PILASTER), under a capital (CAPITAL); over each post and out to the slab's end the header's face; across the top
+     the cornice (CORNICE), a block standing out over the header, over a reveal of the dark REVEAL m high along the header's head, so
+     that where the cornice's shadow falls the shadow map's edge falls on the dark; and between the posts, on the header's face
+     there, which is the dark and the roof's front, under the reveal, the pelmet,
+     a cloth of the curtains' wine in folds (PELMET), its hem PELMET.lift m over the slab's underside, so that its folds, which stand
+     out in front of the roof's front edge, hide no more of the panel from the hill than that edge does, and its back PELMET.off m
+     clear of the header's face. Under the slab's front, straight over each of the rig's lamps (rig.js lampOf),
+     the arena's clamp. Nothing of the arch hangs under the slab between the posts: from the hill the panel's top shows under it as it
+     does under the roof's front, and from among the crowd (ground.js AMONG_POSE) a sliver of the panel's end shows past a post's
+     outer edge.
+   - The curtains (curtain), drawn back: at each side, beside the post and outboard of it, from the slab down into the ground, a cloth
+     of wine in CURTAIN.folds folds, wide at its head and its foot and gathered at its tie-back, a band of the posts' stone, so that
+     it hangs in the shape of a curtain tied back to the arch's side. CURTAIN.rows are its run's inner and outer edges across the
+     stage, from its head down; CURTAIN.z is its back. Each fold's sides stand CURTAIN.slope out for each metre across, so a fold is
+     as deep as its run is wide there, and no side is turned edge on to the band's camera. The folds' sides turned toward the stage's
+     middle face the stage light and catch it.
    - The backline (BACKLINE): on the floor at each wing, beside the players and never behind them, for behind them stands the light
-     panel: a line of amplifiers from the back of the wing toward its front, each facing the crowd and turned in toward its middle by
-     its own `turn`: a stack, cabinets of the dark, each face a grille (the posts' stone, or the truss's grey) in a frame of the
-     tolex, under a head, its face a panel of the truss's grey; a combo, one cabinet with its panel over its grille; and, at the
-     back of the crowd's left wing, beside the organ of the seven of 1968 to 1970, the organ's rotary speaker (rotary), a cabinet of
-     the platform's wood with a louvre over its horn and one over its drum, each a slot of the tolex behind slats of the wood. The
-     right wing's amplifiers are low: from among the crowd (ground.js AMONG_POSE) the panel's end shows past the post over them.
-   - The PA (horns): at each side, on the ground outboard of the curtain, a column of two bass horns (BASS_HORN), each a cabinet of
-     the platform's wood, its face two mouths of the speakers' shade, one each side of its middle; and on them a horn (MULTICELL),
-     a cabinet of the dark, its face a grid of cells of the speakers' shade in the truss's grey; turned PA_IN rad in toward the
-     crowd's middle. The ground there rises outward, so the column's foot is at the lowest of the ground under its corners.
+     panel: a stack, cabinets of the tolex (the dark), each face a grille of the grilles' shade or the truss's grey in a frame of the
+     tolex with a piping of the posts' stone between them (AMP_FACE), hard edged (bands), under a head, its face a panel of the stone
+     in a frame of the tolex, with a handle on top; a combo, one cabinet with its panel over its grille and a handle; and, at the back of the crowd's left wing, beside the organ of the seven of 1968 to 1970, the organ's rotary
+     speaker (rotary), a cabinet of the platform's wood with a louvre over its horn and one over its drum, each a slot of the tolex
+     behind slats of the wood. Each faces the crowd turned in toward the band by its `turn`, so that its face takes the stage light.
+     Where a camera sees the panel's end past the wing, an amplifier stays under that line: the right wing's are low.
+   - The PA (horns): at each side, on the ground before the curtain, two bass horns (PA.bin) one on the other, each a cabinet of the
+     platform's wood, its face framed in the truss's grey with the horn's mouth on it, the grey shading in to the speakers' shade as
+     a horn's walls narrow to its throat; and on them a horn (PA.horn), a flare from its mouth back to its throat, its walls the grey
+     at the mouth shading in to the speakers' shade at the throat inside and the wood outside, its vanes fanning out across it, its
+     mouth's rim the grey, and its driver behind it on a block; turned PA.turn rad in toward the crowd's middle. The ground there
+     rises outward, so the PA's foot is at the lowest of the ground under its corners.
+   - The apron (apron): on the platform's front between the posts, panels of the platform's wood framed in a paler wood (TRIM),
+     APRON.proud m proud of its sides, from just under the floor's edge down into the ground, two to a side, and on the side a post
+     stands in one, clear of the post; and over them the nosing, a lip of the paler wood along the floor's edge, its top to the stage
+     light.
 
    No part of it passes through another but where they are joined: a post's foot in the platform and its head in the slab, as on the
-   roof's stage, the back wall's head in the slab, and a clamp's head in the slab (stage.test.ts). Every part is in the stage's own
-   shades: the dark, the platform's wood, the posts' stone, the truss's grey, the grilles', and the PA's speakers. */
-const ARCH_FACE = 0.01;
-const CURTAIN = { top: [8.33, 9], waist: [8.68, 9], foot: [8.48, 9.04], tie: 2.6, low: -0.1, z: 4.04, folds: 7, depth: 0.08 };
-const TOLEX = 0x1a1816, STONE = 0x8e8a82;
+   roof's stage, the back wall's head in the slab, a clamp's head in the slab, and a curtain in its tie-back (stage.test.ts). Every part
+   is in the stage's own shades, the dark, the platform's wood, the posts' stone, the truss's grey, the grilles', and the PA's
+   speakers, and two of the ballroom's own, the curtains' wine and the apron's paler wood: each a colour, lit as the rest by the
+   stage's lights and no brighter than the posts' stone. */
+const WIDE = 9.8, ARCH_FACE = 0.01, POST_IN = 7.7;
+const CORNICE = [{ y: [8.28, 8.45], proud: 0.1, past: 0.05 }], REVEAL = 0.03;
+const PELMET = { folds: 44, depth: 0.04, lift: 0.04, off: 0.002 };
+const CAPITAL = { h: 0.3, proud: 0.12, in: 0.02 }, PILASTER = { rim: 0.07 };
+const WINE = 0x7a2432, TOLEX = 0x1a1816, STONE = 0x8e8a82, TRIM = 0x8e6c44;
+/* The curtain's rows, from its head down: [y, inner, outer], its run's edges across the stage. */
+const CURTAIN = {
+  z: 3.95, folds: 6, slope: 0.9, tie: { at: 3, h: 0.09, d: 0.22 },
+  rows: [[ROOF_UNDER, 8.38, 9.72], [6.6, 8.38, 9.6], [5.2, 8.39, 9.38], [4.1, 8.4, 9.12], [3.2, 8.42, 8.92], [2.5, 8.43, 9.12], [1.4, 8.44, 9.4],
+    [-0.15, 8.52, 9.62]],
+};
 /* The backline, from the crowd's left, each { kind, at: [x, z], turn, w, h, d, ...}: `at` is its face's middle at its foot, `turn` how
-   far it is turned in from facing the crowd, rad, `cabs` a stack's cabinets and `head` its head's height. The wing narrows toward the
-   back, where the platform's side runs in, so the amplifiers at the back turn in least. */
+   far it is turned in from facing the crowd, rad, `cabs` a stack's cabinets and `head` its head's height. */
 const BACKLINE = [
-  { kind: "rotary", at: [-8.16, -1.85], turn: 0.1, w: 0.56, h: 1.0, d: 0.48 },
-  { kind: "stack", at: [-8.2, -0.8], turn: 0.3, w: 0.62, h: 0.8, d: 0.38, cabs: 2, head: 0.24, grille: STONE },
-  { kind: "stack", at: [-8.17, 0.3], turn: 0.45, w: 0.62, h: 0.7, d: 0.34, cabs: 1, head: 0.24, grille: TRUSS },
-  { kind: "combo", at: [8.17, -1.85], turn: 0.1, w: 0.6, h: 0.56, d: 0.26, grille: GRILLE },
-  { kind: "stack", at: [8.2, -0.8], turn: 0.3, w: 0.6, h: 0.74, d: 0.34, cabs: 1, head: 0.24, grille: STONE },
-  { kind: "combo", at: [8.15, 0.3], turn: 0.45, w: 0.56, h: 0.48, d: 0.26, grille: TRUSS },
+  { kind: "rotary", at: [-8.0, -2.3], turn: 1.2, w: 0.62, h: 1.0, d: 0.44 },
+  { kind: "stack", at: [-8.15, -1.3], turn: 0.95, w: 0.72, h: 0.72, d: 0.36, cabs: 2, head: 0.26, grille: GRILLE },
+  { kind: "stack", at: [-8.25, 0.0], turn: 1.0, w: 0.72, h: 0.72, d: 0.36, cabs: 2, head: 0.26, grille: GRILLE },
+  { kind: "combo", at: [-8.2, 1.15], turn: 1.0, w: 0.66, h: 0.5, d: 0.26, grille: TRUSS },
+  { kind: "combo", at: [8.05, -2.05], turn: 0.8, w: 0.66, h: 0.5, d: 0.26, grille: TRUSS },
+  { kind: "stack", at: [8.22, -0.85], turn: 1.05, w: 0.64, h: 0.68, d: 0.34, cabs: 1, head: 0.24, grille: GRILLE },
+  { kind: "stack", at: [8.2, 0.45], turn: 1.0, w: 0.66, h: 0.56, d: 0.3, cabs: 1, head: 0.22, grille: TRUSS },
 ];
-const PA_IN = 0.15, PA_AT = [9.72, 3.3], BASS_HORN = [0.95, 0.9, 0.8], MULTICELL = [0.9, 0.42, 0.65], CELLS = [4, 2];
+const PA = { at: [9.05, 4.9], turn: 0.15, bin: [1.0, 0.9, 0.7], mouth: [0.82, 0.62, 0.13], horn: { mouth: [0.96, 0.44], throat: [0.14, 0.1], long: 0.5, rim: 0.03, vanes: 3 }, driver: [0.22, 0.2, 0.24] };
+const AMP_FACE = { tolex: 0.07, piping: 0.018, panel: 0.15 };
+const APRON = { foot: -0.25, rim: 0.09, gap: 0.03, inset: 0.02, proud: 0.01, under: 0.005, nosing: { w: 0.06, h: 0.03, over: 0.02 } };
 
-/* The ballroom's stage (ARCH_FACE and the rest): the roof's stage's posts, slab and back wall, the header's face and the clamps; the
-   curtains; the backline; and the PA. */
+/* The ballroom's stage (WIDE and the rest): the arch; the curtains; the backline; the PA; and the apron. */
 STILL.ballroom = function ballroom(still, group, { dark, stone }) {
-  const grey = new THREE.MeshLambertMaterial({ color: TRUSS, flatShading: true });
-  const wood = new THREE.MeshLambertMaterial({ color: 0x6b4e2e, flatShading: true });
-  const speaker = new THREE.MeshLambertMaterial({ color: SPEAKER, flatShading: true });
+  const lambert = (hex) => new THREE.MeshLambertMaterial({ color: hex, flatShading: true });
+  const mats = { dark, stone, grey: lambert(TRUSS), wood: lambert(0x6b4e2e), speaker: lambert(SPEAKER), wine: lambert(WINE) };
   posts(still, stone);
-  // The roof's slab, its front ARCH_FACE m short of the roof's front edge, and the header's face of stone in front of it, to the edge.
-  still.add(mesh(new THREE.BoxGeometry(18, ROOF_TOP - ROOF_UNDER, 9 - ARCH_FACE), dark, 0, (ROOF_UNDER + ROOF_TOP) / 2, -ARCH_FACE / 2));
-  still.add(mesh(new THREE.BoxGeometry(18, ROOF_TOP - ROOF_UNDER, ARCH_FACE), stone, 0, (ROOF_UNDER + ROOF_TOP) / 2, 4.5 - ARCH_FACE / 2));
-  still.add(mesh(new THREE.BoxGeometry(18, 7, 0.4), dark, 0, 4.7, -4.3));
-  const under = ROOF_UNDER - CLAMP[2] + CHORD / 2;
-  for (let i = 0; i < BEAMS; i++) still.add(mesh(new THREE.BoxGeometry(CLAMP[0], CHORD, CLAMP[1]), grey, lampOf(i).x, under, lampOf(i).z));
-  for (const side of [-1, 1]) curtain(still, wood, side);
-  const mats = { dark, wood, grey, speaker };
+  arch(still, mats);
+  for (const side of [-1, 1]) curtain(still, mats, side);
   for (const amp of BACKLINE) amp60(still, mats, amp);
   for (const side of [-1, 1]) horns(still, group, mats, side);
+  apron(still);
 };
 
-/* The curtain at `side` (CURTAIN): its folds from the head to the tie-back, gathering, and from the tie-back to the foot. */
-function curtain(still, wood, side) {
-  const { top, waist, foot, tie, low, z, folds: count, depth } = CURTAIN;
-  const run = (y) => (y >= ROOF_UNDER ? top : y >= tie ? waist : foot);
-  const place = (u, y) => { const [a, b] = run(y); return [side * (a + (b - a) * u), z]; };
-  still.add(folds(wood, place, [0, 1], tie, ROOF_UNDER, 0, depth, count));
-  still.add(folds(wood, place, [0, 1], low, tie, 0, depth, count));
+/* The arch (WIDE and the rest): the slab, the back wall and the clamps; the header's face over the posts and out to the slab's ends,
+   and between the posts its face in the dark, the roof's front, and the pelmet on it; the reveal and the cornice over them; and on each post its capital and its pilaster's face. */
+function arch(still, { dark, stone, grey, wine }) {
+  const front = 4.5, top = CORNICE[0].y[0];
+  still.add(mesh(new THREE.BoxGeometry(2 * WIDE, ROOF_TOP - ROOF_UNDER, 9 - ARCH_FACE), dark, 0, (ROOF_UNDER + ROOF_TOP) / 2, -ARCH_FACE / 2));
+  still.add(mesh(new THREE.BoxGeometry(18, 7, 0.4), dark, 0, 4.7, -4.3));
+  const clamp = ROOF_UNDER - CLAMP[2] + CHORD / 2;
+  for (let i = 0; i < BEAMS; i++) still.add(mesh(new THREE.BoxGeometry(CLAMP[0], CHORD, CLAMP[1]), grey, lampOf(i).x, clamp, lampOf(i).z));
+  const under = top - REVEAL;
+  for (const side of [-1, 1]) {
+    still.add(mesh(new THREE.BoxGeometry(WIDE - POST_IN, under - ROOF_UNDER, ARCH_FACE), stone, (side * (WIDE + POST_IN)) / 2, (ROOF_UNDER + under) / 2, front - ARCH_FACE / 2));
+    still.add(mesh(new THREE.BoxGeometry(WIDE - POST_IN, REVEAL, ARCH_FACE), dark, (side * (WIDE + POST_IN)) / 2, (under + top) / 2, front - ARCH_FACE / 2));
+  }
+  still.add(mesh(new THREE.BoxGeometry(2 * POST_IN, top - ROOF_UNDER, ARCH_FACE), dark, 0, (ROOF_UNDER + top) / 2, front - ARCH_FACE / 2));
+  still.add(folds(wine, (u) => [-POST_IN + 2 * POST_IN * u, front + PELMET.off], [0, 1], ROOF_UNDER + PELMET.lift, under, 2 * POST_IN, PELMET.depth, PELMET.folds));
+  for (const { y: [y0, y1], proud, past } of CORNICE) {
+    const d = ARCH_FACE + proud;
+    still.add(mesh(new THREE.BoxGeometry(2 * (WIDE + past), y1 - y0, d), stone, 0, (y0 + y1) / 2, front - ARCH_FACE + d / 2));
+  }
+  const rim = new THREE.Color(TRUSS), from = FLOOR + 0.01, to = ROOF_UNDER - CAPITAL.h;
+  for (const side of [-1, 1]) {
+    const w = 0.6 - CAPITAL.in, x = side * (8 + CAPITAL.in / 2);
+    still.add(mesh(new THREE.BoxGeometry(w, CAPITAL.h, CAPITAL.proud), stone, x, ROOF_UNDER - CAPITAL.h / 2, 4.3 + CAPITAL.proud / 2));
+    still.add(face(framed(w, to - from, PILASTER.rim, rim, stone.color), x, (from + to) / 2, 4.3 + FACE));
+  }
+}
+
+/* The curtain at `side` (CURTAIN): its folds row by row from its head to its foot, its faces looking out, and its tie-back round it. */
+function curtain(still, { wine, stone }, side) {
+  const { z, folds: count, slope, rows, tie } = CURTAIN, n = 2 * count + 1, at = [], index = [];
+  for (const [y, a, b] of rows) for (let i = 0; i < n; i++) at.push(side * (a + ((b - a) * i) / (n - 1)), y, z + (i % 2 ? (slope * (b - a)) / (n - 1) : 0));
+  for (let r = 0; r + 1 < rows.length; r++) for (let i = 0; i + 1 < n; i++) {
+    const p = r * n + i, q = p + 1, s = p + n, t = q + n;
+    index.push(...(side > 0 ? [p, s, q, q, s, t] : [p, q, s, q, t, s]));
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.Float32BufferAttribute(at, 3));
+  geo.setIndex(index);
+  still.add(new THREE.Mesh(geo, wine));
+  // The tie-back: a band round the curtain where it is gathered, across its run there and its folds.
+  const [, a, b] = rows.find(([y]) => y <= tie.at + 0.21), w = b - a + 0.06;
+  still.add(mesh(new THREE.BoxGeometry(w, tie.h, tie.d), stone, side * (a + b) / 2, tie.at + 0.2, z + 0.05));
 }
 
 /* A face, `w` by `h`, as a mesh in `group` at (x, y, z), facing +z: framed (framed), from `edge` at its rim to `middle` `b` m in. */
 const framedAt = (group, w, h, b, edge, middle, x, y, z) => group.add(face(framed(w, h, b, new THREE.Color(edge), new THREE.Color(middle)), x, y, z));
+
+/* A face, `w` by `h`, facing +z, in bands of hard edges: each of `rings` ([b, colour]) a frame b m wide inside the one before it, and
+   inside them the middle in `middle`, or nothing where `middle` is null. Eight triangles a ring and two for the middle. */
+function bands(w, h, rings, middle) {
+  const at = [], color = [], index = [];
+  const put = (corners, hex) => {
+    const o = at.length / 3, c = new THREE.Color(hex).toArray();
+    for (const [u, v] of corners) at.push(u, v, 0), color.push(...c);
+    return o;
+  };
+  let X = w / 2, Y = h / 2;
+  for (const [b, hex] of rings) {
+    const x = X - b, y = Y - b, o = put([[-X, -Y], [X, -Y], [X, Y], [-X, Y], [-x, -y], [x, -y], [x, y], [-x, y]], hex);
+    index.push(...[0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7].map((i) => o + i));
+    [X, Y] = [x, y];
+  }
+  if (middle !== null) {
+    const o = put([[-X, -Y], [X, -Y], [X, Y], [-X, Y]], middle);
+    index.push(o, o + 1, o + 2, o, o + 2, o + 3);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.Float32BufferAttribute(at, 3));
+  geo.setAttribute("color", new THREE.Float32BufferAttribute(color, 3));
+  geo.setIndex(index);
+  return geo;
+}
 
 /* An amplifier of the backline (BACKLINE), on the floor, facing the crowd and turned `turn` rad in to its middle. */
 function amp60(still, { dark, wood }, { kind, at: [x, z], turn, w, h, d, cabs = 1, head = 0, grille = GRILLE }) {
   const amp = new THREE.Group(), side = Math.sign(x);
   amp.position.set(x, FLOOR, z);
   amp.rotation.y = -side * turn;
+  const handle = (y, depth) => amp.add(mesh(new THREE.BoxGeometry(0.26, 0.04, 0.05), dark, 0, y + 0.02, -depth / 2));
   if (kind === "rotary") {
     // The cabinet, its lid a little over it; on its face a louvre over the horn and one over the drum, each a slot of the dark framed
     // in the wood, behind three slats of the wood.
@@ -909,48 +995,126 @@ function amp60(still, { dark, wood }, { kind, at: [x, z], turn, w, h, d, cabs = 
       for (let k = 0; k < 3; k++) amp.add(mesh(new THREE.BoxGeometry(w - 0.1, 0.03, 0.015), wood, 0, y0 + ((k + 0.5) * (y1 - y0)) / 3, FACE + 0.0075 + 0.001));
     }
   } else {
-    // A stack's cabinets, each a box of the tolex, its face a grille in a frame of the dark, under its head; or a combo's one cabinet,
-    // its face a grille under a panel.
-    const panel = kind === "combo" ? 0.14 : 0;
+    // A stack's cabinets, each a box of the tolex, its face a grille in a frame of the tolex (AMP_FACE.tolex) with a piping of the
+    // posts' stone round it (AMP_FACE.piping), under its head, whose face is a panel of the stone in a frame of the tolex; or a combo's
+    // one cabinet, its face a grille under a panel; and a handle on the top.
+    const panel = kind === "combo" ? AMP_FACE.panel : 0, { tolex, piping } = AMP_FACE;
     for (let k = 0; k < cabs; k++) {
       const y = k * h;
       amp.add(mesh(new THREE.BoxGeometry(w, h, d - FACE), dark, 0, y + h / 2, -(d + FACE) / 2));
-      framedAt(amp, w, h - panel, 0.05, TOLEX, grille, 0, y + (h - panel) / 2, 0);
-      if (panel) framedAt(amp, w, panel, 0.035, TOLEX, TRUSS, 0, y + h - panel / 2, 0);
+      amp.add(face(bands(w, h - panel, [[tolex, TOLEX], [piping, STONE]], grille), 0, y + (h - panel) / 2, 0));
+      if (panel) amp.add(face(bands(w, panel, [[tolex / 2, TOLEX]], STONE), 0, y + h - panel / 2, 0));
     }
     if (head) {
       const y = cabs * h, back = 0.06;
       amp.add(mesh(new THREE.BoxGeometry(w, head, d - back - FACE), dark, 0, y + head / 2, -(d + back + FACE) / 2));
-      framedAt(amp, w, head, 0.045, TOLEX, TRUSS, 0, y + head / 2, -back);
-    }
+      amp.add(face(bands(w, head, [[tolex, TOLEX]], STONE), 0, y + head / 2, -back));
+      handle(y + head, d + back);
+    } else handle(cabs * h, d);
   }
   bake(still, amp);
 }
 
-/* The PA at `side` (BASS_HORN, MULTICELL): on the ground, the two bass horns, one on the other, and the horn on them, turned PA_IN rad
-   in to the crowd's middle about their face's middle. */
-function horns(still, group, { dark, wood, grey, speaker }, side) {
-  const pa = new THREE.Group(), [w, h, d] = BASS_HORN, [hw, hh, hd] = MULTICELL;
-  pa.position.set(side * PA_AT[0], 0, PA_AT[1]);
-  pa.rotation.y = -side * PA_IN;
+/* The PA at `side` (PA): on the ground, the two bass horns, one on the other, each a box FACE m short of its face, its face framed in
+   the grey and on it, PROUD m proud, the horn's mouth; and on them the horn, its four walls from the mouth to the throat, each the
+   grey on both its sides, and its driver behind the throat on its block; turned PA.turn rad in to the crowd's middle about the bass
+   horns' faces' middle. */
+function horns(still, group, { wood, grey, speaker }, side) {
+  const { at: [x, z], turn, bin: [w, h, d], mouth: [mw, mh, mb], horn, driver: [dw, dh, dd] } = PA;
+  const pa = new THREE.Group();
+  pa.position.set(side * x, 0, z);
+  pa.rotation.y = -side * turn;
   pa.updateMatrix();
-  const foot = Math.min(...[-w / 2, w / 2].flatMap((u) => [0, -d].map((v) => {
+  const foot = Math.min(...[-w / 2, w / 2].flatMap((u) => [-FACE, -d].map((v) => {
     const p = new THREE.Vector3(u, 0, v).applyMatrix4(pa.matrix);
     return groundAt(group, p.x, p.z);
   })));
   for (let k = 0; k < 2; k++) {
     const y = foot + (k + 0.5) * h;
-    pa.add(mesh(new THREE.BoxGeometry(w, h, d), wood, 0, y, -d / 2));
-    // Its two mouths, either side of the divider down its middle.
-    for (const s of [-1, 1]) pa.add(mesh(new THREE.PlaneGeometry(w / 2 - 0.1, h - 0.16), speaker, (s * w) / 4 + s * 0.005, y, PROUD));
+    pa.add(mesh(new THREE.BoxGeometry(w, h, d - FACE), wood, 0, y, -(d + FACE) / 2));
+    pa.add(face(framed(w, h, BEVEL, grey.color, wood.color), 0, y, 0));
+    pa.add(face(framed(mw, mh, mb, grey.color, speaker.color), 0, y, PROUD));
   }
-  // The horn, on the bass horns, its face a grid of cells in the grey.
-  const y = foot + 2 * h + hh / 2;
-  pa.add(mesh(new THREE.BoxGeometry(hw, hh, hd - FACE), dark, 0, y, -(hd + FACE) / 2 - 0.05));
-  pa.add(mesh(new THREE.PlaneGeometry(hw, hh), grey, 0, y, -0.05));
-  const [cols, rows] = CELLS, cw = (hw - 0.08) / cols, ch = (hh - 0.08) / rows;
-  for (let c = 0; c < cols; c++) for (let r = 0; r < rows; r++) {
-    pa.add(mesh(new THREE.PlaneGeometry(cw - 0.03, ch - 0.03), speaker, -hw / 2 + 0.04 + (c + 0.5) * cw, y - hh / 2 + 0.04 + (r + 0.5) * ch, -0.05 + PROUD));
+  const y0 = foot + 2 * h + horn.rim, [MW, MH] = horn.mouth, [tw, th] = horn.throat, yc = y0 + MH / 2;
+  const mouth = [[-MW / 2, y0], [MW / 2, y0], [MW / 2, y0 + MH], [-MW / 2, y0 + MH]].map(([u, v]) => [u, v, 0]);
+  const throat = [[-tw / 2, yc - th / 2], [tw / 2, yc - th / 2], [tw / 2, yc + th / 2], [-tw / 2, yc + th / 2]].map(([u, v]) => [u, v, -horn.long]);
+  // A quad from the mouth's edge a-b back to the throat's c-d: inside, the grey at the mouth shading in to the speakers' shade at the
+  // throat; outside, where `outside` is given, the wood.
+  const wall = (a, b, c, d, outside) => {
+    const geo = new THREE.BufferGeometry(), g = grey.color.toArray(), k = speaker.color.toArray(), o = outside && outside.color.toArray();
+    geo.setAttribute("position", new THREE.Float32BufferAttribute([a, b, c, d, a, b, c, d].flat(), 3));
+    geo.setAttribute("color", new THREE.Float32BufferAttribute([g, g, k, k, ...(o ? [o, o, o, o] : [g, g, k, k])].flat(), 3));
+    geo.setIndex([0, 1, 2, 0, 2, 3, 4, 6, 5, 4, 7, 6]);
+    pa.add(face(geo, 0, 0, 0));
+  };
+  for (let k = 0; k < 4; k++) wall(mouth[k], mouth[(k + 1) % 4], throat[(k + 1) % 4], throat[k], wood);
+  // The horn's vanes, upright, fanning out from its throat to its mouth; and the mouth's rim, the grey, round its edge.
+  for (let v = 1; v <= horn.vanes; v++) {
+    const u = v / (horn.vanes + 1) - 0.5;
+    wall([u * MW, y0, 0], [u * MW, y0 + MH, 0], [u * tw, yc + th / 2, -horn.long], [u * tw, yc - th / 2, -horn.long], null);
   }
+  pa.add(face(bands(MW + 2 * horn.rim, MH + 2 * horn.rim, [[horn.rim, TRUSS]], null), 0, yc, 0));
+  pa.add(mesh(new THREE.BoxGeometry(dw, dh, dd), speaker, 0, yc, -horn.long - dd / 2));
+  const bin = foot + 2 * h;
+  pa.add(mesh(new THREE.BoxGeometry(dw, yc - dh / 2 - bin, dd), grey, 0, (bin + yc - dh / 2) / 2, -horn.long - dd / 2));
   bake(still, pa);
+}
+
+/* The apron (APRON): on each of the platform's sides between the posts, panels a side's length or half of it long, from the floor's
+   edge down to APRON.foot, each APRON.proud m out from the side, which leans out under the floor, and its frame APRON.rim m wide in
+   the paler wood shading in to the platform's wood; their ends APRON.inset m short of the platform's corners, and on a side a post
+   stands in, APRON.gap m clear of the post. */
+function apron(still) {
+  const trim = new THREE.Color(TRIM), board = new THREE.Color(0x6b4e2e), mat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+  const { foot, rim, gap, inset, proud, under } = APRON, head = FLOOR - under, high = head - foot;
+  for (let k = -3; k < 3; k++) {
+    const a = corner(k), b = corner(k + 1), len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    // The side at a share u of the way along it and a height y, and the way it faces, out and a little up, as it leans.
+    const on = (u, y) => [(a[0] + (b[0] - a[0]) * u) * lean(y), y, (a[1] + (b[1] - a[1]) * u) * lean(y)];
+    const mid = (k + 0.5) * Math.PI / 8, slope = (FOOT_R - FLOOR_R) / (FLOOR - FOOT);
+    const out = new THREE.Vector3(Math.sin(mid), slope * Math.cos(Math.PI / 16), Math.cos(mid)).normalize();
+    // Where a post stands in the side: its inner face's share of the side at the foot, where the side stands furthest out.
+    const post = k === 2 ? (POST_IN - gap - a[0] * lean(foot)) / ((b[0] - a[0]) * lean(foot)) : k === -3 ? (-POST_IN + gap - a[0] * lean(foot)) / ((b[0] - a[0]) * lean(foot)) : null;
+    const runs = post === null ? [[0, 0.5], [0.5, 1]] : k === 2 ? [[0, post]] : [[post, 1]];
+    for (const [u0, u1] of runs) {
+      const du = inset / len, s0 = u0 === 0 ? du : u0 === post ? u0 : u0 + du / 2, s1 = u1 === 1 ? 1 - du : u1 === post ? u1 : u1 - du / 2;
+      const iu = rim / len, iv = rim / high, put = (u, v) => { const p = on(u, head - v * high); return [p[0] + out.x * proud, p[1] + out.y * proud, p[2] + out.z * proud]; };
+      const at = [put(s0, 1), put(s1, 1), put(s1, 0), put(s0, 0), put(s0 + iu, 1 - iv), put(s1 - iu, 1 - iv), put(s1 - iu, iv), put(s0 + iu, iv)];
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute("position", new THREE.Float32BufferAttribute(at.flat(), 3));
+      geo.setAttribute("color", new THREE.Float32BufferAttribute(at.flatMap((_, i) => (i < 4 ? trim : board).toArray()), 3));
+      geo.setIndex([0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7, 4, 5, 6, 4, 6, 7]);
+      still.add(new THREE.Mesh(geo, mat));
+    }
+  }
+  nosing(still);
+}
+
+/* The apron's nosing (APRON.nosing): a lip of the paler wood on the floor along its edge between the posts, `w` m wide on the floor and
+   `over` m out over the apron, whose head is APRON.under m under the floor, and `h` m high, its top facing up to the stage light; from
+   APRON.gap m short of one post's inner face round the front to as short of the other's. */
+function nosing(still) {
+  const { w: inside, h, over } = APRON.nosing, w = inside + over, end = POST_IN - APRON.gap, cos = Math.cos(Math.PI / 16);
+  // The edge's points, each with the way in from it: the ends, on the sides the posts stand in, and the corners between.
+  const sideAt = (k, x) => { const a = corner(k), b = corner(k + 1), u = (x - a[0]) / (b[0] - a[0]); return [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u]; };
+  const inward = (k) => { const m = (k + 0.5) * Math.PI / 8; return [-Math.sin(m), -Math.cos(m)]; };
+  const edge = [[sideAt(-3, -end), inward(-3)]];
+  for (let k = -2; k <= 2; k++) { const c = corner(k), r = Math.hypot(...c); edge.push([c, [-c[0] / r / cos, -c[1] / r / cos]]); }
+  edge.push([sideAt(2, end), inward(2)]);
+  for (const e of edge) e[0] = [e[0][0] - e[1][0] * over, e[0][1] - e[1][1] * over];
+  const at = [], index = [], top = FLOOR + h, quad = (a, b, c, d) => { const o = at.length / 3; at.push(...a, ...b, ...c, ...d); index.push(o, o + 1, o + 2, o, o + 2, o + 3); };
+  for (let i = 0; i + 1 < edge.length; i++) {
+    const [[ax, az], [anx, anz]] = edge[i], [[bx, bz], [bnx, bnz]] = edge[i + 1];
+    quad([ax, top, az], [bx, top, bz], [bx + bnx * w, top, bz + bnz * w], [ax + anx * w, top, az + anz * w]);
+    quad([ax, FLOOR, az], [bx, FLOOR, bz], [bx, top, bz], [ax, top, az]);
+  }
+  for (const [i, s] of [[0, 1], [edge.length - 1, -1]]) {
+    const [[x, z], [nx, nz]] = edge[i], p = [[x, FLOOR, z], [x + nx * w, FLOOR, z + nz * w], [x + nx * w, top, z + nz * w], [x, top, z]];
+    if (s > 0) quad(p[3], p[2], p[1], p[0]);
+    else quad(...p);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.Float32BufferAttribute(at, 3));
+  geo.setIndex(index);
+  still.add(new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ color: TRIM, flatShading: true })));
 }
