@@ -87,6 +87,12 @@ describe("the card's strip", () => {
     expect(time(renderToStaticMarkup(<Transport {...props} failed cardOpen={false} />))).toBe("Could not play");
   });
 
+  it("closes up the row's gaps on a phone where the card has its control, so at 360 px each button keeps its 44, and leaves the still's row as it was", () => {
+    const row = (html: string) => /<div class="(card-row[^"]*)">/.exec(html)?.[1];
+    for (const cardOpen of [false, true]) expect(row(renderToStaticMarkup(<Transport {...props} cardOpen={cardOpen} />))).toBe("card-row mt-3 flex items-center gap-3 max-sm:gap-2");
+    expect(row(renderToStaticMarkup(<Transport {...props} cardOpen={null} />))).toBe("card-row mt-3 flex items-center gap-3");
+  });
+
   it("is not drawn where the card never folds, as in the still, nor in a settled ride", () => {
     for (const html of [renderToStaticMarkup(<Transport {...props} />), renderToStaticMarkup(<Transport {...props} cardOpen={null} />), renderToStaticMarkup(<Transport {...props} settled cardOpen={false} />)]) {
       expect(control(html)).toBe(null);

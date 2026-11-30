@@ -163,8 +163,9 @@ export function Transport({
       )}
       {/* The controls' row. Where a phone folds the card, the stylesheet keeps of it only the play disc, the strip's time and the card's
           control, on one line with the title: play, the song, the time, and the chevron that opens the rest. The strip's time is the
-          position or the sentence that stands in for it, and shows nowhere else. */}
-      <div className="card-row mt-3 flex items-center gap-3">
+          position or the sentence that stands in for it, and shows nowhere else. Open on a phone, the row closes up its gaps for the
+          card's control, so that at 360 px every button keeps its 44. */}
+      <div className={`card-row mt-3 flex items-center gap-3${cardOpen !== null ? " max-sm:gap-2" : ""}`}>
         <button
           type="button"
           data-action="prev"
