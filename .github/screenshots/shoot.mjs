@@ -17,6 +17,7 @@ import {
   walkPoses,
 } from "./assets.mjs";
 import { BAND_DAYS, bandPath } from "./band.mjs";
+import { CARD, foldBack, hudNow, PARTS, reach, shelfAt, SHELVES, shelfTab } from "./hud.mjs";
 import { shaderProblem } from "./shader.mjs";
 import { stagePages, stageWholePages } from "./stage.mjs";
 import { NEAR_FRAMES, nearPages, standFailure } from "./near.mjs";
@@ -80,18 +81,16 @@ const playStep = (shot, later) => ({
   later,
 });
 
-// A shelf's tab, and the tab of a shelf the page marks away ("in") or back on the screen ("out").
-const shelfTab = (shelf) => `[data-shelf-tab='${shelf}']`;
-const shelfAt = (shelf, state) => `[data-shelf='${state}'] > ${shelfTab(shelf)}`;
-
 // The shelf step: press a shelf's tab, wait for the page to mark the shelf away ("in") or back on the screen ("out"), then shoot, with
-// the box log where `boxes` asks. A tab that is missing, or never moves its shelf, fails the run.
+// the box log where `boxes` asks. A tab that is missing, or never moves its shelf, fails the run. The player's tab is hidden beside a
+// phone's folded card, which is opened first (`reach`, hud.mjs).
 const shelfStep = (shelf, state, shot, boxes = false) => ({
   click: shelfTab(shelf),
   waitFor: shelfAt(shelf, state),
   required: true,
   boxes,
   shot,
+  ...(shelf === "player" ? { reach: "card" } : {}),
 });
 
 // The ride's own steps on each page that shoots it (ride.mjs). A page with one of them loads with the wait its device needs before
@@ -99,12 +98,13 @@ const shelfStep = (shelf, state, shot, boxes = false) => ({
 const RIDE_PAGES = ridePages(PLAY_WAIT_MS);
 
 // Each step acts on the loaded page, then shoots it. The prefix keeps one page's file names
-// apart from another's, afterPlaying ({ ms, shot }) adds a later shot of the play step, and the ride's steps come last.
+// apart from another's, afterPlaying ({ ms, shot }) adds a later shot of the play step, and the ride's steps come last. Details and
+// the previous button are on the card, which a phone opens from its strip first and folds again after the focus's still (hud.mjs).
 const playerSteps = (prefix, afterPlaying, ride) => [
-  { click: "[data-action='details']", boxes: true, shot: `${prefix}details` },
+  { click: "[data-action='details']", reach: "card", boxes: true, shot: `${prefix}details` },
   // Keyboard focus, which is what draws the ring: Chromium shows :focus-visible after a Tab, not after a script focus that follows
   // a mouse click. Tab from the previous button lands on the play disc and starts nothing.
-  { focus: "[data-action='prev']", press: "Tab", shot: `${prefix}focus-play` },
+  { focus: "[data-action='prev']", reach: "card", press: "Tab", shot: `${prefix}focus-play` },
   playStep(`${prefix}playing`, afterPlaying),
   ...ride,
 ];
@@ -464,12 +464,24 @@ const PAGES = [
     steps: RIDE_PAGES.lookup.steps,
   },
   { path: "/2026-10-20?lookup=missing", devices: ["desktop", "phone"], shots: ["fixed-no-recording"] },
+  // A phone's screen at rest on the fixed day, as the pages before left it: the title's tab and the buttons' tab at the top corners,
+  // and the player as its strip, the play disc, the song and the time, over the stick and its hint. The strip's control opens the
+  // card as a desktop has it, the player's tab beside it, and folds it again. The box log reads each control 44 px or more.
+  {
+    path: "/2026-10-20",
+    devices: ["phone", "phone-360"],
+    shots: ["fixed-rest"],
+    steps: [
+      { click: CARD, waitFor: PARTS.card.open, required: true, boxes: true, shot: "fixed-card-open" },
+      { click: CARD, waitFor: PARTS.card.folded, required: true, shot: "fixed-card-shut" },
+    ],
+  },
   // The fixed day's shelves: each tab puts its shelf away past its edge of the screen, the title's, then the buttons', then the
   // player's. With all three away the box log reads every control on them hidden and the three tabs 44 px square. They stay away for
   // the page after this one.
   {
     path: "/2026-10-20",
-    devices: ["desktop", "phone", "phone-360", "desktop-reduced"],
+    devices: ["desktop", "desktop-reduced"],
     shots: [],
     steps: [
       shelfStep("title", "in", "fixed-shelf-title-away"),
@@ -477,13 +489,28 @@ const PAGES = [
       shelfStep("player", "in", "fixed-shelf-player-away", true),
     ],
   },
-  // The same page loaded again, the three shelves stored away: the HTML the server sends already has them away (`served`), so the first
-  // shot shows them away without any slide, and its box log reads as the last one did. Then each tab brings its shelf back, which
-  // leaves every shelf out for the pages after this one.
+  // The same on a phone, whose title and buttons are away at rest: their tabs bring each out and put it away again, and the player's,
+  // shown once its card is open, puts the player away. They stay away for the page after this one.
+  {
+    path: "/2026-10-20",
+    devices: ["phone", "phone-360"],
+    shots: [],
+    steps: [
+      shelfStep("title", "out", "fixed-shelf-title-out"),
+      shelfStep("actions", "out", "fixed-shelf-actions-out"),
+      shelfStep("title", "in", "fixed-shelf-title-away"),
+      shelfStep("actions", "in", "fixed-shelf-actions-away"),
+      shelfStep("player", "in", "fixed-shelf-player-away", true),
+    ],
+  },
+  // The same page loaded again, the three shelves stored away: the HTML the server sends already has them away (`served`; a phone's
+  // stores its card's place after them), so the first shot shows them away without any slide, and its box log reads as the last one
+  // did. Then each tab brings its shelf back, which leaves every shelf out for the pages after this one, and a phone's card folded
+  // again once its control is back on the screen.
   {
     path: "/2026-10-20",
     devices: ["desktop", "phone", "phone-360", "desktop-reduced"],
-    served: 'data-shelves="title,actions,player"',
+    served: 'data-shelves="title,actions,player',
     shots: ["fixed-shelves-stored"],
     steps: [
       shelfStep("title", "out", "fixed-shelf-title-back"),
@@ -510,8 +537,8 @@ const PAGES = [
   // drew it.
   { path: "/2026-10-20?pose=sweep", devices: ["desktop", "phone", "tv"], ready: "#world[data-world='ready']", shots: [], sweep: [0, 13] },
   // The fixed day with every track's audio failing, on any deployment: the player spends its reloads, and the transport says it could
-  // not play, with Try again and the archive.org link. Try again starts the reloads over, so the now-plate says Reconnecting… again
-  // rather than staying on the error.
+  // not play, with Try again and the archive.org link; a phone's strip says only that it could not, and its card, opened, has the
+  // rest. Try again starts the reloads over, so the now-plate says Reconnecting… again rather than staying on the error.
   {
     path: "/2026-10-20",
     devices: ["desktop", "phone"],
@@ -528,6 +555,7 @@ const PAGES = [
       },
       {
         click: "[data-action='retry']",
+        reach: "card",
         waitFor: "[data-state='stalled']",
         waitMs: PLAY_WAIT_MS,
         required: true,
@@ -605,22 +633,23 @@ const takeStill = async (page, file, need, options) => {
 // had it (a still in another look has its own line, above), and HOLD where it was down as the still was taken.
 const rideNote = (need, failure, held) => `${need && !failure ? `  ride ${need} either side` : ""}${held ? `  ${HOLD} held` : ""}`;
 
-// The HUD's shelves, by their tabs' names (src/components/world/shelves.ts).
-const SHELVES = ["title", "actions", "player"];
-// Shows the world whole (`whole`), or as the shoot's other pages expect it: whole is the view in first person, where the visitor's
-// own bear is out of the frame, with the HUD's three shelves put away. Both are set as a visitor sets them, with V and with each
-// shelf's tab, and only where they are not so already, since the page keeps both from one load to the next. Then the page settles.
-// A view or a shelf that does not follow fails the run for `where`: left as it is, it would be in every later page of the device.
+// The HUD as the first of a run of pages shot whole found it (hudNow, hud.mjs), which the last of them hands back.
+let handBack = null;
+// Shows the world whole (`whole`), or hands it back as the run of pages shot whole found it: whole is the view in first person, where
+// the visitor's own bear is out of the frame, with the HUD's three shelves put away. Both are set as a visitor sets them, with V and
+// with each shelf's tab, and only where they are not so already, since the page keeps both from one load to the next. A phone's
+// player's tab is beside its card, which is opened for it first (reach, hud.mjs). Handed back, the view is third person and each
+// shelf is where the run found it, every one out on a desktop and a phone's title and buttons away, and a card the run found folded
+// is folded again once the player is back. Then the page settles. A view or a shelf that does not follow fails the run for `where`:
+// left as it is, it would be in every later page of the device.
 const showWhole = async (page, whole, where) => {
-  const state = whole ? "in" : "out";
-  // Whether the view is first person already, and which shelves are where they are wanted already.
-  const { first, there } = await page.evaluate(
-    (selectors) => ({
-      first: document.querySelector("main")?.dataset.view === "first",
-      there: selectors.map((selector) => document.querySelector(selector) !== null),
-    }),
-    SHELVES.map((shelf) => shelfAt(shelf, state)),
-  );
+  // Whether the view is first person already, and where the shelves and the card are.
+  const first = await page.evaluate(() => document.querySelector("main")?.dataset.view === "first");
+  const now = await hudNow(page);
+  if (whole) handBack ??= now;
+  const want = whole ? SHELVES.map(() => "in") : SHELVES.map((_, k) => handBack?.shelves[k] ?? "out");
+  const card = whole ? null : handBack?.card;
+  if (!whole) handBack = null;
   if (first !== whole) {
     await page.focus("#world");
     await page.keyboard.press("KeyV");
@@ -628,18 +657,29 @@ const showWhole = async (page, whole, where) => {
       .waitForSelector(`main[data-view='${whole ? "first" : "third"}']`, { timeout: 15_000 })
       .catch(() => failures.push(`${where}: the view never turned to ${whole ? "first" : "third"} person`));
   }
+  let moved = first !== whole;
   for (const [k, shelf] of SHELVES.entries()) {
-    if (there[k]) continue;
-    if ((await page.locator(shelfTab(shelf)).count()) === 0) {
+    if (now.shelves[k] === want[k]) continue;
+    if (now.shelves[k] === null) {
       failures.push(`${where}: no tab for the ${shelf} shelf`);
       continue;
     }
+    if (shelf === "player") {
+      const { failure } = await reach(page, "card", shelfTab(shelf));
+      if (failure) failures.push(`${where}: ${failure}`);
+    }
     await page.click(shelfTab(shelf));
     await page
-      .waitForSelector(shelfAt(shelf, state), { timeout: 15_000 })
-      .catch(() => failures.push(`${where}: the ${shelf} shelf was never ${whole ? "put away" : "brought back"}`));
+      .waitForSelector(shelfAt(shelf, want[k]), { timeout: 15_000 })
+      .catch(() => failures.push(`${where}: the ${shelf} shelf was never ${want[k] === "in" ? "put away" : "brought back"}`));
+    moved = true;
   }
-  if (first !== whole || there.includes(false)) await page.waitForTimeout(STEP_SETTLE_MS);
+  if (card === "in" && (await hudNow(page)).card === "out") {
+    await page.click(CARD);
+    await page.waitForSelector(PARTS.card.folded, { timeout: 15_000 }).catch(() => failures.push(`${where}: the card was never folded again`));
+    moved = true;
+  }
+  if (moved) await page.waitForTimeout(STEP_SETTLE_MS);
 };
 
 // Each policy problem, with the devices and pages where it happened: a Content-Security-Policy violation, a Permissions Policy error,
@@ -830,6 +870,9 @@ try {
     const context = await (NO_WEBGL.has(device) ? noWebGL : browser).newContext(options);
     await watchPolicies(context, device);
     const page = await context.newPage();
+    // The parts of the HUD the steps opened to reach a control, until they are folded again: the page keeps them from one load to
+    // the next (hud.mjs).
+    const opened = new Set();
     // Playwright trims the clip to the page, so it only cuts tall pages short.
     const clip = {
       x: 0,
@@ -905,6 +948,13 @@ try {
           console.log(`${step.shot}: ${selector} absent`);
           await hold.after(n);
           continue;
+        }
+        // A control on a part of the HUD a phone keeps folded, and not on the screen, is reached as a visitor reaches it: that part is
+        // opened first (hud.mjs).
+        if (step.reach) {
+          const reached = await reach(page, step.reach, selector);
+          if (reached.opened) opened.add(step.reach);
+          if (reached.failure) perFile.fail(`${device}-${step.shot}.png`, reached.failure);
         }
         // A press that is of a control in one look of the ride waits for that look, and fails the run where the page is in another as it
         // is made (ride.mjs).
@@ -1037,10 +1087,14 @@ try {
           const routed = routingFailure({ state, world, routing, corsFallback });
           if (routed) failures.push(`${laterFile}: ${routed}`);
         }
+        // Once the step's stills are taken, what it opened is folded again, unless the next step reaches into it too.
+        for (const failure of await foldBack(page, opened, steps[n + 1]?.reach)) failures.push(`${device}-${step.shot}.png: ${failure}`);
       }
       await hold.done();
       // The view and the shelves are handed back to the page after, unless it is shot whole too: they would only be put away again.
       if (whole && !pages[k + 1]?.whole) await showWhole(page, false, `${device} ${path}, after its steps`);
+      // And whatever a step opened that its own step could not fold, a part whose control a later step had hidden.
+      for (const failure of await foldBack(page, opened)) failures.push(`${device} ${path}, after its steps: ${failure}`);
 
       if (end) {
         // The last screen, as a visitor who scrolled to the bottom sees it.
@@ -1059,7 +1113,7 @@ try {
     await context.close();
   }
 
-  recording: for (const { device, name, path = "/", click, waitFor, keys, stick, recordMs = RECORD_MS } of plan.recordings) {
+  recording: for (const { device, name, path = "/", click, reach: part, waitFor, keys, stick, recordMs = RECORD_MS } of plan.recordings) {
     const options = DEVICES[device];
     // Frames arrive at the viewport's CSS size, whatever the device scale factor.
     const context = await browser.newContext({
@@ -1074,6 +1128,11 @@ try {
     const url = pageUrl(path, device);
     const file = `${device}-${name}.webm`;
     await open(page, url);
+    // A control on a part of the HUD a phone keeps folded is reached first, as a visitor reaches it (hud.mjs).
+    if (click && part) {
+      const { failure } = await reach(page, part, click);
+      if (failure) failures.push(`${file}: ${failure}`);
+    }
     if (click) {
       // A control missing from the page is logged and the recording skipped, and the run fails for it in one line that says why
       // (perFile.fail), which the plan's check at the run's end does not repeat (planFailures). A control whose state never comes

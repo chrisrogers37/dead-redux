@@ -17,7 +17,7 @@ import { IDLE_S, watchIdle } from "../../src/components/world/ride";
 type Later = { ms: number; shot: string; ride?: string; cursor?: string };
 type Step = {
   click?: string; tap?: string; focus?: string; press?: string; move?: boolean; world?: boolean; from?: string; cursor?: string; required?: boolean; waitFor?: string; waitMs?: number;
-  player?: boolean; ride?: string; crane?: boolean;
+  player?: boolean; ride?: string; crane?: boolean; reach?: string;
   shot: string; later?: Later;
 };
 type Page = { devices: string[] | null; ownIdle?: boolean; steps: Step[] };
@@ -44,9 +44,9 @@ const ACT_TO_HOLD_FRAMES = 3;
 // The frame page's steps as the shoot has them (shoot.mjs): the shelf's tab away, the ride's, and the tab back while the ride is awake.
 const FRAME_BACK = '{ ...shelfStep("player", "out", "fixed-shelf-frame-back"), from: "awake", ride: "awake" }';
 const frameSteps = (): Step[] => [
-  { click: "[data-shelf-tab='player']", required: true, shot: "fixed-shelf-frame" },
+  { click: "[data-shelf-tab='player']", required: true, reach: "card", shot: "fixed-shelf-frame" },
   ...pages.frame.steps,
-  { click: "[data-shelf-tab='player']", required: true, from: "awake", ride: "awake", shot: "fixed-shelf-frame-back" },
+  { click: "[data-shelf-tab='player']", required: true, reach: "card", from: "awake", ride: "awake", shot: "fixed-shelf-frame-back" },
 ];
 
 describe("the shoot's stills of the ride", () => {
@@ -174,7 +174,11 @@ describe("the shoot's stills of the ride", () => {
 
   it("starts each ride by the one button, waits for the page's own mark of the look, and gives a settled still the wait and the crane its subject needs", () => {
     const [awake, settled] = rideSteps("x") as Step[], [, onCrane] = rideSteps("x", true) as Step[];
-    expect(awake).toEqual({ click: RIDE, required: true, waitFor: "main[data-ride='awake']", ride: "awake", shot: "x" });
+    expect(awake).toEqual({ click: RIDE, reach: "actions", required: true, waitFor: "main[data-ride='awake']", ride: "awake", shot: "x" });
+    // The button is on the page's buttons, which a phone keeps away at rest: every press of it reaches them first (hud.mjs).
+    for (const [name, page] of Object.entries(pages)) {
+      for (const step of page.steps.filter((step) => step.click === RIDE)) expect(step.reach, `${name}: ${step.shot}`).toBe("actions");
+    }
     expect(settled).toEqual({ waitFor: "main[data-ride='settled']", waitMs: 40_000, required: true, ride: "settled", crane: false, shot: "x-settled" });
     expect(onCrane.crane).toBe(true);
     expect(RIDE).toBe("[data-action='ride']");

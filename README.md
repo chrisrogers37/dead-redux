@@ -42,7 +42,8 @@ The home page and every day's page are an island, drawn in the browser with thre
 | Back or ahead 10 s | J or L |
 | Previous or next song | P or N |
 | On a phone | The stick walks and turns; a drag turns and looks |
-| Put a panel away | The arrow tab beside the title, the buttons or the player; again to bring it back. The choice is kept in this browser, and in a cookie that names the panels put away, so the page loads with them away |
+| Put a panel away | The arrow tab beside the title, the buttons or the player; again to bring it back. The choice is kept in this browser, and in a cookie that names the panels put away and those brought back, so the page loads with them as they were |
+| On a phone, at rest | The title and the buttons are away on their tabs, and the player is one line: play, the song and the time. The ⌃ at its end opens the whole player, and folds it again; the page keeps that too |
 
 The letter keys can be switched off under Details (Single-key shortcuts). They still work while the world has focus.
 
