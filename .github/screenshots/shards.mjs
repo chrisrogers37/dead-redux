@@ -4,8 +4,10 @@
 //
 // A device's pages are loaded one after another in one browser context, and the site keeps things there from one load to the next
 // (src/components): the place each day's show last played at (player/useResume.ts), which the next play step on that day resumes from
-// unless its page names ?at=; the view, first person or third (world/view.ts); the shelves put away, in storage and in a cookie
-// (world/shelves.ts); and what a page hands the next one it loads (world/carry.ts). So a still can depend on the pages shot before it.
+// unless its page names ?at=; the view, first person or third (world/view.ts); and what a page hands the next one it loads
+// (world/carry.ts). So a still can depend on the pages shot before it. The shelves and the card, which the site keeps in storage and in
+// a cookie (world/shelves.ts), are forgotten before each page but one that reads what the page before it left (keepsShelves,
+// hud.mjs), so each other page has them as on a first visit.
 // In the one-job run of c9753ad on 2026-11-23, desktop-fixed-stage-playing.png is of Space, track 15 of 19, 31 s in, because the
 // page before it joined the show there with ?at=14; desktop-fixed-newday-playing.png is of Space too, 58 s in, where the crowd's page
 // eleven pages before it stopped; and desktop-fixed-track-failed.png is 52 s into the first track, where the sleep timer's page
@@ -13,8 +15,8 @@
 //
 // So only the desktop is split, and only between its pages that act and its pages that only look (onlyLooks, below). The pages that
 // act stay together, in the list's order, and each finds the browser as it does in the whole shoot. A page that only looks starts no
-// show and leaves the view and the shelves as it found them, so the pages that act are the same without it, and it is the same
-// without them: before each of them in the list, the view is third person and the shelves are out, as in a new browser.
+// show and leaves the view as it found it, so the pages that act are the same without it, and it is the same without them: before
+// each of them in the list, the view is third person and nothing is stored for the shelves, as in a new browser.
 //
 // What each shard's pages took in two one-job runs, by their logs: 98680e8's, of main's world, then c9753ad's, of the heaviest world
 // shot so far.
@@ -29,6 +31,7 @@
 import { readdir, stat } from "fs/promises";
 import { join } from "path";
 import { assetFile } from "./assets.mjs";
+import { keepsShelves } from "./hud.mjs";
 
 /** The shards' names, which the workflow's matrix lists and SHARD takes. */
 export const SHARDS = ["desktop-acts", "desktop-looks", "rest"];
@@ -99,11 +102,12 @@ export const stillFiles = (device, page) =>
 
 /**
  * A plan as the files it saves, which is what SHOOT_PLAN=1 prints: each page with its device, its path and its stills, in the order
- * they are shot; each recording; and each generated image. A step whose control is missing takes no still, and the workflow adds an
- * MP4 beside each recording.
+ * they are shot, and whether it loads as on a first visit, with nothing stored for the shelves and the card (`fresh`, keepsShelves in
+ * hud.mjs); each recording; and each generated image. A step whose control is missing takes no still, and the workflow adds an MP4
+ * beside each recording.
  */
 export const planFiles = ({ pages, recordings, assets }) => ({
-  pages: pages.flatMap(([device, list]) => list.map((page) => ({ device, path: page.path, stills: stillFiles(device, page) }))),
+  pages: pages.flatMap(([device, list]) => list.map((page, k) => ({ device, path: page.path, stills: stillFiles(device, page), fresh: !keepsShelves(list, k) }))),
   recordings: recordings.map(({ device, name }) => `${device}-${name}.webm`),
   assets: assets.map(assetFile),
 });

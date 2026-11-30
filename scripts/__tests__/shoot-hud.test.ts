@@ -5,9 +5,12 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
-  CARD, foldBack, HUD_MS, hudAway, hudBack, hudNow, PARTS, reach, servedFailure, shelfAt, SHELVES as SHOOT_SHELVES, shelfTab, UNREAD as SHOOT_UNREAD,
+  CARD, foldBack, forgetShelves, HUD_MS, hudAway, hudNow, keepsShelves, PARTS, reach, servedFailure, shelfAt, SHELVES as SHOOT_SHELVES, shelfTab, STORED, STORED_COOKIE,
+  UNREAD as SHOOT_UNREAD,
 } from "../../.github/screenshots/hud.mjs";
-import { cardPlace, choose, heldShelves, placeNow, placeOf, SHELVES, shelvesFromCookie, storedShelves } from "../../src/components/world/shelves";
+import {
+  cardPlace, choose, heldShelves, placeNow, placeOf, SHELVES, SHELVES_COOKIE, SHELVES_STORAGE, shelvesFromCookie, storedShelves,
+} from "../../src/components/world/shelves";
 import { WorldHome } from "../../src/components/world/WorldHome";
 
 // The shoot's reach into a phone's folded HUD (.github/screenshots/hud.mjs), taken here with a stand-in for the page: a phone at rest
@@ -205,61 +208,75 @@ describe("the HUD as the shoot reads it", () => {
   });
 });
 
-describe("the HUD put away for the pages shot whole, and handed back", () => {
+describe("the HUD put away for the pages shot whole", () => {
   afterEach(() => vi.unstubAllGlobals());
 
-  it("puts a desktop's three shelves away by their tabs, and brings each back", async () => {
+  it("puts a desktop's three shelves away by their tabs", async () => {
     const hud = desktop(), page = standIn(hud);
     readable(hud);
-    const away = await hudAway(page, 50);
-    expect(away).toEqual({ found: { shelves: ["out", "out", "out"], card: "out" }, failures: [], moved: true });
+    expect(await hudAway(page, 50)).toEqual({ failures: [], moved: true });
     expect([hud.title, hud.actions, hud.player]).toEqual(["in", "in", "in"]);
     expect(clicks(page)).toEqual(SHELVES.map(shelfTab));
-    page.calls.length = 0;
-    expect(await hudBack(page, away.found, 50)).toEqual({ failures: [], moved: true });
-    expect(hud).toEqual(desktop());
-    expect(clicks(page)).toEqual(SHELVES.map(shelfTab));
   });
 
-  it("puts a phone's player away through its card, the title and the buttons being away already, and hands it back with the card folded again", async () => {
+  it("puts a phone's player away through its card, the title and the buttons being away already", async () => {
     const hud = phoneAtRest(), page = standIn(hud);
     readable(hud);
-    const away = await hudAway(page, 50);
-    expect(away).toEqual({ found: { shelves: ["in", "in", "out"], card: "in" }, failures: [], moved: true });
+    expect(await hudAway(page, 50)).toEqual({ failures: [], moved: true });
     expect(clicks(page)).toEqual([CARD, shelfTab("player")]);
-    expect([hud.player, hud.card]).toEqual(["in", "out"]);
-    page.calls.length = 0;
-    expect(await hudBack(page, away.found, 50)).toEqual({ failures: [], moved: true });
-    expect(clicks(page)).toEqual([shelfTab("player"), CARD]);
-    expect(hud).toEqual(phoneAtRest());
+    expect([hud.title, hud.actions, hud.player, hud.card]).toEqual(["in", "in", "in", "out"]);
   });
 
-  it("moves nothing where the shelves are as wanted already, and brings every shelf out where nothing was found", async () => {
-    const hud: Hud = { ...phoneAtRest(), player: "in" }, page = standIn(hud);
+  it("moves nothing where the shelves are away already, as on a page shot whole after another", async () => {
+    const hud: Hud = { ...phoneAtRest(), player: "in", card: "out" }, page = standIn(hud);
     readable(hud);
-    expect(await hudAway(page, 50)).toEqual({ found: { shelves: ["in", "in", "in"], card: "in" }, failures: [], moved: false });
+    expect(await hudAway(page, 50)).toEqual({ failures: [], moved: false });
     expect(clicks(page)).toEqual([]);
-    expect(await hudBack(page, null, 50)).toEqual({ failures: [], moved: true });
-    expect([hud.title, hud.actions, hud.player, hud.card]).toEqual(["out", "out", "out", "in"]);
   });
 
   it("leaves the player's shelf where its card never opened, its tab not on the screen to press, and says so", async () => {
     const hud = phoneAtRest(), page = standIn(hud, { deaf: [CARD] });
     readable(hud);
-    expect(await hudAway(page, 50)).toEqual({ found: { shelves: ["in", "in", "out"], card: "in" }, failures: [`the card was pressed open, and ${PARTS.card.open} had not come 50 ms later`], moved: false });
+    expect(await hudAway(page, 50)).toEqual({ failures: [`the card was pressed open, and ${PARTS.card.open} had not come 50 ms later`], moved: false });
     expect([clicks(page), hud.player]).toEqual([[CARD], "out"]);
   });
 
-  it("fails a shelf with no tab, one that never moved, and a card never folded again", async () => {
+  it("fails a shelf with no tab, and one that never moved", async () => {
     const page = standIn(desktop());
     readable(desktop(), { tabs: false });
     expect((await hudAway(page, 50)).failures).toEqual(SHELVES.map((shelf) => `no tab for the ${shelf} shelf`));
     const deaf = standIn(desktop(), { deaf: true });
     readable(desktop());
     expect((await hudAway(deaf, 50)).failures).toEqual(SHELVES.map((shelf) => `the ${shelf} shelf was never put away`));
-    const shut = standIn({ ...phoneAtRest(), card: "out" }, { deaf: true });
-    readable({ ...phoneAtRest(), card: "out" });
-    expect(await hudBack(shut, { shelves: ["in", "in", "out"], card: "in" }, 50)).toEqual({ failures: ["the card was never folded again"], moved: true });
+  });
+});
+
+describe("each page as a first visit has it", () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const plain = { path: "/2026-10-20", shots: ["fixed-1"] }, served = { path: "/2026-10-20", served: 'data-shelves="player"', shots: [] };
+  const whole = { path: "/2026-10-20?pose=crowd", whole: true, shots: ["fixed-crowd"] };
+
+  it("keeps what the page before left only for a page that reads it: one whose HTML is checked, and one shot whole after another", () => {
+    const pages = [whole, whole, plain, served, plain, whole, plain, whole, whole, whole];
+    expect(pages.map((_, k) => keepsShelves(pages, k))).toEqual([false, true, false, true, false, false, false, false, true, true]);
+    // The first page has no page before it, and past the end there is none to keep anything for.
+    expect([keepsShelves([served], 0), keepsShelves(pages, pages.length)]).toEqual([false, false]);
+  });
+
+  it("forgets the shelves and the card where the page stores them, in storage and in the cookie, once the page has loaded", async () => {
+    const calls: string[] = [];
+    const storage = new Map([[SHELVES_STORAGE, "title:out,actions:out"], ["dead-redux:view", "first"]]);
+    vi.stubGlobal("localStorage", { removeItem: (key: string) => void storage.delete(key) });
+    const page = {
+      waitForLoadState: async (state: string) => void calls.push(`loaded ${state}`),
+      evaluate: async <A,>(run: (arg: A) => void, arg: A) => (calls.push(`evaluate ${String(arg)}`), run(arg)),
+      context: () => ({ clearCookies: async (filter: { name: string }) => void calls.push(`clear cookie ${filter.name}`) }),
+    };
+    await forgetShelves(page);
+    expect(calls).toEqual(["loaded domcontentloaded", `evaluate ${SHELVES_STORAGE}`, `clear cookie ${SHELVES_COOKIE}`]);
+    // The page's other keepings stay: the view, and with it every other key.
+    expect([...storage]).toEqual([["dead-redux:view", "first"]]);
+    expect([STORED, STORED_COOKIE]).toEqual([SHELVES_STORAGE, SHELVES_COOKIE]);
   });
 });
 
@@ -349,8 +366,9 @@ describe("the stored shelves' page, as the server sends it", () => {
 
 describe("the shoot's pages of the HUD", () => {
   const shoot = readFileSync(join(__dirname, "../../.github/screenshots/shoot.mjs"), "utf8");
-  // What SHOOT_PLAN=1 prints: each page the shoot loads, by device and path, with the stills it takes.
-  type Plan = { pages: { device: string; path: string; stills: string[] }[] };
+  // What SHOOT_PLAN=1 prints: each page the shoot loads, by device and path, with the stills it takes and whether it loads as a first
+  // visit does, with nothing stored for the shelves and the card.
+  type Plan = { pages: { device: string; path: string; stills: string[]; fresh: boolean }[] };
   const plan = (() => {
     const env: NodeJS.ProcessEnv = { ...process.env, SHOOT_PLAN: "1" };
     for (const name of ["SHARD", "SITE_URL"]) delete env[name];
@@ -367,6 +385,27 @@ describe("the shoot's pages of the HUD", () => {
 
   it("shoots a ride started by its key on the phone, the buttons kept out for it", () => {
     expect(taking("fixed-ride-key")).toEqual(["phone"]);
+  });
+
+  it("shoots the strip at its widest on the two phones upright: a title a character short of the longest, and a time with two-digit minutes either side", () => {
+    expect(taking("2026-11-23-long-title")).toEqual(["phone", "phone-360"]);
+    expect(shoot).toContain('{ path: "/2026-11-23?at=7&t=800", devices: ["phone", "phone-360"], shots: [], steps: [playStep("2026-11-23-long-title")] },');
+  });
+
+  it("loads each page as a first visit does, but the shelves' stored page and a page shot whole after another, so no page after the shelves' pages has their choices", () => {
+    const devices = [...new Set(plan.pages.map((page) => page.device))];
+    for (const device of devices) {
+      const pages = plan.pages.filter((page) => page.device === device);
+      expect(pages[0].fresh, device).toBe(true);
+      // The page that checks the HTML for what the page before it left reads it.
+      for (const page of pages.filter((page) => page.stills[0]?.endsWith("-fixed-shelves-stored.png"))) expect(page.fresh, device).toBe(false);
+      const stored = pages.findIndex((page) => page.stills[0]?.endsWith("-fixed-shelves-stored.png"));
+      if (stored >= 0) expect(pages.slice(stored + 1).filter((page) => !page.fresh), device).toEqual([]);
+    }
+    // The phone's pages after them, which had the title and the buttons a phone brought out there.
+    const after = plan.pages.filter((page) => page.device === "phone").slice(plan.pages.filter((page) => page.device === "phone").findIndex((page) => page.stills[0] === "phone-fixed-shelves-stored.png") + 1);
+    expect(after.flatMap((page) => page.stills)).toEqual(["phone-fixed-shelf-frame.png", "phone-fixed-shelf-frame-ride.png", "phone-fixed-shelf-frame-back.png", "phone-fixed-track-failed.png", "phone-fixed-track-retry.png"]);
+    expect(after.every((page) => page.fresh)).toBe(true);
   });
 
   it("shoots the shelves put away and brought back on the desktops and the two phones, a phone's title and buttons brought out first", () => {
@@ -393,21 +432,28 @@ describe("the shoot's pages of the HUD", () => {
     const folded = shoot.indexOf("for (const failure of await foldBack(page, opened, steps[n + 1]?.reach))");
     expect(folded).toBeGreaterThan(shoot.indexOf("if (routed) failures.push(`${laterFile}: ${routed}`);"));
     expect(folded).toBeLessThan(shoot.indexOf("      await hold.done();"));
-    expect(shoot).toContain("for (const failure of await foldBack(page, opened)) failures.push(`${device} ${path}, after its steps: ${failure}`);");
-    // Each page folds what the pages before could not, once it has loaded and before it is shot whole or shot at all.
-    const loaded = shoot.indexOf("for (const failure of await foldBack(page, opened)) failures.push(`${device} ${path}, as it loaded: ${failure}`);");
+    // What is left once the page's steps are done is folded where the next page reads what this one leaves.
+    expect(shoot).toContain("      if (keepsShelves(pages, k + 1)) {\n        for (const failure of await foldBack(page, opened)) failures.push(`${device} ${path}, after its steps: ${failure}`);\n      }");
+    // Before each page loads, the shelves and the card are forgotten, and with them what was opened, but where the page reads what
+    // the page before it left.
+    const forgot = shoot.indexOf("      const keeps = keepsShelves(pages, k);\n      if (k > 0 && !keeps) {\n        await forgetShelves(page);\n        opened.clear();\n      }");
+    expect(forgot).toBeGreaterThan(shoot.indexOf("for (const [k, { path, shots, steps"));
+    expect(forgot).toBeLessThan(shoot.indexOf("const response = await open(page, url);"));
+    expect(shoot.match(/forgetShelves\(/g)).toHaveLength(1);
+    // Such a page folds what the page before could not, once it has loaded and before it is shot whole or shot at all.
+    const loaded = shoot.indexOf("if (keeps) for (const failure of await foldBack(page, opened)) failures.push(`${device} ${path}, as it loaded: ${failure}`);");
     expect(loaded).toBeGreaterThan(shoot.indexOf("const response = await open(page, url);"));
     expect(loaded).toBeLessThan(shoot.indexOf("if (whole) await showWhole(page, true, `${device} ${path}`);"));
     expect(loaded).toBeLessThan(shoot.indexOf("for (const [i, shot] of shots.entries()) {"));
-    // The list of what was opened is the device's, as the page keeps the HUD from one load to the next.
+    // The list of what was opened is the device's, as the page keeps the HUD from one load to the next where it reads it.
     expect(shoot.indexOf("const opened = new Set();")).toBeGreaterThan(shoot.indexOf("const page = await context.newPage();"));
     expect(shoot.indexOf("const opened = new Set();")).toBeLessThan(shoot.indexOf("for (const [k, { path, shots, steps"));
     // A recording reaches before its press.
     expect(shoot).toContain("if (click && part) {\n      const { failure } = await reach(page, part, click);\n      if (failure) failures.push(`${file}: ${failure}`);");
     expect(shoot.indexOf("const { failure } = await reach(page, part, click);")).toBeLessThan(shoot.indexOf("const pressed = await press(page, click, waitFor, file);"));
-    // Pages shot whole put the HUD away and hand it back as the first of them found it, and settle where anything moved.
+    // Pages shot whole put the HUD away, and settle where anything moved. Nothing hands it back: the page after them forgets it.
     expect(shoot).toContain(
-      "  const hud = whole ? await hudAway(page) : await hudBack(page, handBack);\n  if (whole) handBack ??= hud.found;\n  else handBack = null;\n  for (const failure of hud.failures) failures.push(`${where}: ${failure}`);\n  if (first !== whole || hud.moved) await page.waitForTimeout(STEP_SETTLE_MS);\n};",
+      "  const hud = whole ? await hudAway(page) : { failures: [], moved: false };\n  for (const failure of hud.failures) failures.push(`${where}: ${failure}`);\n  if (first !== whole || hud.moved) await page.waitForTimeout(STEP_SETTLE_MS);\n};",
     );
   });
 

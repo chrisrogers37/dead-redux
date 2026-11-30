@@ -3,11 +3,11 @@
 // strip: the play disc, the song and the time, with the rest of the card hidden and the player's own tab with it. A step whose
 // control is on one of those names the part it is in (`reach`, "actions" or "card"), and where the control is not on the screen the
 // shoot opens that part first, as a visitor does, by the buttons' tab or the strip's control. What the shoot opened stays on its list
-// until it is folded again, once the step's stills are taken, so the pages after find the phone's screen as they would have: the
-// page keeps both from one load to the next, and a part folded back to where the screen puts it forgets the choice the opening made
-// (shelves.ts choose). The buttons stay out while the visitor rides, as the page keeps them, and are folded once the ride is over,
-// as the next page loads. A desktop, a TV, a phone on its side and the still have nothing folded, and nothing is pressed for them.
-// scripts/__tests__/shoot-hud.test.ts takes these with a stand-in for the page.
+// until it is folded again, once the step's stills are taken, so the next step finds the phone's screen at rest: a part folded back
+// to where the screen puts it forgets the choice the opening made (shelves.ts choose). The buttons stay out while the visitor rides,
+// as the page keeps them. Each page then loads as on a first visit, with nothing stored for the shelves or the card (forgetShelves),
+// but one that reads what the page before it left (keepsShelves). A desktop, a TV, a phone on its side and the still have nothing
+// folded, and nothing is pressed for them. scripts/__tests__/shoot-hud.test.ts takes these with a stand-in for the page.
 
 /** The HUD's shelves, by their tabs' names (shelves.ts). */
 export const SHELVES = ["title", "actions", "player"];
@@ -34,6 +34,30 @@ export const PARTS = {
  * the other. The shoot reads the HUD once that is done.
  */
 export const UNREAD = "[data-shelf='narrow-in'], [data-card='narrow-in']";
+
+/** Where the page stores the shelves and the card: its storage's key and its cookie's name (shelves.ts). */
+export const STORED = "dead-redux:shelves";
+export const STORED_COOKIE = "dead-redux-shelves";
+
+/**
+ * Whether the page at `k` of a device's list loads with what the page before it left of the shelves and the card: one that checks
+ * the HTML the server sends for it (`served`), and one shot whole after another, which finds the HUD put away already. Every other
+ * page, and the first, loads as on a first visit, with nothing stored. Past the list's end there is no page to keep anything for.
+ */
+export function keepsShelves(pages, k) {
+  return k > 0 && k < pages.length && (Boolean(pages[k].served) || Boolean(pages[k].whole && pages[k - 1].whole));
+}
+
+/**
+ * Forgets what the page has stored of the shelves and the card, in storage and in the cookie, so that the next page loads as on a
+ * first visit. The page is on the site, as every page the shoot loads is.
+ */
+export async function forgetShelves(page) {
+  // A page a step navigated, as by the new day's link, is read once it has loaded.
+  await page.waitForLoadState("domcontentloaded");
+  await page.evaluate((key) => localStorage.removeItem(key), STORED);
+  await page.context().clearCookies({ name: STORED_COOKIE });
+}
 
 /** How long the page gets to hydrate, and a part to open or fold once its control is pressed, in ms. */
 export const HUD_MS = 15_000;
@@ -139,24 +163,9 @@ export function servedFailure(html, served) {
 }
 
 /**
- * Puts the three shelves away for a page shot whole, each by its tab and only where it is out. Returns the HUD as it found it
- * (hudNow), to hand back after the run's last page, the failures' lines, and whether anything moved.
+ * Puts the three shelves away for a page shot whole, each by its tab and only where it is out. Returns the failures' lines and whether
+ * anything moved. Nothing hands them back: the page after the run's last loads as on a first visit (keepsShelves).
  */
 export async function hudAway(page, ms = HUD_MS) {
-  const found = await hudNow(page, ms);
-  return { found, ...(await moveShelves(page, found, SHELVES.map(() => "in"), ms)) };
-}
-
-/**
- * Hands the HUD back as a run of pages shot whole found it (`found`, hudAway's): each shelf where it was, every one out on a desktop
- * and a phone's title and buttons away, or every one out where nothing was found; and the card folded again where it was folded,
- * once the player's shelf is back. Returns the failures' lines and whether anything moved.
- */
-export async function hudBack(page, found, ms = HUD_MS) {
-  const now = await hudNow(page, ms);
-  const { failures, moved } = await moveShelves(page, now, SHELVES.map((_, k) => found?.shelves[k] ?? "out"), ms);
-  if (found?.card !== "in" || (await hudNow(page, ms)).card !== "out") return { failures, moved };
-  await page.click(CARD);
-  const went = await page.waitForSelector(PARTS.card.folded, { timeout: ms }).then(() => true, () => false);
-  return { failures: went ? failures : [...failures, "the card was never folded again"], moved: true };
+  return moveShelves(page, await hudNow(page, ms), SHELVES.map(() => "in"), ms);
 }

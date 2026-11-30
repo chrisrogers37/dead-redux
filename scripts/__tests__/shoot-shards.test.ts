@@ -152,11 +152,11 @@ describe("planFiles", () => {
   });
 
   it("lists a plan's pages with their stills, its recordings and its images as the files they are saved as", () => {
-    expect(planFiles(shardPlan(REST, { ...lists, devices: ["desktop", "tv"] }))).toEqual({
+    expect(planFiles(shardPlan(undefined, { ...lists, devices: ["tv"] }))).toEqual({
       pages: [
-        { device: "tv", path: "/", stills: ["tv-home-1.png", "tv-home-2.png", "tv-home-playing.png", "tv-home-playing-8s.png"] },
-        { device: "tv", path: "/archive", stills: ["tv-archive.png", "tv-archive-end.png"] },
-        { device: "tv", path: "/2026-10-20?pose=sweep", stills: [] },
+        { device: "tv", path: "/", stills: ["tv-home-1.png", "tv-home-2.png", "tv-home-playing.png", "tv-home-playing-8s.png"], fresh: true },
+        { device: "tv", path: "/archive", stills: ["tv-archive.png", "tv-archive-end.png"], fresh: true },
+        { device: "tv", path: "/2026-10-20?pose=sweep", stills: [], fresh: true },
       ],
       recordings: ["desktop-home.webm", "tv-ride.webm"],
       assets: ["asset-icon.png", "asset-2026-03-01-opengraph-image.png"],
@@ -227,7 +227,7 @@ describe("writtenSince", () => {
 });
 
 // What SHOOT_PLAN=1 prints: the part of the shoot a process does, as the files it saves.
-type Files = { shard: string | null; pages: { device: string; path: string; stills: string[] }[]; recordings: string[]; assets: string[] };
+type Files = { shard: string | null; pages: { device: string; path: string; stills: string[]; fresh: boolean }[]; recordings: string[]; assets: string[] };
 
 // Runs the shoot's script on plain Node, as the workflow does, with the variables given and no shard, site or plan of this process's.
 const runShoot = (variables: Record<string, string>) => {

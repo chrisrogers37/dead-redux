@@ -255,7 +255,7 @@ describe("the shoot's stills of the ride", () => {
     expect(down).toBeLessThan(shoot.indexOf("if (step.near !== undefined) {\n          const from"));
     expect(shoot).toContain("${rideNote(step.ride, wrongLook, hold.held())}`);\n        await hold.after(n);\n        const stats = await logStats(page, file);");
     expect(shoot).toContain("console.log(`${step.shot}: no still, the world is not drawing`);\n            await hold.after(n);\n            continue;");
-    expect(shoot).toContain("      }\n      await hold.done();\n      // The view and the shelves");
+    expect(shoot).toContain("      }\n      await hold.done();\n      // The view is handed back");
     expect(shoot.match(/await hold\.after\(n\);/g)).toHaveLength(3);
     // Nothing else in the shoot presses or lets go of it, and nothing holds it on Playwright's keyboard, whose key would put the page
     // in its keyboard mode and give the button just clicked a focus ring that no visitor who clicked it sees (holdEvent, below).

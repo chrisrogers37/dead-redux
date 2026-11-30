@@ -17,7 +17,7 @@ import {
   walkPoses,
 } from "./assets.mjs";
 import { BAND_DAYS, bandPath } from "./band.mjs";
-import { CARD, foldBack, hudAway, hudBack, PARTS, reach, servedFailure, shelfAt, shelfTab } from "./hud.mjs";
+import { CARD, foldBack, forgetShelves, hudAway, keepsShelves, PARTS, reach, servedFailure, shelfAt, shelfTab } from "./hud.mjs";
 import { shaderProblem } from "./shader.mjs";
 import { stagePages, stageWholePages } from "./stage.mjs";
 import { NEAR_FRAMES, nearPages, standFailure } from "./near.mjs";
@@ -464,7 +464,7 @@ const PAGES = [
     steps: RIDE_PAGES.lookup.steps,
   },
   { path: "/2026-10-20?lookup=missing", devices: ["desktop", "phone"], shots: ["fixed-no-recording"] },
-  // A phone's screen at rest on the fixed day, as the pages before left it: the title's tab and the buttons' tab at the top corners,
+  // A phone's screen at rest on the fixed day, as on a first visit: the title's tab and the buttons' tab at the top corners,
   // and the player as its strip, the play disc, the song and the time, over the stick and its hint. The strip's control opens the
   // card as a desktop has it, the player's tab beside it, and folds it again. The box log reads each control 44 px or more.
   {
@@ -476,6 +476,11 @@ const PAGES = [
       { click: CARD, waitFor: PARTS.card.folded, required: true, shot: "fixed-card-shut" },
     ],
   },
+  // The strip at its widest: "Help On The Way > Slipknot! > Franklin's Tower", the eighth track of 2026-11-23's show (1991-09-10), a
+  // character short of the longest title of any show with a map, played from 13:20 of its 23:13, so the time has two-digit minutes
+  // either side. (The longest, the same show's third track, runs 6:24.) The time is whole and the title gives way to it, to an
+  // ellipsis (globals.css).
+  { path: "/2026-11-23?at=7&t=800", devices: ["phone", "phone-360"], shots: [], steps: [playStep("2026-11-23-long-title")] },
   // A ride on a phone started by its key, with nothing stored: the page keeps the buttons out while the visitor rides, so the ride's
   // own row, the sleep timer and Leave, stands under them (ride.mjs).
   { path: "/2026-10-20", devices: RIDE_PAGES.key.devices, shots: [], steps: RIDE_PAGES.key.steps },
@@ -508,7 +513,7 @@ const PAGES = [
   },
   // The same page loaded again, the three shelves stored away: the HTML the server sends already has them away (`served`), so the first
   // shot shows them away without any slide, and its box log reads as the last one did. Then each tab brings its shelf back, which
-  // leaves every shelf out for the pages after this one, with no choice stored, since out is where a desktop puts them.
+  // leaves every shelf out, with no choice stored, since out is where a desktop puts them.
   {
     path: "/2026-10-20",
     devices: ["desktop", "desktop-reduced"],
@@ -522,8 +527,9 @@ const PAGES = [
   },
   // The same on a phone. Its title and buttons, put away where a phone puts them, are stored as no choice at all (shelves.ts choose):
   // the HTML has them for the stylesheet, which puts them away on a phone before any script runs, and names the player put away and
-  // the card the player's tab was reached through, left open. Each tab then brings its shelf out, which a phone keeps as a choice for
-  // the pages after this one, and the card folds again once its control is back on the screen.
+  // the card the player's tab was reached through, left open. Each tab then brings its shelf out, which a phone keeps as a choice,
+  // and the card folds again once its control is back on the screen. The page after this one forgets them, as every page does that
+  // reads nothing the one before it left (keepsShelves, hud.mjs), and loads as on a first visit.
   {
     path: "/2026-10-20",
     devices: ["phone", "phone-360"],
@@ -650,15 +656,12 @@ const takeStill = async (page, file, need, options) => {
 // had it (a still in another look has its own line, above), and HOLD where it was down as the still was taken.
 const rideNote = (need, failure, held) => `${need && !failure ? `  ride ${need} either side` : ""}${held ? `  ${HOLD} held` : ""}`;
 
-// The HUD as the first of a run of pages shot whole found it (hudAway, hud.mjs), which the last of them hands back.
-let handBack = null;
-// Shows the world whole (`whole`), or hands it back as the run of pages shot whole found it: whole is the view in first person, where
-// the visitor's own bear is out of the frame, with the HUD's three shelves put away. Both are set as a visitor sets them, with V and
-// with each shelf's tab, and only where they are not so already, since the page keeps both from one load to the next. A phone's
-// player's tab is beside its card, which is opened for it first. Handed back, the view is third person and each shelf is where the
-// run found it, every one out on a desktop and a phone's title and buttons away, and a card the run found folded is folded again
-// (hudBack). Then the page settles. A view or a shelf that does not follow fails the run for `where`: left as it is, it would be in
-// every later page of the device.
+// Shows the world whole (`whole`), or hands it back: whole is the view in first person, where the visitor's own bear is out of the
+// frame, with the HUD's three shelves put away. Both are set as a visitor sets them, with V and with each shelf's tab, and only where
+// they are not so already, since the page keeps both from one load to the next. A phone's player's tab is beside its card, which is
+// opened for it first. Handed back, the view is third person; the shelves need no hand back, since the page after the run's last
+// loads with nothing stored for them (keepsShelves, hud.mjs). Then the page settles. A view or a shelf that does not follow fails the
+// run for `where`: left as it is, the view would be in every later page of the device.
 const showWhole = async (page, whole, where) => {
   // Whether the view is first person already.
   const first = await page.evaluate(() => document.querySelector("main")?.dataset.view === "first");
@@ -669,9 +672,7 @@ const showWhole = async (page, whole, where) => {
       .waitForSelector(`main[data-view='${whole ? "first" : "third"}']`, { timeout: 15_000 })
       .catch(() => failures.push(`${where}: the view never turned to ${whole ? "first" : "third"} person`));
   }
-  const hud = whole ? await hudAway(page) : await hudBack(page, handBack);
-  if (whole) handBack ??= hud.found;
-  else handBack = null;
+  const hud = whole ? await hudAway(page) : { failures: [], moved: false };
   for (const failure of hud.failures) failures.push(`${where}: ${failure}`);
   if (first !== whole || hud.moved) await page.waitForTimeout(STEP_SETTLE_MS);
 };
@@ -864,8 +865,8 @@ try {
     const context = await (NO_WEBGL.has(device) ? noWebGL : browser).newContext(options);
     await watchPolicies(context, device);
     const page = await context.newPage();
-    // The parts of the HUD the steps opened to reach a control, until they are folded again: the page keeps them from one load to
-    // the next (hud.mjs).
+    // The parts of the HUD the steps opened to reach a control, until they are folded again, or until a page loads with nothing stored
+    // for them (hud.mjs).
     const opened = new Set();
     // Playwright trims the clip to the page, so it only cuts tall pages short.
     const clip = {
@@ -878,6 +879,13 @@ try {
     for (const [k, { path, shots, steps, end, ready, sweep, failAudio, status, served, whole, ownIdle }] of pages.entries()) {
       // A page with a step that needs the ride in one of its looks loads with this device's wait, unless it keeps the page's own.
       const url = pageUrl(path, device, steps?.some((step) => step.ride) && !ownIdle ? rideIdle(device) : null);
+      // Each page loads as on a first visit, with nothing stored for the shelves or the card, unless it reads what the page before it
+      // left (keepsShelves, hud.mjs). What a step opened is then where the screen puts it.
+      const keeps = keepsShelves(pages, k);
+      if (k > 0 && !keeps) {
+        await forgetShelves(page);
+        opened.clear();
+      }
       if (failAudio) await page.route(isTrackAudio, (route) => route.abort());
       const response = await open(page, url);
       // A redirect to another host, such as a login wall, is not the site. A page that names a status must answer with it.
@@ -910,9 +918,9 @@ try {
           document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
         });
       }
-      // What a page before left open and could not fold, as the buttons are while a ride holds them out, is folded again before this
-      // page's first shot.
-      for (const failure of await foldBack(page, opened)) failures.push(`${device} ${path}, as it loaded: ${failure}`);
+      // On a page that reads what the one before it left, what that page opened and could not fold, as the card is while the player is
+      // away, is folded again before this page's first shot, where it can be.
+      if (keeps) for (const failure of await foldBack(page, opened)) failures.push(`${device} ${path}, as it loaded: ${failure}`);
       // A page shot whole is in first person with the shelves away, until its steps are done. After a page shot whole it is so already.
       if (whole) await showWhole(page, true, `${device} ${path}`);
       // A sweep that cannot finish fails the run at the end, so the shots after it are still taken.
@@ -1088,10 +1096,13 @@ try {
         for (const failure of await foldBack(page, opened, steps[n + 1]?.reach)) failures.push(`${device}-${step.shot}.png: ${failure}`);
       }
       await hold.done();
-      // The view and the shelves are handed back to the page after, unless it is shot whole too: they would only be put away again.
+      // The view is handed back to the page after, unless it is shot whole too: it would only be turned again.
       if (whole && !pages[k + 1]?.whole) await showWhole(page, false, `${device} ${path}, after its steps`);
-      // And whatever a step opened that its own step could not fold, a part whose control a later step had hidden.
-      for (const failure of await foldBack(page, opened)) failures.push(`${device} ${path}, after its steps: ${failure}`);
+      // And whatever a step opened that its own step could not fold, a part whose control a later step had hidden, where the next page
+      // reads what this one leaves. Any other forgets it as it loads.
+      if (keepsShelves(pages, k + 1)) {
+        for (const failure of await foldBack(page, opened)) failures.push(`${device} ${path}, after its steps: ${failure}`);
+      }
 
       if (end) {
         // The last screen, as a visitor who scrolled to the bottom sees it.
