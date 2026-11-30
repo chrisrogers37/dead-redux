@@ -4639,8 +4639,9 @@ describe("every landmark, at every stand a map gives it and at every song's plac
     "I Need A Miracle": { "a map's": [[6, 0.16], [21.5, 0.16]], "any song's": [[31.6, 0.83], [42.9, 0.89]] },
     // Fixed by the follow-up PR: the plinth, the steps and the floor.
     "Uncle John's Band": { "a map's": [[100, 2.12], [100, 2.45]], "any song's": [[47.7, 4.5], [50.4, 4.5]] },
-    // Fixed by the follow-up PR: the footing and its pale course.
-    "Turn On Your Lovelight": { "a map's": [[37.5, 1.39], [41.7, 1.39]], "any song's": [[40.7, 1.43], [48, 1.43]] },
+    // Fixed by the follow-up PR: the footing and its pale course. Re-held for the maps of 1967-10-22 and 1986-04-13, whose
+    // places stand it on steeper ground; no code moved it.
+    "Turn On Your Lovelight": { "a map's": [[37.5, 1.39], [45.9, 1.39]], "any song's": [[40.7, 1.44], [48, 1.44]] },
   };
   const SHOWS = 0.01;
   // What of a landmark must show: a face that looks up and lies over its own ground, unless it is inside a part, as a board's
