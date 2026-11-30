@@ -267,6 +267,17 @@ describe("the tabs and the card's control, pressed", () => {
     expect(stand.stored.get("dead-redux:shelves")).toBe("");
   });
 
+  it("put the title away under the new day's chip as a choice, and forget it once it is brought back", () => {
+    stand.next = { kind: "day", href: "/", line: "A new show is up for January 1.", carryOver: () => {} };
+    page("");
+    page().press("title");
+    expect(stand.stored.get("dead-redux:shelves")).toBe("title");
+    expect(page().shelves).toEqual(["in", "in", "out"]);
+    page().press("title");
+    expect(stand.stored.get("dead-redux:shelves")).toBe("");
+    expect(page().shelves).toEqual(["out", "in", "out"]);
+  });
+
   it("open the card from its strip and fold it again by the one control, the open card kept for the next load and marked on <main> for the world, and the folded one forgotten", () => {
     page("");
     page().card!.onCard(true);
