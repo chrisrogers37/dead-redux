@@ -4,8 +4,10 @@
 // control is on one of those names the part it is in (`reach`, "actions" or "card"), and where the control is not on the screen the
 // shoot opens that part first, as a visitor does, by the buttons' tab or the strip's control. What the shoot opened stays on its list
 // until it is folded again, once the step's stills are taken, so the pages after find the phone's screen as they would have: the
-// page keeps both from one load to the next. A desktop, a TV, a phone on its side and the still have nothing folded, and nothing is
-// pressed for them. scripts/__tests__/shoot-hud.test.ts takes these with a stand-in for the page.
+// page keeps both from one load to the next, and a part folded back to where the screen puts it forgets the choice the opening made
+// (shelves.ts choose). The buttons stay out while the visitor rides, as the page keeps them, and are folded once the ride is over,
+// as the next page loads. A desktop, a TV, a phone on its side and the still have nothing folded, and nothing is pressed for them.
+// scripts/__tests__/shoot-hud.test.ts takes these with a stand-in for the page.
 
 /** The HUD's shelves, by their tabs' names (shelves.ts). */
 export const SHELVES = ["title", "actions", "player"];
@@ -17,16 +19,21 @@ export const shelfAt = (shelf, state) => `[data-shelf='${state}'] > ${shelfTab(s
 /** The strip's control, which opens the card and folds it again. */
 export const CARD = "[data-action='card']";
 
-/** The parts a step may reach into: each one's control, and the page's marks of it folded and open. */
+/**
+ * The parts a step may reach into: each one's control, and the page's marks of it folded and open. The buttons have a mark, too, of
+ * the page keeping them out (`held`): a ride, under whose buttons the ride's own stand on a phone.
+ */
 export const PARTS = {
-  actions: { control: shelfTab("actions"), folded: shelfAt("actions", "in"), open: shelfAt("actions", "out") },
+  actions: { control: shelfTab("actions"), folded: shelfAt("actions", "in"), open: shelfAt("actions", "out"), held: "main[data-ride]" },
   card: { control: CARD, folded: "[data-card='in']", open: "[data-card='out']" },
 };
 
-// What the server sends for a phone's shelves and card that nobody has moved, before the page's script has read the screen's width:
-// the stylesheet draws them folded on a narrow screen and open on a wide one, and once the page has hydrated it marks each as one or
-// the other. The shoot reads the HUD once that is done.
-const UNREAD = "[data-shelf='narrow-in'], [data-card='narrow-in']";
+/**
+ * What the server sends for a phone's shelves and card that nobody has moved, before the page's script has read the screen's width:
+ * the stylesheet draws them folded on a narrow screen and open on a wide one, and once the page has hydrated it marks each as one or
+ * the other. The shoot reads the HUD once that is done.
+ */
+export const UNREAD = "[data-shelf='narrow-in'], [data-card='narrow-in']";
 
 /** How long the page gets to hydrate, and a part to open or fold once its control is pressed, in ms. */
 export const HUD_MS = 15_000;
@@ -50,9 +57,10 @@ export async function reach(page, name, control, ms = HUD_MS) {
 
 /**
  * Folds again each part in `opened` (a Set of the names `reach` opened) that the page has open, but the one `keep` names, which the
- * next step reaches into too. A part the page no longer marks open leaves the list. One whose control is not on the screen stays
- * on it for a later try: the card's control is on the player's shelf, which a step may have put away. Returns the failure's line of
- * each part pressed that never folded.
+ * next step reaches into too. A part the page marks folded already leaves the list. One that stays on it for a later try: a part the
+ * page does not draw now, as a settled ride draws no shelves; the buttons while the page keeps them out for a ride; and a part whose
+ * control is not on the screen, as the card's is not with the player's shelf put away. Returns the failure's line of each part
+ * pressed that never folded.
  *
  * @param {*} page - The page, or a stand-in for it
  * @param {Set<string>} opened
@@ -61,13 +69,16 @@ export async function reach(page, name, control, ms = HUD_MS) {
  */
 export async function foldBack(page, opened, keep = null, ms = HUD_MS) {
   const failures = [];
+  if (opened.size > 0) await hydrated(page, ms);
   for (const name of [...opened]) {
     if (name === keep) continue;
     const part = PARTS[name];
-    if ((await page.locator(part.open).count()) === 0) {
+    if ((await page.locator(part.folded).count()) > 0) {
       opened.delete(name);
       continue;
     }
+    if ((await page.locator(part.open).count()) === 0) continue;
+    if (part.held && (await page.locator(part.held).count()) > 0) continue;
     if (!(await page.locator(part.control).isVisible())) continue;
     await page.click(part.control);
     opened.delete(name);
@@ -90,4 +101,50 @@ export async function hudNow(page, ms = HUD_MS) {
     }),
     SHELVES.map(shelfTab),
   );
+}
+
+// Moves each shelf to its place in `want`, by its tab, the player's reached through a phone's folded card (reach). Returns the
+// failures' lines and whether anything moved.
+async function moveShelves(page, now, want, ms) {
+  const failures = [];
+  let moved = false;
+  for (const [k, shelf] of SHELVES.entries()) {
+    if (now.shelves[k] === want[k]) continue;
+    if (now.shelves[k] === null) {
+      failures.push(`no tab for the ${shelf} shelf`);
+      continue;
+    }
+    if (shelf === "player") {
+      const { failure } = await reach(page, "card", shelfTab(shelf), ms);
+      if (failure) failures.push(failure);
+    }
+    await page.click(shelfTab(shelf));
+    const went = await page.waitForSelector(shelfAt(shelf, want[k]), { timeout: ms }).then(() => true, () => false);
+    if (!went) failures.push(`the ${shelf} shelf was never ${want[k] === "in" ? "put away" : "brought back"}`);
+    moved = true;
+  }
+  return { failures, moved };
+}
+
+/**
+ * Puts the three shelves away for a page shot whole, each by its tab and only where it is out. Returns the HUD as it found it
+ * (hudNow), to hand back after the run's last page, the failures' lines, and whether anything moved.
+ */
+export async function hudAway(page, ms = HUD_MS) {
+  const found = await hudNow(page, ms);
+  return { found, ...(await moveShelves(page, found, SHELVES.map(() => "in"), ms)) };
+}
+
+/**
+ * Hands the HUD back as a run of pages shot whole found it (`found`, hudAway's): each shelf where it was, every one out on a desktop
+ * and a phone's title and buttons away, or every one out where nothing was found; and the card folded again where it was folded,
+ * once the player's shelf is back. Returns the failures' lines and whether anything moved.
+ */
+export async function hudBack(page, found, ms = HUD_MS) {
+  const now = await hudNow(page, ms);
+  const { failures, moved } = await moveShelves(page, now, SHELVES.map((_, k) => found?.shelves[k] ?? "out"), ms);
+  if (found?.card !== "in" || (await hudNow(page, ms)).card !== "out") return { failures, moved };
+  await page.click(CARD);
+  const went = await page.waitForSelector(PARTS.card.folded, { timeout: ms }).then(() => true, () => false);
+  return { failures: went ? failures : [...failures, "the card was never folded again"], moved: true };
 }

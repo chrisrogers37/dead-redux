@@ -17,7 +17,7 @@ import {
   walkPoses,
 } from "./assets.mjs";
 import { BAND_DAYS, bandPath } from "./band.mjs";
-import { CARD, foldBack, hudNow, PARTS, reach, shelfAt, SHELVES, shelfTab } from "./hud.mjs";
+import { CARD, foldBack, hudAway, hudBack, PARTS, reach, shelfAt, shelfTab } from "./hud.mjs";
 import { shaderProblem } from "./shader.mjs";
 import { stagePages, stageWholePages } from "./stage.mjs";
 import { NEAR_FRAMES, nearPages, standFailure } from "./near.mjs";
@@ -476,6 +476,9 @@ const PAGES = [
       { click: CARD, waitFor: PARTS.card.folded, required: true, shot: "fixed-card-shut" },
     ],
   },
+  // A ride on a phone started by its key, with nothing stored: the page keeps the buttons out while the visitor rides, so the ride's
+  // own row, the sleep timer and Leave, stands under them (ride.mjs).
+  { path: "/2026-10-20", devices: RIDE_PAGES.key.devices, shots: [], steps: RIDE_PAGES.key.steps },
   // The fixed day's shelves: each tab puts its shelf away past its edge of the screen, the title's, then the buttons', then the
   // player's. With all three away the box log reads every control on them hidden and the three tabs 44 px square. They stay away for
   // the page after this one.
@@ -503,14 +506,28 @@ const PAGES = [
       shelfStep("player", "in", "fixed-shelf-player-away", true),
     ],
   },
-  // The same page loaded again, the three shelves stored away: the HTML the server sends already has them away (`served`; a phone's
-  // stores its card's place after them), so the first shot shows them away without any slide, and its box log reads as the last one
-  // did. Then each tab brings its shelf back, which leaves every shelf out for the pages after this one, and a phone's card folded
-  // again once its control is back on the screen.
+  // The same page loaded again, the three shelves stored away: the HTML the server sends already has them away (`served`), so the first
+  // shot shows them away without any slide, and its box log reads as the last one did. Then each tab brings its shelf back, which
+  // leaves every shelf out for the pages after this one, with no choice stored, since out is where a desktop puts them.
   {
     path: "/2026-10-20",
-    devices: ["desktop", "phone", "phone-360", "desktop-reduced"],
-    served: 'data-shelves="title,actions,player',
+    devices: ["desktop", "desktop-reduced"],
+    served: 'data-shelves="title,actions,player"',
+    shots: ["fixed-shelves-stored"],
+    steps: [
+      shelfStep("title", "out", "fixed-shelf-title-back"),
+      shelfStep("actions", "out", "fixed-shelf-actions-back"),
+      shelfStep("player", "out", "fixed-shelf-player-back", true),
+    ],
+  },
+  // The same on a phone. Its title and buttons, put away where a phone puts them, are stored as no choice at all (shelves.ts choose):
+  // the HTML has them for the stylesheet, which puts them away on a phone before any script runs, and names the player put away and
+  // the card the player's tab was reached through, left open. Each tab then brings its shelf out, which a phone keeps as a choice for
+  // the pages after this one, and the card folds again once its control is back on the screen.
+  {
+    path: "/2026-10-20",
+    devices: ["phone", "phone-360"],
+    served: 'data-shelves="player,card:out"',
     shots: ["fixed-shelves-stored"],
     steps: [
       shelfStep("title", "out", "fixed-shelf-title-back"),
@@ -633,23 +650,18 @@ const takeStill = async (page, file, need, options) => {
 // had it (a still in another look has its own line, above), and HOLD where it was down as the still was taken.
 const rideNote = (need, failure, held) => `${need && !failure ? `  ride ${need} either side` : ""}${held ? `  ${HOLD} held` : ""}`;
 
-// The HUD as the first of a run of pages shot whole found it (hudNow, hud.mjs), which the last of them hands back.
+// The HUD as the first of a run of pages shot whole found it (hudAway, hud.mjs), which the last of them hands back.
 let handBack = null;
 // Shows the world whole (`whole`), or hands it back as the run of pages shot whole found it: whole is the view in first person, where
 // the visitor's own bear is out of the frame, with the HUD's three shelves put away. Both are set as a visitor sets them, with V and
 // with each shelf's tab, and only where they are not so already, since the page keeps both from one load to the next. A phone's
-// player's tab is beside its card, which is opened for it first (reach, hud.mjs). Handed back, the view is third person and each
-// shelf is where the run found it, every one out on a desktop and a phone's title and buttons away, and a card the run found folded
-// is folded again once the player is back. Then the page settles. A view or a shelf that does not follow fails the run for `where`:
-// left as it is, it would be in every later page of the device.
+// player's tab is beside its card, which is opened for it first. Handed back, the view is third person and each shelf is where the
+// run found it, every one out on a desktop and a phone's title and buttons away, and a card the run found folded is folded again
+// (hudBack). Then the page settles. A view or a shelf that does not follow fails the run for `where`: left as it is, it would be in
+// every later page of the device.
 const showWhole = async (page, whole, where) => {
-  // Whether the view is first person already, and where the shelves and the card are.
+  // Whether the view is first person already.
   const first = await page.evaluate(() => document.querySelector("main")?.dataset.view === "first");
-  const now = await hudNow(page);
-  if (whole) handBack ??= now;
-  const want = whole ? SHELVES.map(() => "in") : SHELVES.map((_, k) => handBack?.shelves[k] ?? "out");
-  const card = whole ? null : handBack?.card;
-  if (!whole) handBack = null;
   if (first !== whole) {
     await page.focus("#world");
     await page.keyboard.press("KeyV");
@@ -657,29 +669,11 @@ const showWhole = async (page, whole, where) => {
       .waitForSelector(`main[data-view='${whole ? "first" : "third"}']`, { timeout: 15_000 })
       .catch(() => failures.push(`${where}: the view never turned to ${whole ? "first" : "third"} person`));
   }
-  let moved = first !== whole;
-  for (const [k, shelf] of SHELVES.entries()) {
-    if (now.shelves[k] === want[k]) continue;
-    if (now.shelves[k] === null) {
-      failures.push(`${where}: no tab for the ${shelf} shelf`);
-      continue;
-    }
-    if (shelf === "player") {
-      const { failure } = await reach(page, "card", shelfTab(shelf));
-      if (failure) failures.push(`${where}: ${failure}`);
-    }
-    await page.click(shelfTab(shelf));
-    await page
-      .waitForSelector(shelfAt(shelf, want[k]), { timeout: 15_000 })
-      .catch(() => failures.push(`${where}: the ${shelf} shelf was never ${want[k] === "in" ? "put away" : "brought back"}`));
-    moved = true;
-  }
-  if (card === "in" && (await hudNow(page)).card === "out") {
-    await page.click(CARD);
-    await page.waitForSelector(PARTS.card.folded, { timeout: 15_000 }).catch(() => failures.push(`${where}: the card was never folded again`));
-    moved = true;
-  }
-  if (moved) await page.waitForTimeout(STEP_SETTLE_MS);
+  const hud = whole ? await hudAway(page) : await hudBack(page, handBack);
+  if (whole) handBack ??= hud.found;
+  else handBack = null;
+  for (const failure of hud.failures) failures.push(`${where}: ${failure}`);
+  if (first !== whole || hud.moved) await page.waitForTimeout(STEP_SETTLE_MS);
 };
 
 // Each policy problem, with the devices and pages where it happened: a Content-Security-Policy violation, a Permissions Policy error,
@@ -916,6 +910,9 @@ try {
           document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
         });
       }
+      // What a page before left open and could not fold, as the buttons are while a ride holds them out, is folded again before this
+      // page's first shot.
+      for (const failure of await foldBack(page, opened)) failures.push(`${device} ${path}, as it loaded: ${failure}`);
       // A page shot whole is in first person with the shelves away, until its steps are done. After a page shot whole it is so already.
       if (whole) await showWhole(page, true, `${device} ${path}`);
       // A sweep that cannot finish fails the run at the end, so the shots after it are still taken.

@@ -62,6 +62,8 @@ describe("the shoot's stills of the ride", () => {
       // The phone's, a page of its own: it has no pointer to move over the page.
       newdayTouch: { devices: ["phone"], stills: [["fixed-newday-ride", "awake"], ["fixed-newday-ride-settled", "settled"], ["fixed-newday-ride-woken", "awake"], ["fixed-newday-tapped", "settled"]] },
       sleep: { devices: ["desktop"], stills: [["fixed-sleep-ride", "awake"], ["fixed-sleep-30", "awake"], ["fixed-slept", "settled"], ["fixed-cursor-back", "settled"], ["fixed-key-woken", "awake"]] },
+      // A phone's ride started by its key, with the buttons the page keeps out for it.
+      key: { devices: ["phone"], stills: [["fixed-ride-key", "awake"]] },
       lookup: { devices: ["desktop", "phone", "phone-360"], stills: [["fixed-lookup-failed-ride", "awake"], ["fixed-lookup-failed-ride-settled", "settled"]] },
       frame: { devices: ["phone", "phone-landscape"], stills: [["fixed-shelf-frame-ride", "awake"]] },
     });
@@ -92,8 +94,8 @@ describe("the shoot's stills of the ride", () => {
     const whole = planOf(), named = whole.pages.flatMap((page) => page.stills);
     const mine = Object.entries(pages).flatMap(([name, page]) => devicesOf(name, page).flatMap((device) => stills(page).map(([shot]) => `${device}-${shot}.png`)));
     expect(new Set(mine).size).toBe(mine.length);
-    // Sixteen on the desktop, and thirty-three on the other seven devices.
-    expect(mine).toHaveLength(49);
+    // Sixteen on the desktop, and thirty-four on the other seven devices.
+    expect(mine).toHaveLength(50);
     expect(mine.filter((file) => /^desktop-(?!reduced-|nowebgl-)/.test(file))).toHaveLength(16);
     for (const file of mine) expect(named, file).toContain(file);
     // And the recordings, under the names here.

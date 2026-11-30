@@ -1,16 +1,19 @@
+import { spawnSync } from "child_process";
 import { readFileSync } from "fs";
 import { join } from "path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { CARD, foldBack, hudNow, PARTS, reach, shelfAt, shelfTab } from "../../.github/screenshots/hud.mjs";
+import { CARD, foldBack, HUD_MS, hudAway, hudBack, hudNow, PARTS, reach, shelfAt, SHELVES as SHOOT_SHELVES, shelfTab, UNREAD as SHOOT_UNREAD } from "../../.github/screenshots/hud.mjs";
+import { cardPlace, placeOf, SHELVES } from "../../src/components/world/shelves";
 
 // The shoot's reach into a phone's folded HUD (.github/screenshots/hud.mjs), taken here with a stand-in for the page: a phone at rest
 // has the title and the buttons away on their tabs and the player's card folded into its strip, and a step whose control is on one
 // of those has it opened first, as a visitor opens it, and folded again once its stills are taken. The stand-in draws the HUD as
 // WorldHome.tsx does: a shelf's controls are on the screen while it is out, the card's while it is open and the player is out, the
-// strip's control while the player is out, and the player's tab while the card is open or the player is away.
+// strip's control while the player is out, and the player's tab while the card is open or the player is away. It marks a ride on
+// <main> while `riding`.
 
 type Place = "in" | "out";
-type Hud = { title: Place; actions: Place; player: Place; card: Place | null };
+type Hud = { title: Place; actions: Place; player: Place; card: Place | null; riding?: boolean };
 
 const DETAILS = "[data-action='details']", RIDE = "[data-action='ride']", PLAY = "[data-action='play']";
 // The ride's button as a recording waits for it, once the world is ready (recordings.mjs).
@@ -29,6 +32,7 @@ function standIn(hud: Hud, { deaf = false, ready = true } = {}) {
     if (selector === CARD || selector === DETAILS || selector === PLAY) return hud.card !== null;
     if (selector === RIDE) return true;
     if (selector === ONCE_READY) return ready;
+    if (selector === PARTS.actions.held) return hud.riding === true;
     throw new Error(`the stand-in has no ${selector}`);
   };
   const visible = (selector: string): boolean => {
@@ -66,6 +70,15 @@ function standIn(hud: Hud, { deaf = false, ready = true } = {}) {
   return page;
 }
 const clicks = (page: { calls: string[] }) => page.calls.filter((call) => call.startsWith("click ")).map((call) => call.slice(6));
+// The page's document as hudNow reads it: each tab's shelf and the plate's card, as `hud` has them now, or no tabs at all.
+const readable = (hud: Hud, { tabs = true } = {}) =>
+  vi.stubGlobal("document", {
+    querySelector: (selector: string) => {
+      if (selector === "[data-card]") return hud.card ? { dataset: { card: hud.card } } : null;
+      const shelf = SHELVES.find((name) => selector === shelfTab(name));
+      return shelf && tabs ? { parentElement: { dataset: { shelf: hud[shelf] } } } : null;
+    },
+  });
 const phoneAtRest = (): Hud => ({ title: "in", actions: "in", player: "out", card: "in" });
 const desktop = (): Hud => ({ title: "out", actions: "out", player: "out", card: "out" });
 
@@ -112,14 +125,16 @@ describe("the shoot's reach into a phone's folded HUD", () => {
 });
 
 describe("the shoot's folding back of what it opened", () => {
-  it("folds the card again once the step is done, and leaves it open while the next step reaches into it too", async () => {
+  it("folds the card again once the step is done, once the page has hydrated, and leaves it open while the next step reaches into it too", async () => {
     const hud = phoneAtRest(), page = standIn(hud), opened = new Set<string>();
     if ((await reach(page, "card", DETAILS, 50)).opened) opened.add("card");
+    page.calls.length = 0;
     expect(await foldBack(page, opened, "card", 50)).toEqual([]);
+    expect(page.calls).toEqual([`wait detached ${UNREAD}`]);
     expect([hud.card, [...opened]]).toEqual(["out", ["card"]]);
     expect(await foldBack(page, opened, undefined, 50)).toEqual([]);
     expect([hud.card, [...opened]]).toEqual(["in", []]);
-    expect(clicks(page)).toEqual([CARD, CARD]);
+    expect(clicks(page)).toEqual([CARD]);
   });
 
   it("keeps the card on its list while the player is away, its control with it, and folds it once the player is back", async () => {
@@ -134,10 +149,32 @@ describe("the shoot's folding back of what it opened", () => {
     expect([hud.player, hud.card, [...opened]]).toEqual(["out", "in", []]);
   });
 
-  it("drops a part the page no longer marks open, as a settled ride's page has no shelves, and fails one pressed that never folded", async () => {
+  it("keeps a part the page does not draw on its list, as a settled ride's page draws no card, and drops it once the page marks it folded, as the next load does", async () => {
     const opened = new Set(["card"]);
-    expect(await foldBack(standIn({ ...phoneAtRest(), card: null }), opened, undefined, 50)).toEqual([]);
-    expect([...opened]).toEqual([]);
+    const settled = standIn({ ...phoneAtRest(), card: null });
+    expect(await foldBack(settled, opened, undefined, 50)).toEqual([]);
+    expect([clicks(settled), [...opened]]).toEqual([[], ["card"]]);
+    const loaded = standIn(phoneAtRest());
+    expect(await foldBack(loaded, opened, undefined, 50)).toEqual([]);
+    expect([clicks(loaded), [...opened]]).toEqual([[], []]);
+  });
+
+  it("leaves the buttons out while the page holds them out for a ride, and folds them by their tab once the ride is over", async () => {
+    const hud: Hud = { ...phoneAtRest(), actions: "out", riding: true }, page = standIn(hud), opened = new Set(["actions"]);
+    expect(await foldBack(page, opened, undefined, 50)).toEqual([]);
+    expect([clicks(page), [...opened]]).toEqual([[], ["actions"]]);
+    hud.riding = false;
+    expect(await foldBack(page, opened, undefined, 50)).toEqual([]);
+    expect([clicks(page), hud.actions, [...opened]]).toEqual([[shelfTab("actions")], "in", []]);
+  });
+
+  it("does nothing, and waits for nothing, with nothing opened", async () => {
+    const page = standIn(phoneAtRest());
+    expect(await foldBack(page, new Set(), undefined, 50)).toEqual([]);
+    expect(page.calls).toEqual([]);
+  });
+
+  it("fails a part pressed that never folded", async () => {
     const deaf = standIn({ ...phoneAtRest(), card: "out" }, { deaf: true });
     expect(await foldBack(deaf, new Set(["card"]), undefined, 50)).toEqual([`the card was pressed shut, and ${PARTS.card.folded} had not come 50 ms later`]);
   });
@@ -154,16 +191,126 @@ describe("the HUD as the shoot reads it", () => {
     });
     expect(await hudNow(standIn(phoneAtRest()), 50)).toEqual({ shelves: ["in", "out", null], card: "in" });
   });
+});
 
+describe("the HUD put away for the pages shot whole, and handed back", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("puts a desktop's three shelves away by their tabs, and brings each back", async () => {
+    const hud = desktop(), page = standIn(hud);
+    readable(hud);
+    const away = await hudAway(page, 50);
+    expect(away).toEqual({ found: { shelves: ["out", "out", "out"], card: "out" }, failures: [], moved: true });
+    expect([hud.title, hud.actions, hud.player]).toEqual(["in", "in", "in"]);
+    expect(clicks(page)).toEqual(SHELVES.map(shelfTab));
+    page.calls.length = 0;
+    expect(await hudBack(page, away.found, 50)).toEqual({ failures: [], moved: true });
+    expect(hud).toEqual(desktop());
+    expect(clicks(page)).toEqual(SHELVES.map(shelfTab));
+  });
+
+  it("puts a phone's player away through its card, the title and the buttons being away already, and hands it back with the card folded again", async () => {
+    const hud = phoneAtRest(), page = standIn(hud);
+    readable(hud);
+    const away = await hudAway(page, 50);
+    expect(away).toEqual({ found: { shelves: ["in", "in", "out"], card: "in" }, failures: [], moved: true });
+    expect(clicks(page)).toEqual([CARD, shelfTab("player")]);
+    expect([hud.player, hud.card]).toEqual(["in", "out"]);
+    page.calls.length = 0;
+    expect(await hudBack(page, away.found, 50)).toEqual({ failures: [], moved: true });
+    expect(clicks(page)).toEqual([shelfTab("player"), CARD]);
+    expect(hud).toEqual(phoneAtRest());
+  });
+
+  it("moves nothing where the shelves are as wanted already, and brings every shelf out where nothing was found", async () => {
+    const hud: Hud = { ...phoneAtRest(), player: "in" }, page = standIn(hud);
+    readable(hud);
+    expect(await hudAway(page, 50)).toEqual({ found: { shelves: ["in", "in", "in"], card: "in" }, failures: [], moved: false });
+    expect(clicks(page)).toEqual([]);
+    expect(await hudBack(page, null, 50)).toEqual({ failures: [], moved: true });
+    expect([hud.title, hud.actions, hud.player, hud.card]).toEqual(["out", "out", "out", "in"]);
+  });
+
+  it("fails a shelf with no tab, one that never moved, and a card never folded again", async () => {
+    const page = standIn(desktop());
+    readable(desktop(), { tabs: false });
+    expect((await hudAway(page, 50)).failures).toEqual(SHELVES.map((shelf) => `no tab for the ${shelf} shelf`));
+    const deaf = standIn(desktop(), { deaf: true });
+    readable(desktop());
+    expect((await hudAway(deaf, 50)).failures).toEqual(SHELVES.map((shelf) => `the ${shelf} shelf was never put away`));
+    const shut = standIn({ ...phoneAtRest(), card: "out" }, { deaf: true });
+    readable({ ...phoneAtRest(), card: "out" });
+    expect(await hudBack(shut, { shelves: ["in", "in", "out"], card: "in" }, 50)).toEqual({ failures: ["the card was never folded again"], moved: true });
+  });
+});
+
+describe("the HUD as the page marks it", () => {
+  const home = readFileSync(join(__dirname, "../../src/components/world/WorldHome.tsx"), "utf8");
+  const transport = readFileSync(join(__dirname, "../../src/components/player/Transport.tsx"), "utf8");
+
+  it("is read by the marks the page writes: a phone's buttons and card as they stand with nothing stored and once opened, and a place the width will settle", () => {
+    expect(SHOOT_SHELVES).toEqual([...SHELVES]);
+    expect(PARTS.actions.folded).toBe(shelfAt("actions", placeOf("", "actions", true)));
+    expect(PARTS.actions.open).toBe(shelfAt("actions", placeOf("actions:out", "actions", true)));
+    expect(PARTS.card.folded).toBe(`[data-card='${cardPlace("", true, false)}']`);
+    expect(PARTS.card.open).toBe(`[data-card='${cardPlace("card:out", true, false)}']`);
+    expect(SHOOT_UNREAD).toBe(`[data-shelf='${placeOf("", "title", null)}'], [data-card='${cardPlace("", null, false)}']`);
+    expect(SHOOT_UNREAD).toBe(UNREAD);
+    expect([PARTS.actions.folded, PARTS.card.folded]).toEqual(["[data-shelf='in'] > [data-shelf-tab='actions']", "[data-card='in']"]);
+    expect(HUD_MS).toBe(15_000);
+  });
+
+  it("writes those marks where the shoot looks for them: each shelf's place on the element its tab stands in, the card's on the plate, a ride on <main>, and the strip's control's name", () => {
+    expect(home).toContain('<button type="button" data-action="shelf" data-shelf-tab={shelf} ');
+    for (const [shelf, place] of [["title", "titlePlace"], ["actions", "actionsPlace"], ["player", 'settled ? "out" : playerPlace']]) {
+      const at = home.indexOf(`<ShelfTab shelf="${shelf}"`);
+      const holder = home.lastIndexOf(`data-shelf={${place}}`, at);
+      expect(holder, shelf).toBeGreaterThan(0);
+      // The tab is a child of the element that holds its place, in the markup: no element opened between them is left open.
+      expect(home.slice(holder, at).split("<div").length, shelf).toBe(home.slice(holder, at).split("</div>").length);
+    }
+    expect(home).toContain('<div id={playable ? CARD_ID : undefined} data-card={playable && !settled ? card : undefined} ');
+    expect(home).toContain('<main data-ride={riding ? (settled ? "settled" : "awake") : undefined} ');
+    expect(PARTS.actions.held).toBe("main[data-ride]");
+    expect(CARD).toBe("[data-action='card']");
+    expect(transport).toContain('data-action="card"');
+  });
+});
+
+describe("the shoot's pages of the HUD", () => {
   const shoot = readFileSync(join(__dirname, "../../.github/screenshots/shoot.mjs"), "utf8");
+  // What SHOOT_PLAN=1 prints: each page the shoot loads, by device and path, with the stills it takes.
+  type Plan = { pages: { device: string; path: string; stills: string[] }[] };
+  const plan = (() => {
+    const env: NodeJS.ProcessEnv = { ...process.env, SHOOT_PLAN: "1" };
+    for (const name of ["SHARD", "SITE_URL"]) delete env[name];
+    const run = spawnSync(process.execPath, [".github/screenshots/shoot.mjs"], { cwd: join(__dirname, "../.."), env, encoding: "utf8" });
+    if (run.status !== 0) throw new Error(run.stderr);
+    return JSON.parse(run.stdout) as Plan;
+  })();
+  // The devices that take a still.
+  const taking = (shot: string) => plan.pages.flatMap((page) => page.stills.filter((still) => still.endsWith(`-${shot}.png`)).map((still) => still.slice(0, -`-${shot}.png`.length)));
 
-  it("is named by every press of a control on the card, wherever the page is shot, and by the player's shelf step", () => {
-    // A step that is shot on a desktop alone today names it too: on a desktop it presses nothing, and a phone added to its page later
-    // finds its control.
-    const presses = [...shoot.matchAll(/(click|focus): "\[data-action='(details|prev|next|retry|seek)'\]"/g)];
-    expect(presses.length).toBeGreaterThanOrEqual(5);
-    for (const press of presses) expect(shoot.slice(press.index, press.index + 80), press[0]).toMatch(/^[^}]*reach: "card"/);
-    expect(shoot).toContain('...(shelf === "player" ? { reach: "card" } : {}),');
+  it("shoots a phone's screen at rest, and its card opened and folded, on the two phones upright alone", () => {
+    for (const shot of ["fixed-rest", "fixed-card-open", "fixed-card-shut"]) expect(taking(shot), shot).toEqual(["phone", "phone-360"]);
+  });
+
+  it("shoots a ride started by its key on the phone, the buttons kept out for it", () => {
+    expect(taking("fixed-ride-key")).toEqual(["phone"]);
+  });
+
+  it("shoots the shelves put away and brought back on the desktops and the two phones, a phone's title and buttons brought out first", () => {
+    for (const shot of ["fixed-shelf-title-away", "fixed-shelf-actions-away", "fixed-shelf-player-away", "fixed-shelves-stored", "fixed-shelf-title-back", "fixed-shelf-actions-back", "fixed-shelf-player-back"]) {
+      expect(taking(shot), shot).toEqual(["desktop", "phone", "desktop-reduced", "phone-360"]);
+    }
+    for (const shot of ["fixed-shelf-title-out", "fixed-shelf-actions-out"]) expect(taking(shot), shot).toEqual(["phone", "phone-360"]);
+  });
+
+  it("checks the HTML of the shelves' stored page for exactly the value each screen left: a desktop's three shelves away, and a phone's player away with the card it was reached through", () => {
+    // A phone's title and buttons, put away where a phone puts them, left no choice; the value ends where the attribute does.
+    expect(shoot).toContain('    devices: ["desktop", "desktop-reduced"],\n    served: \'data-shelves="title,actions,player"\',\n    shots: ["fixed-shelves-stored"],');
+    expect(shoot).toContain('    devices: ["phone", "phone-360"],\n    served: \'data-shelves="player,card:out"\',\n    shots: ["fixed-shelves-stored"],');
+    expect(shoot.match(/served: '/g)).toHaveLength(2);
   });
 
   it("is what the shoot's steps, its recordings and its pages shot whole go by", () => {
@@ -177,15 +324,29 @@ describe("the HUD as the shoot reads it", () => {
     expect(folded).toBeGreaterThan(shoot.indexOf("if (routed) failures.push(`${laterFile}: ${routed}`);"));
     expect(folded).toBeLessThan(shoot.indexOf("      await hold.done();"));
     expect(shoot).toContain("for (const failure of await foldBack(page, opened)) failures.push(`${device} ${path}, after its steps: ${failure}`);");
+    // Each page folds what the pages before could not, once it has loaded and before it is shot whole or shot at all.
+    const loaded = shoot.indexOf("for (const failure of await foldBack(page, opened)) failures.push(`${device} ${path}, as it loaded: ${failure}`);");
+    expect(loaded).toBeGreaterThan(shoot.indexOf("const response = await open(page, url);"));
+    expect(loaded).toBeLessThan(shoot.indexOf("if (whole) await showWhole(page, true, `${device} ${path}`);"));
+    expect(loaded).toBeLessThan(shoot.indexOf("for (const [i, shot] of shots.entries()) {"));
     // The list of what was opened is the device's, as the page keeps the HUD from one load to the next.
     expect(shoot.indexOf("const opened = new Set();")).toBeGreaterThan(shoot.indexOf("const page = await context.newPage();"));
     expect(shoot.indexOf("const opened = new Set();")).toBeLessThan(shoot.indexOf("for (const [k, { path, shots, steps"));
     // A recording reaches before its press.
     expect(shoot).toContain("if (click && part) {\n      const { failure } = await reach(page, part, click);\n      if (failure) failures.push(`${file}: ${failure}`);");
     expect(shoot.indexOf("const { failure } = await reach(page, part, click);")).toBeLessThan(shoot.indexOf("const pressed = await press(page, click, waitFor, file);"));
-    // Pages shot whole reach the player's tab through the card, and hand back the HUD as the run found them.
-    expect(shoot).toContain('const { failure } = await reach(page, "card", shelfTab(shelf));');
-    expect(shoot).toContain("if (whole) handBack ??= now;");
-    expect(shoot).toContain('const want = whole ? SHELVES.map(() => "in") : SHELVES.map((_, k) => handBack?.shelves[k] ?? "out");');
+    // Pages shot whole put the HUD away and hand it back as the first of them found it, and settle where anything moved.
+    expect(shoot).toContain(
+      "  const hud = whole ? await hudAway(page) : await hudBack(page, handBack);\n  if (whole) handBack ??= hud.found;\n  else handBack = null;\n  for (const failure of hud.failures) failures.push(`${where}: ${failure}`);\n  if (first !== whole || hud.moved) await page.waitForTimeout(STEP_SETTLE_MS);\n};",
+    );
+  });
+
+  it("is named by every press of a control on the card, wherever the page is shot, and by the player's shelf step", () => {
+    // A step that is shot on a desktop alone today names it too: on a desktop it presses nothing, and a phone added to its page later
+    // finds its control.
+    const presses = [...shoot.matchAll(/(click|focus): "\[data-action='(details|prev|next|retry|seek)'\]"/g)];
+    expect(presses.length).toBeGreaterThanOrEqual(5);
+    for (const press of presses) expect(shoot.slice(press.index, press.index + 80), press[0]).toMatch(/^[^}]*reach: "card"/);
+    expect(shoot).toContain('...(shelf === "player" ? { reach: "card" } : {}),');
   });
 });

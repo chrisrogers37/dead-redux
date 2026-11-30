@@ -227,6 +227,10 @@ export const ridePages = (playWaitMs) => ({
       { press: "KeyX", waitFor: AWAKE, required: true, ride: "awake", shot: "fixed-key-woken" },
     ],
   },
+  // A ride started by B on a phone with nothing stored, which finds the page's buttons away: the page keeps them out while the visitor
+  // rides, so the ride's own row, the sleep timer and Leave, stands under them, as it does for a ride carried over from the page
+  // before once it wakes (src/components/world/shelves.ts placeOf).
+  key: { devices: ["phone"], steps: [{ focus: "#world", press: "KeyB", required: true, waitFor: AWAKE, ride: "awake", shot: "fixed-ride-key" }] },
   // The look-up failed: the plate that says so, in a ride awake and settled.
   lookup: { devices: ["desktop", "phone", "phone-360"], steps: rideSteps("fixed-lookup-failed-ride") },
   // The player's shelf away, on a phone and a phone on its side: the ride puts the camera behind the bears. The tab's press, the
