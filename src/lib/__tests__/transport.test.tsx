@@ -80,10 +80,14 @@ describe("the card's strip", () => {
     expect(told).toEqual([true, false]);
   });
 
-  it("gives the strip the song's time, or the sentence that stands in for it, and a failed track's word", () => {
+  it("gives the strip the song's time, or the head of the sentence that stands in for it, and a failed track's word", () => {
     expect(time(renderToStaticMarkup(<Transport {...props} position={61} cardOpen={false} />))).toBe("1:01 / 2:29");
     expect(renderToStaticMarkup(<Transport {...props} cardOpen={false} />)).toContain('<p class="strip-time t-row text-muted whitespace-nowrap"><span data-mask="time">0:00 / 2:29</span></p>');
     expect(time(renderToStaticMarkup(<Transport {...props} status="Starting…" cardOpen={false} />))).toBe("Starting…");
+    // A sentence in two parts keeps its head, as the show's end's does; the card's line keeps the whole.
+    const over = renderToStaticMarkup(<Transport {...props} status="Show over · July 4, 1986" cardOpen={false} />);
+    expect(time(over)).toBe("Show over");
+    expect(over).toContain('<p class="card-line t-tag text-muted">Show over · July 4, 1986</p>');
     expect(time(renderToStaticMarkup(<Transport {...props} failed cardOpen={false} />))).toBe("Could not play");
   });
 

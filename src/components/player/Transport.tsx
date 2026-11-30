@@ -99,6 +99,8 @@ export function Transport({
   const max = Math.max(1, Math.round(duration));
   const value = Math.min(Math.max(0, Math.floor(position)), max);
   const line = status ?? <>{set && `${set} · `}{index + 1} of {count} · <span data-mask="time">{clock(position)} / {clock(duration)}</span></>;
+  // The strip has room for the sentence's head alone, up to its first " · ": "Show over", without the show's date after it.
+  const strip = status?.split(" · ")[0] ?? (failed ? "Could not play" : <span data-mask="time">{clock(position)} / {clock(duration)}</span>);
   /* The fill reaches the position, --p. At 0 the stylesheet's own 0% holds, so the first render writes no style attribute, which the
      Content-Security-Policy refuses; a later position goes through the element's style object, which it allows. */
   const seek = (
@@ -163,8 +165,8 @@ export function Transport({
       )}
       {/* The controls' row. Where a phone folds the card, the stylesheet keeps of it only the play disc, the strip's time and the card's
           control, on one line with the title: play, the song, the time, and the chevron that opens the rest. The strip's time is the
-          position or the sentence that stands in for it, and shows nowhere else. Open on a phone, the row closes up its gaps for the
-          card's control, so that at 360 px every button keeps its 44. */}
+          position, or the head of the sentence that stands in for it, and shows nowhere else. Open on a phone, the row closes up its
+          gaps for the card's control, so that at 360 px every button keeps its 44. */}
       <div className={`card-row mt-3 flex items-center gap-3${cardOpen !== null ? " max-sm:gap-2" : ""}`}>
         <button
           type="button"
@@ -205,7 +207,7 @@ export function Transport({
         </details>
         {cardOpen !== null && (
           <>
-            <p className="strip-time t-row text-muted whitespace-nowrap">{status ?? (failed ? "Could not play" : <span data-mask="time">{clock(position)} / {clock(duration)}</span>)}</p>
+            <p className="strip-time t-row text-muted whitespace-nowrap">{strip}</p>
             <button
               type="button"
               data-action="card"
