@@ -146,8 +146,18 @@ describe("the HUD as the shoot reads it", () => {
     expect(await hudNow(standIn(phoneAtRest()), 50)).toEqual({ shelves: ["in", "out", null], card: "in" });
   });
 
+  const shoot = readFileSync(join(__dirname, "../../.github/screenshots/shoot.mjs"), "utf8");
+
+  it("is named by every press of a control on the card, wherever the page is shot, and by the player's shelf step", () => {
+    // A step that is shot on a desktop alone today names it too: on a desktop it presses nothing, and a phone added to its page later
+    // finds its control.
+    const presses = [...shoot.matchAll(/(click|focus): "\[data-action='(details|prev|next|retry|seek)'\]"/g)];
+    expect(presses.length).toBeGreaterThanOrEqual(5);
+    for (const press of presses) expect(shoot.slice(press.index, press.index + 80), press[0]).toMatch(/^[^}]*reach: "card"/);
+    expect(shoot).toContain('...(shelf === "player" ? { reach: "card" } : {}),');
+  });
+
   it("is what the shoot's steps, its recordings and its pages shot whole go by", () => {
-    const shoot = readFileSync(join(__dirname, "../../.github/screenshots/shoot.mjs"), "utf8");
     // A step reaches before its press, and before the check of the ride's look as the press is made.
     const reached = shoot.indexOf("const reached = await reach(page, step.reach, selector);");
     expect(reached).toBeGreaterThan(shoot.indexOf("${selector} absent, so the still was not taken"));

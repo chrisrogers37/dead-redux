@@ -130,7 +130,7 @@ const PAGES = [
     shots: [],
     steps: [
       { focus: "#world", press: "KeyG", shot: "fixed-walk" },
-      { click: "[data-action='details']", boxes: true, shot: "fixed-view-details" },
+      { click: "[data-action='details']", reach: "card", boxes: true, shot: "fixed-view-details" },
       { click: "[data-action='view']", shot: "fixed-first-person" },
       { click: "[data-action='view']", shot: "fixed-third-person" },
     ],
@@ -163,7 +163,7 @@ const PAGES = [
     devices: RIDE_PAGES.still.devices,
     ready: "#world[data-world='fallback']",
     shots: ["fixed"],
-    steps: [{ click: "[data-action='details']", boxes: true, shot: "fixed-details" }, playStep("fixed-playing"), ...RIDE_PAGES.still.steps],
+    steps: [{ click: "[data-action='details']", reach: "card", boxes: true, shot: "fixed-details" }, playStep("fixed-playing"), ...RIDE_PAGES.still.steps],
   },
   // The fixed day's focus walk, under reduced motion so the shots differ by the ring alone: Tab lands on each of the HUD's stops in
   // the order the screen shows them (FOCUS_STOPS in ride.mjs, the ride's one button among them), with a shot after each press.
