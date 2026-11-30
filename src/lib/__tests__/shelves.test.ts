@@ -482,6 +482,15 @@ describe("the stored choices", () => {
       expect([storedShelves(), heldShelves()]).toEqual(["title:out", ""]);
     });
 
+    it("reads a plain place that waits on the width as the screen stands, under a keep-out too: a phone's fold under the chip is held", () => {
+      choose("title", "in", "narrow-in", "out");
+      expect([storedShelves(), heldShelves()]).toEqual(["", "title"]);
+      letGo("title");
+      phone = false;
+      choose("title", "in", "narrow-in", "out");
+      expect([storedShelves(), heldShelves()]).toEqual(["title", ""]);
+    });
+
     it("lets go only the part it names, and tells the listeners only where it held one", () => {
       const heard = vi.fn();
       subscribeShelves(heard);
