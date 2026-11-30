@@ -91,11 +91,12 @@ export function withChoice(stored: string, part: Part, choice: Choice | null): s
  * Where a shelf stands: as the visitor chose, and else out, but for the title and the buttons on a phone (`narrow`), which stand away
  * until the visitor brings them out, unless `keepOut` says the page needs them out: in the still, which has no world to give the
  * screen to; for the title while the chip under it names the new day; and for the buttons while the visitor rides, since the ride's
- * sleep timer and Leave stand under them. Where the width is not known yet (`narrow` null), a shelf a phone puts away is "narrow-in",
- * which the stylesheet puts away on a phone and leaves out wider.
+ * sleep timer and Leave stand under them. While the page keeps a shelf out, a press this page holds for it (`held`, heldShelves)
+ * stands over what is stored. Where the width is not known yet (`narrow` null), a shelf a phone puts away is "narrow-in", which the
+ * stylesheet puts away on a phone and leaves out wider.
  */
-export function placeOf(stored: string, shelf: Shelf, narrow: boolean | null, keepOut = false): Place {
-  const choice = choiceOf(stored, shelf);
+export function placeOf(stored: string, shelf: Shelf, narrow: boolean | null, keepOut = false, held = ""): Place {
+  const choice = (keepOut ? choiceOf(held, shelf) : null) ?? choiceOf(stored, shelf);
   if (choice) return choice;
   if (keepOut || !NARROW_AWAY.includes(shelf)) return "out";
   return narrow === null ? "narrow-in" : narrow ? "in" : "out";
@@ -166,14 +167,37 @@ export function setChoice(part: Part, choice: Choice | null): void {
 }
 
 /**
- * A press on a part's control: the part goes `to` the place the visitor chose. Where that is the place the screen gives it with no
- * choice made (`screenDefault`, placeOf's or cardPlace's for nothing stored), its choice is forgotten, so each width keeps its own
- * default: a phone visitor who brings the title out and puts it away again leaves a desktop's title out, and one who puts the title
- * away and brings it back on a phone on its side, which has a desktop's screen, leaves it away upright. A press away from the default
- * is kept.
+ * The presses this page made while it kept a part out for a while (a ride, the new day's chip) that took the part to the place its
+ * screen gives it with nothing stored: none is stored, so none outlives the keep-out or reaches another width, and each is held here
+ * so the part stays where the visitor put it until the keep-out ends (letGo). Written as the stored value is; "" holds none.
  */
-export function choose(part: Part, to: Choice, screenDefault: Place): void {
-  setChoice(part, to === placeNow(screenDefault) ? null : to);
+let holding = "";
+
+/** The presses this page holds while it keeps a part out (`holding`), for placeOf; a string, so useSyncExternalStore can compare it. */
+export function heldShelves(): string {
+  return holding;
+}
+
+/**
+ * A press on a part's control: the part goes `to` the place the visitor chose. `plain` is the place the screen gives the part with
+ * nothing stored (placeOf's or cardPlace's for ""), and `kept` the place the page gives it now, which differs while the page keeps it
+ * out for a while (a ride's buttons, the title under the new day's chip). A press away from both is stored. One back at either
+ * forgets the part's choice, so each width keeps its own default: a phone visitor who brings the title out and puts it away again
+ * leaves a desktop's title out, and one who puts the title away and brings it back on a phone on its side, which has a desktop's
+ * screen, leaves it away upright. While a keep-out lasts, then, nothing is stored: a press back at `plain`, as the buttons folded
+ * mid-ride, is held for the page until the keep-out ends (letGo), and one back where the keep-out puts the part lets that go.
+ */
+export function choose(part: Part, to: Choice, plain: Place, kept: Place = plain): void {
+  const atPlain = to === placeNow(plain), atKept = to === placeNow(kept);
+  holding = withChoice(holding, part, atPlain && !atKept ? to : null);
+  setChoice(part, atPlain || atKept ? null : to);
+}
+
+/** Once the page no longer keeps a part out, lets go the press it held for it (choose), and tells the listeners where one was held. */
+export function letGo(part: Part): void {
+  if (choiceOf(holding, part) === null) return;
+  holding = withChoice(holding, part, null);
+  document.dispatchEvent(new Event(SHELVES_EVENT));
 }
 
 /**
@@ -190,10 +214,12 @@ export function matchShelvesCookie(sent: string): void {
 
 /**
  * Subscribes to the parts' moves, from this tab or another, for useSyncExternalStore. Another tab's move is in storage, which then
- * stands over any choice this page could not store.
+ * stands over any choice this page could not store: a storage event for the choices' key, or for storage cleared (a null key). One
+ * for any other key is not the parts'.
  */
 export function subscribeShelves(onChange: () => void): () => void {
-  const fromStorage = () => {
+  const fromStorage = (e: StorageEvent) => {
+    if (e.key !== null && e.key !== SHELVES_STORAGE) return;
     unsaved = null;
     onChange();
   };
@@ -210,14 +236,16 @@ export function subscribeShelves(onChange: () => void): () => void {
  * phone) and the card into its strip: focus on a control the fold hid would fall to the page's body, so it moves to the part's own
  * control (`control`, a selector), the shelf's tab or the strip's control, which brings the part back. The part is the element
  * `regionId` names. Focus anywhere else, on that control, or on one the fold leaves on the screen (`stays`, by data-action: the
- * strip's play disc), stays where it is. Run as the fold is drawn into the page and before the browser paints it, while the hidden
- * control still has focus.
+ * strip's play disc), stays where it is. So does focus where that control is not drawn: not on the page, as the strip's is not in a
+ * settled ride, or not rendered (checkVisibility), as it is not on a wider screen. Run as the fold is drawn into the page and before
+ * the browser paints it, while the hidden control still has focus.
  */
 export function refocusFolded(regionId: string, control: string, stays: readonly string[] = []): void {
   const region = document.getElementById(regionId);
   const to = document.querySelector<HTMLElement>(control);
   const active = document.activeElement as HTMLElement | null;
   if (!region || !to || !active || active === to || !region.contains(active) || stays.includes(active.dataset.action ?? "")) return;
+  if (to.checkVisibility?.() === false) return;
   to.focus({ preventScroll: true });
 }
 

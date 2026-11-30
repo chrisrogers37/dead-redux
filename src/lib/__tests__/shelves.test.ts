@@ -4,8 +4,8 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
-  cardPlace, choiceOf, choose, matchShelvesCookie, NARROW, NARROW_AWAY, narrowNow, parseShelves, PARTS, placeNow, placeOf, refocusFolded, setChoice, SHELVES, SHELVES_COOKIE,
-  shelvesFromCookie, storedShelves, subscribeNarrow, subscribeShelves, withChoice,
+  cardPlace, choiceOf, choose, heldShelves, letGo, matchShelvesCookie, NARROW, NARROW_AWAY, narrowNow, parseShelves, PARTS, placeNow, placeOf, refocusFolded, setChoice, SHELVES,
+  SHELVES_COOKIE, shelvesFromCookie, storedShelves, subscribeNarrow, subscribeShelves, withChoice,
 } from "../../components/world/shelves";
 import { WorldHome } from "../../components/world/WorldHome";
 import type { ShowSummary, Source } from "../types";
@@ -90,6 +90,14 @@ describe("where a shelf stands", () => {
     expect(places("title:out")).toEqual({ phone: ["out", "in", "out"], desktop: ["out", "out", "out"], unknown: ["out", "narrow-in", "out"] });
     expect(places("title:out,actions:out")).toEqual({ phone: ["out", "out", "out"], desktop: ["out", "out", "out"], unknown: ["out", "out", "out"] });
     expect(places("actions")).toEqual({ phone: ["in", "in", "out"], desktop: ["out", "in", "out"], unknown: ["narrow-in", "in", "out"] });
+  });
+
+  it("puts a press the page holds over what is stored while the page keeps the shelf out, and nowhere else", () => {
+    expect(placeOf("title:out", "title", true, true, "title")).toBe("in");
+    expect(placeOf("title:out", "title", true, false, "title")).toBe("out");
+    expect(placeOf("", "actions", true, true, "actions")).toBe("in");
+    expect(placeOf("", "actions", false, false, "actions")).toBe("out");
+    expect(placeOf("", "actions", true, true, "title")).toBe("out");
   });
 
   it("leaves a shelf out where the page needs it out and nothing is stored, as in the still and for the title under the new day's chip, and keeps a choice to put it away", () => {
@@ -219,11 +227,17 @@ describe("the stored choices", () => {
     expect(cookies).toEqual([cookieFor("actions:out"), cookieFor("actions:out")]);
   });
 
-  it("hears another tab's move through the storage event", () => {
+  // A storage event as another tab's write fires it: for `key`, or for storage cleared (null).
+  const storageEvent = (key: string | null) => Object.assign(new Event("storage"), { key });
+
+  it("hears another tab's move through the storage event for the choices' key, or for storage cleared, and not for another key", () => {
     const heard = vi.fn();
     subscribeShelves(heard);
-    window.dispatchEvent(new Event("storage"));
-    expect(heard).toHaveBeenCalledTimes(1);
+    window.dispatchEvent(storageEvent("dead-redux:shelves"));
+    window.dispatchEvent(storageEvent(null));
+    expect(heard).toHaveBeenCalledTimes(2);
+    window.dispatchEvent(storageEvent("dead-redux:position"));
+    expect(heard).toHaveBeenCalledTimes(2);
   });
 
   it("still moves the part and tells the listeners where the cookie cannot be written", () => {
@@ -312,11 +326,30 @@ describe("the stored choices", () => {
       shelves.subscribeShelves(heard);
       shelves.setChoice("title", "out");
       expect(shelves.storedShelves()).toBe("title:out");
+      // Another tab's write of something else leaves the page's choices standing.
+      window.dispatchEvent(Object.assign(new Event("storage"), { key: "dead-redux:position" }));
+      expect(shelves.storedShelves()).toBe("title:out");
       refuse = false;
       stored.set("dead-redux:shelves", "actions");
-      window.dispatchEvent(new Event("storage"));
+      window.dispatchEvent(Object.assign(new Event("storage"), { key: "dead-redux:shelves" }));
       expect(shelves.storedShelves()).toBe("actions");
       expect(heard).toHaveBeenCalledTimes(2);
+      // And so does storage cleared.
+      refuse = true;
+      shelves.setChoice("card", "out");
+      expect(shelves.storedShelves()).toBe("actions,card:out");
+      stored.clear();
+      window.dispatchEvent(Object.assign(new Event("storage"), { key: null }));
+      expect(shelves.storedShelves()).toBe("");
+    });
+
+    it("keeps a choice forgotten in the page where storage still holds it and will not take the change", async () => {
+      stored.set("dead-redux:shelves", "title");
+      vi.stubGlobal("localStorage", { getItem: (k: string) => stored.get(k) ?? null, setItem: BLOCKED });
+      const shelves = await fresh();
+      shelves.setChoice("title", null);
+      expect(shelves.storedShelves()).toBe("");
+      expect(stored.get("dead-redux:shelves")).toBe("title");
     });
   });
 
@@ -326,12 +359,15 @@ describe("the stored choices", () => {
       phone = true;
       vi.stubGlobal("matchMedia", () => ({ matches: phone }));
     });
-    // A press on a tab as the page makes it on this screen: the shelf goes to its other place, and the screen's place with nothing
-    // stored is the default (WorldHome.tsx ShelfTab).
+    afterEach(() => {
+      for (const part of PARTS) letGo(part);
+    });
+    // A press on a tab as the page makes it on this screen: the shelf goes to its other place, held to the screen's place with nothing
+    // stored, and to the page's while it keeps the shelf out for now (`keepOut`, WorldHome.tsx ShelfTab). Returns where it stands then.
+    const at = (shelf: (typeof SHELVES)[number], keepOut = false) => placeOf(storedShelves(), shelf, phone, keepOut, heldShelves());
     const tab = (shelf: (typeof SHELVES)[number], keepOut = false) => {
-      const place = placeOf(storedShelves(), shelf, phone, keepOut);
-      choose(shelf, placeNow(place) === "in" ? "out" : "in", placeOf("", shelf, phone, keepOut));
-      return placeOf(storedShelves(), shelf, phone, keepOut);
+      choose(shelf, placeNow(at(shelf, keepOut)) === "in" ? "out" : "in", placeOf("", shelf, phone), placeOf("", shelf, phone, keepOut));
+      return at(shelf, keepOut);
     };
     // A press on the strip's control or the card's: open or fold (WorldHome.tsx onCard).
     const card = (open: boolean) => {
@@ -408,11 +444,55 @@ describe("the stored choices", () => {
       expect(storedShelves()).toBe("");
     });
 
-    it("keeps a press that puts a shelf away where the page keeps it out, and forgets one that brings it back", () => {
+    it("holds a phone's press that puts a shelf back where the phone puts it while the page keeps it out, stores none, and lets it go once the keep-out ends", () => {
       expect(tab("actions", true)).toBe("in");
-      expect(storedShelves()).toBe("actions");
+      expect([storedShelves(), heldShelves()]).toEqual(["", "actions"]);
+      // Over: the shelf is where a phone puts it with nothing stored, and a desktop has it out, its own place.
+      expect(at("actions")).toBe("in");
+      phone = false;
+      expect(at("actions")).toBe("out");
+      phone = true;
+      letGo("actions");
+      expect([heldShelves(), at("actions", true)]).toEqual(["", "out"]);
+    });
+
+    it("stores nothing for a press back where the page keeps the shelf out, and lets a held press go", () => {
+      tab("title", true);
+      expect(tab("title", true)).toBe("out");
+      expect([storedShelves(), heldShelves()]).toEqual(["", ""]);
+      // A press there forgets what was stored for the shelf, as a press back at the screen's place does.
+      setChoice("title", "in");
+      expect(at("title", true)).toBe("in");
+      expect(tab("title", true)).toBe("out");
+      expect([storedShelves(), heldShelves()]).toEqual(["", ""]);
+    });
+
+    it("stores a desktop's press that puts a shelf away while the page keeps it out, where out is a desktop's own place", () => {
+      phone = false;
+      expect(tab("actions", true)).toBe("in");
+      expect([storedShelves(), heldShelves()]).toEqual(["actions", ""]);
       expect(tab("actions", true)).toBe("out");
       expect(storedShelves()).toBe("");
+    });
+
+    it("holds nothing for a press made before the page knows the width, whose places wait on it alike", () => {
+      choose("title", "in", "narrow-in", "narrow-in");
+      expect([storedShelves(), heldShelves()]).toEqual(["", ""]);
+      choose("title", "out", "narrow-in", "narrow-in");
+      expect([storedShelves(), heldShelves()]).toEqual(["title:out", ""]);
+    });
+
+    it("lets go only the part it names, and tells the listeners only where it held one", () => {
+      const heard = vi.fn();
+      subscribeShelves(heard);
+      tab("title", true);
+      tab("actions", true);
+      expect(heldShelves()).toBe("title,actions");
+      heard.mockClear();
+      letGo("player");
+      expect(heard).not.toHaveBeenCalled();
+      letGo("title");
+      expect([heldShelves(), heard.mock.calls.length]).toEqual(["actions", 1]);
     });
   });
 });
@@ -454,9 +534,12 @@ describe("refocusFolded", () => {
     expect(focusOn(play, { stays: [] })).toHaveLength(1);
   });
 
-  it("does nothing where there is no part, or no control of its own on the page", () => {
+  it("does nothing where there is no part, or no control of its own on the page, or one the browser does not render", () => {
     expect(focusOn(hidden, { region: null })).toEqual([]);
     expect(focusOn(hidden, { to: null })).toEqual([]);
+    const unrendered = { ...control, checkVisibility: () => false };
+    expect(focusOn(hidden, { to: unrendered })).toEqual([]);
+    expect(focusOn(hidden, { to: { ...control, checkVisibility: () => true } })).toHaveLength(1);
   });
 });
 
@@ -570,7 +653,12 @@ describe("the stylesheet", () => {
     expect(rule(strip, `${FOLDED} > :is(.card-line, .card-failed, .seek)`)).toBe("display: none;");
     expect(rule(strip, `${FOLDED} > .card-row`)).toBe("display: contents;");
     expect(rule(strip, `${FOLDED} > .card-row > :not([data-action="play"], .strip-time, .card-toggle)`)).toBe("display: none;");
-    expect(rule(strip, `${FOLDED} .strip-time`)).toMatch(/^display: block;/);
+    // On one line: the play disc first and fixed, then the title, which gives way first, down to 4.5 rem, then the time, each cut
+    // with an ellipsis, then the card's control.
+    expect(rule(strip, `${FOLDED} [data-action="play"]`)).toBe("order: 1; flex: none;");
+    expect(rule(strip, `${FOLDED} > .card-title`)).toBe("order: 2; flex: 1 1000 auto; min-width: 4.5rem; margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;");
+    expect(rule(strip, `${FOLDED} .strip-time`)).toBe("display: block; order: 3; flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis;");
+    expect(rule(strip, `${FOLDED} .card-toggle`)).toBe("order: 4; margin-left: 0;");
     // The strip's time shows only in the strip, and the card's control turns its chevron down once the card is open.
     expect(rule(css, ".strip-time")).toBe("display: none;");
     expect(rule(css, '.card-toggle[aria-expanded="true"] svg')).toBe("transform: rotate(180deg);");

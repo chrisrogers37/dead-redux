@@ -12,7 +12,7 @@ import { keyBelongsToControl, lettersActive, setSingleKey, singleKeyOn, subscrib
 import { useEventListener } from "@/components/player/useEventListener";
 import { worldData } from "./data";
 import { firstPersonOn, setFirstPerson, subscribeView } from "./view";
-import { cardPlace, choose, matchShelvesCookie, narrowNow, placeNow, placeOf, refocusFolded, storedShelves, subscribeNarrow, subscribeShelves, type Place, type Shelf } from "./shelves";
+import { cardPlace, choose, heldShelves, letGo, matchShelvesCookie, narrowNow, placeNow, placeOf, refocusFolded, storedShelves, subscribeNarrow, subscribeShelves, type Place, type Shelf } from "./shelves";
 import { NoRecording } from "./NoRecording";
 import { soundLabel } from "@/lib/sound";
 import { createRide, eachSecond, idleMs, RIDE_NAME, sleepLabel, sleepLeft, sleepUnitMs, type Ride } from "./ride";
@@ -133,12 +133,13 @@ const shelfId = (shelf: Shelf) => `shelf-${shelf}`;
    way the shelf will go (the stylesheet turns it). Its label names the shelf and never changes: aria-expanded says whether the shelf
    is out, so a reader hears the state once. A shelf whose place waits on the screen's width ("narrow-in", shelves.ts) is drawn as out,
    as a desktop has it, and the stylesheet puts it away on a phone, its chevron with it, until the page has hydrated and knows; until
-   then the tab says nothing of its state, which the server cannot know. A press takes the shelf to its other place, and forgets the
-   choice where that is the screen's own (`screenDefault`, shelves.ts choose). */
-function ShelfTab({ shelf, side, label, place, screenDefault, className = "" }: { shelf: Shelf; side: "left" | "right"; label: string; place: Place; screenDefault: Place; className?: string }) {
+   then the tab says nothing of its state, which the server cannot know. A press takes the shelf to its other place: stored away from
+   the screen's own (`plain`), forgotten back at it, and held for the page where the page keeps the shelf out for now (`kept`,
+   shelves.ts choose). */
+function ShelfTab({ shelf, side, label, place, plain, kept = plain, className = "" }: { shelf: Shelf; side: "left" | "right"; label: string; place: Place; plain: Place; kept?: Place; className?: string }) {
   return (
     <button type="button" data-action="shelf" data-shelf-tab={shelf} data-side={side} aria-expanded={place === "narrow-in" ? undefined : place === "out"} aria-controls={shelfId(shelf)} aria-label={label}
-      onClick={() => choose(shelf, placeNow(place) === "in" ? "out" : "in", screenDefault)} className={`plate shelf-tab h-11 w-11 shrink-0 flex items-center justify-center text-muted hover:text-ink ${className}`}>
+      onClick={() => choose(shelf, placeNow(place) === "in" ? "out" : "in", plain, kept)} className={`plate shelf-tab h-11 w-11 shrink-0 flex items-center justify-center text-muted hover:text-ink ${className}`}>
       <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M14 6l-6 6 6 6" /></svg>
     </button>
   );
@@ -197,6 +198,7 @@ export function WorldHome({ show, featuredDate, today, renderedAt, pastPick, bes
      with no choice made stands where the screen puts it, which the page reads once it has hydrated (`narrow`); until then the server's
      render leaves it to the stylesheet (placeOf). */
   const stored = useSyncExternalStore(subscribeShelves, storedShelves, () => shelves);
+  const held = useSyncExternalStore(subscribeShelves, heldShelves, () => "");
   useEffect(() => matchShelvesCookie(shelves), [shelves]);
   const narrow = useSyncExternalStore(subscribeNarrow, narrowNow, () => null);
   /* Test hooks, on preview deployments only, where the server marks <main data-test-hooks="1">: ?at=<track>&t=<seconds> is where the
@@ -218,14 +220,16 @@ export function WorldHome({ show, featuredDate, today, renderedAt, pastPick, bes
   useEffect(() => ride.refocus(), [ride, settled]);
   /* The next show: the new day's once the site's day has turned, or a past pick once this show is over. */
   const next = useNextShow({ today, renderedAt, pastPick, fakeNow, riding, sleepEndsAt, over, onCarry: ride.arrive });
-  /* Where each shelf and the card stand, and where each stands with no choice made (a press that takes it there forgets the choice).
-     A phone keeps the title and the buttons away and the card folded until the visitor brings them out, so the world has the screen;
-     but not in the still, which has no world, nor the title while its chip names the new day, nor the buttons while the visitor rides,
-     since the ride's sleep timer and Leave stand under them: a ride started by B or F, or one carried over from the page before and
-     woken, finds them there. */
+  /* Where each shelf and the card stand. A phone keeps the title and the buttons away and the card folded until the visitor brings
+     them out, so the world has the screen; but not in the still, which has no world, and where out is their own place. For a while
+     the page keeps them out too: the title while its chip names the new day, and the buttons while the visitor rides, since the ride's
+     sleep timer and Leave stand under them (a ride started by B or F, or one carried over from the page before and woken, finds them
+     there). A press is held to the place a part has with nothing stored and no keep-out for a while (`plain`): stored away from it,
+     forgotten back at it, and held for the page while a keep-out lasts (shelves.ts choose). */
   const titleKeep = fallback || next?.kind === "day", actionsKeep = fallback || riding;
-  const titlePlace = placeOf(stored, "title", narrow, titleKeep);
-  const actionsPlace = placeOf(stored, "actions", narrow, actionsKeep);
+  const titlePlain = placeOf("", "title", narrow, fallback), actionsPlain = placeOf("", "actions", narrow, fallback);
+  const titlePlace = placeOf(stored, "title", narrow, titleKeep, held);
+  const actionsPlace = placeOf(stored, "actions", narrow, actionsKeep, held);
   const playerPlace = placeOf(stored, "player", narrow);
   const card = cardPlace(stored, narrow, fallback);
   /* Where a part folds away with focus on a control it hides, focus moves to the part's own control: a shelf's to its tab, the card's
@@ -237,6 +241,11 @@ export function WorldHome({ show, featuredDate, today, renderedAt, pastPick, bes
     }
     if (card === "in") refocusFolded(CARD_ID, '[data-action="card"]', ["play"]);
   }, [titlePlace, actionsPlace, playerPlace, card]);
+  /* A press held while the page kept a shelf out (shelves.ts choose) is let go once the keep-out ends. */
+  useEffect(() => {
+    if (!titleKeep) letGo("title");
+    if (!actionsKeep) letGo("actions");
+  }, [titleKeep, actionsKeep]);
   const [stats, setStats] = useState<string | null>(null);
 
   /* Load the world once. A plain script element keeps the module out of the bundler. If the script errors,
@@ -295,7 +304,7 @@ export function WorldHome({ show, featuredDate, today, renderedAt, pastPick, bes
           {/* The title plate and, once the site's day has turned, the chip under it, in one column. On a phone the column ends 8 px
               before the icon column (which starts 64 px from the right edge), so its lines wrap before the column. */}
           <div data-hud="top" data-shelf={titlePlace} data-side="left" className="hud shelf left-6 top-6 max-sm:left-3 max-sm:top-3 max-sm:right-[72px] flex items-start gap-2">
-            <ShelfTab shelf="title" side="left" label="The show's title" place={titlePlace} screenDefault={placeOf("", "title", narrow, titleKeep)} />
+            <ShelfTab shelf="title" side="left" label="The show's title" place={titlePlace} plain={titlePlain} kept={placeOf("", "title", narrow, titleKeep)} />
             <div id={shelfId("title")} className="shelf-body min-w-0 max-sm:flex-1 flex flex-col items-start max-sm:items-stretch gap-2">
             <div className="plate">
               <p className="t-tag text-muted">Dead Redux</p>
@@ -330,7 +339,7 @@ export function WorldHome({ show, featuredDate, today, renderedAt, pastPick, bes
             </div>
             {riding && <RideRow ride={ride} sleepEndsAt={sleepEndsAt} unit={sleepUnit} settled={false} />}
             </div>
-            <ShelfTab shelf="actions" side="right" label="The page's buttons" place={actionsPlace} screenDefault={placeOf("", "actions", narrow, actionsKeep)} className="max-sm:order-first" />
+            <ShelfTab shelf="actions" side="right" label="The page's buttons" place={actionsPlace} plain={actionsPlain} kept={placeOf("", "actions", narrow, actionsKeep)} className="max-sm:order-first" />
           </div>
         </>
       )}
@@ -372,7 +381,7 @@ export function WorldHome({ show, featuredDate, today, renderedAt, pastPick, bes
           )}
         </div>
         </div>
-        {!settled && <ShelfTab shelf="player" side="right" label="The player" place={playerPlace} screenDefault={placeOf("", "player", narrow)} className={strip && playerPlace !== "in" ? "max-sm:hidden" : ""} />}
+        {!settled && <ShelfTab shelf="player" side="right" label="The player" place={playerPlace} plain={placeOf("", "player", narrow)} className={strip && playerPlace !== "in" ? "max-sm:hidden" : ""} />}
       </div>
 
       {/* The stick: a thumb on it walks and turns (public/world/input.js). It stays mounted in a settled ride and in the still, only
