@@ -1,48 +1,111 @@
 /**
  * The HUD's three shelves: the show's title (top left), the page's buttons (top right) and the now-plate's stack (bottom right). A tab
- * beside each puts it away past its edge of the screen and brings it back, so the world can be seen whole.
+ * beside each puts it away past its edge of the screen and brings it back, so the world can be seen whole. On a phone the now-plate
+ * itself folds too: its card, the track line, the skips, Details and the seek slider, folds into a strip of one line, play, the song
+ * and the time, which a control of its own opens again (Transport.tsx).
  */
 export const SHELVES = ["title", "actions", "player"] as const;
 export type Shelf = (typeof SHELVES)[number];
+/** What the stored value keeps a choice for: the three shelves, and the now-plate's card. */
+export const PARTS = [...SHELVES, "card"] as const;
+export type Part = (typeof PARTS)[number];
+/** A choice the visitor made: a shelf put away, or the card folded into its strip ("in"); a shelf brought out, or the card opened ("out"). */
+export type Choice = "in" | "out";
+/**
+ * Where a part stands on the page: "in" or "out", or "narrow-in" while the page cannot know how wide its screen is (the server's
+ * render, and the page's until it hydrates): in on a phone, out on anything wider. The stylesheet settles that one by the width.
+ */
+export type Place = Choice | "narrow-in";
 
-/** localStorage key of the shelves put away: their names, in SHELVES' order, joined by commas; "" or nothing when all are out. */
+/** The shelves a phone puts away until the visitor brings them out: the title and the buttons. A phone folds the card too (cardPlace). */
+export const NARROW_AWAY: readonly Shelf[] = ["title", "actions"];
+/** A phone's screen, as the HUD's stylesheet has it (Tailwind's max-sm): under 40rem wide. */
+export const NARROW = "(width < 40rem)";
+
+/**
+ * localStorage key of the visitor's choices: one entry for each part they have moved, in PARTS' order, joined by commas. A part's bare
+ * name says it is in (a shelf put away, the card folded), its name with ":out" that it is out (a shelf brought out, the card open), and
+ * a part with no entry stands where its screen puts it (placeOf, cardPlace). So "out by choice" is said, and differs from "out because
+ * nothing is stored". A value stored before there were choices to bring out named the shelves put away and nothing else, and reads
+ * the same now: each name it holds is put away, and the shelves it leaves out have no choice made.
+ */
 export const SHELVES_STORAGE = "dead-redux:shelves";
 /**
- * The cookie that carries the same string to the server, which renders each shelf where the visitor left it. Storage alone is read
+ * The cookie that carries the same string to the server, which renders each part where the visitor left it. Storage alone is read
  * only once the page's script runs, so a shelf put away would load out and then slide off.
  */
 export const SHELVES_COOKIE = "dead-redux-shelves";
 /** How long the cookie lasts, in seconds: a year. */
 const COOKIE_MAX_AGE = 365 * 24 * 60 * 60;
-/** Fired on document when a shelf moves; the storage event reaches only other tabs. */
+/** Fired on document when a part moves; the storage event reaches only other tabs. */
 const SHELVES_EVENT = "dead-redux:shelves-change";
+/** The suffix of an entry that brings its part out. */
+const OUT = ":out";
 
-/** The shelves a stored value names, in SHELVES' order, each once, joined by commas; anything else in it is dropped. */
+/** The choice a stored value makes for each part it names; anything else in it is dropped, and of two entries for one part the later stands. */
+function choices(value: string | null): Map<Part, Choice> {
+  const made = new Map<Part, Choice>();
+  for (const entry of (value ?? "").split(",")) {
+    const out = entry.endsWith(OUT);
+    const part = PARTS.find((p) => p === (out ? entry.slice(0, -OUT.length) : entry));
+    if (part) made.set(part, out ? "out" : "in");
+  }
+  return made;
+}
+
+/** Choices as the stored string: each part's entry in PARTS' order, and "" where none is made. */
+function written(made: Map<Part, Choice>): string {
+  return PARTS.filter((part) => made.has(part)).map((part) => (made.get(part) === "out" ? `${part}${OUT}` : part)).join(",");
+}
+
+/** A stored value as the page reads it: the choices it makes, written again in PARTS' order, each part once, and nothing else. */
 export function parseShelves(value: string | null): string {
-  const named = (value ?? "").split(",");
-  return SHELVES.filter((shelf) => named.includes(shelf)).join(",");
+  return written(choices(value));
 }
 
 /**
- * The shelves a request's cookie puts away, for the server's render: parseShelves' string, so whatever a visitor writes in the cookie,
- * only the three names reach the markup.
+ * The choices a request's cookie makes, for the server's render: parseShelves' string, so whatever a visitor writes in the cookie, only
+ * the four names and their ":out" reach the markup.
  */
 export function shelvesFromCookie(value: string | undefined): string {
   return parseShelves(value ?? null);
 }
 
-/** Whether `away` (parseShelves' string) names a shelf. */
-export function isAway(away: string, shelf: Shelf): boolean {
-  return away.split(",").includes(shelf);
+/** The choice `stored` (parseShelves' string) makes for a part, or null where it makes none. */
+export function choiceOf(stored: string, part: Part): Choice | null {
+  return choices(stored).get(part) ?? null;
 }
 
-/** `away` with a shelf put away or brought out. */
-export function withShelf(away: string, shelf: Shelf, put: boolean): string {
-  return SHELVES.filter((s) => (s === shelf ? put : isAway(away, s))).join(",");
+/** `stored` with a part put in (`put`: a shelf away, the card folded) or brought out, and the other parts' choices as they were. */
+export function withShelf(stored: string, part: Part, put: boolean): string {
+  return written(choices(stored).set(part, put ? "in" : "out"));
 }
 
-/** The shelves put away: none by default, and whenever storage cannot be read. A string, so useSyncExternalStore can compare it. */
-export function shelvesAway(): string {
+/**
+ * Where a shelf stands: as the visitor chose, and else out, but for the title and the buttons on a phone (`narrow`), which stand away
+ * until the visitor brings them out, unless `keepOut` says the page needs them out: in the still, which has no world to give the
+ * screen to, and for the title while the chip under it names the new day. Where the width is not known yet (`narrow` null), a shelf a
+ * phone puts away is "narrow-in", which the stylesheet puts away on a phone and leaves out wider.
+ */
+export function placeOf(stored: string, shelf: Shelf, narrow: boolean | null, keepOut = false): Place {
+  const choice = choiceOf(stored, shelf);
+  if (choice) return choice;
+  if (keepOut || !NARROW_AWAY.includes(shelf)) return "out";
+  return narrow === null ? "narrow-in" : narrow ? "in" : "out";
+}
+
+/**
+ * Where the now-plate's card stands: folded into its strip on a phone until the visitor opens it, and as they left it after that;
+ * open on a wider screen, which has no strip, and in the still (`still`), which keeps the whole card. "narrow-in" while the width is
+ * not known yet, unless the visitor left it open.
+ */
+export function cardPlace(stored: string, narrow: boolean | null, still: boolean): Place {
+  if (still || narrow === false || choiceOf(stored, "card") === "out") return "out";
+  return narrow ? "in" : "narrow-in";
+}
+
+/** The visitor's choices: none by default, and none whenever storage cannot be read. A string, so useSyncExternalStore can compare it. */
+export function storedShelves(): string {
   try {
     return parseShelves(localStorage.getItem(SHELVES_STORAGE));
   } catch {
@@ -50,43 +113,42 @@ export function shelvesAway(): string {
   }
 }
 
-/** Writes the cookie to match `away`, on every path, for a year; with every shelf out it is cleared. */
-function writeCookie(away: string): void {
+/** Writes the cookie to match `stored`, on every path, for a year; with no choice made it is cleared. */
+function writeCookie(stored: string): void {
   try {
-    document.cookie = `${SHELVES_COOKIE}=${away}; path=/; max-age=${away ? COOKIE_MAX_AGE : 0}; SameSite=Lax`;
+    document.cookie = `${SHELVES_COOKIE}=${stored}; path=/; max-age=${stored ? COOKIE_MAX_AGE : 0}; SameSite=Lax`;
   } catch {
-    // cookies unavailable: the server renders every shelf out, and the page puts the stored ones away once it has loaded
+    // cookies unavailable: the server renders each part where the screen puts it, and the page moves the stored ones once it has loaded
   }
 }
 
 /**
- * Puts a shelf away or brings it out, and tells this tab's listeners. Storage is what this browser goes by, and the cookie is written
- * to match what it now holds, so where storage cannot be written the cookie names no shelf either.
+ * Puts a part in or brings it out, as the visitor chose, and tells this tab's listeners. Storage is what this browser goes by, and the
+ * cookie is written to match what it now holds, so where storage cannot be written the cookie names no choice either.
  */
-export function setShelf(shelf: Shelf, put: boolean): void {
+export function setShelf(part: Part, put: boolean): void {
   try {
-    localStorage.setItem(SHELVES_STORAGE, withShelf(shelvesAway(), shelf, put));
+    localStorage.setItem(SHELVES_STORAGE, withShelf(storedShelves(), part, put));
   } catch {
-    // storage unavailable: the shelves stay out
+    // storage unavailable: each part stays where its screen puts it
   }
-  writeCookie(shelvesAway());
+  writeCookie(storedShelves());
   document.dispatchEvent(new Event(SHELVES_EVENT));
 }
 
 /**
- * Once the page has hydrated: where the shelves stored here differ from `sent`, the ones the request's cookie named and the server
+ * Once the page has hydrated: where the choices stored here differ from `sent`, the ones the request's cookie made and the server
  * rendered, the stored ones stand (useSyncExternalStore has drawn them by then) and the cookie is rewritten to match, so the next
- * load's HTML is right. That is a visitor whose cookie was cleared, or who put a shelf away before there was a cookie. While any
- * shelf is away the cookie is written again on every load, which keeps it a year from the last visit, or a week where the browser
- * caps a script's cookie at that (Safari): it would otherwise be dropped a week after the last press on a tab, however often the
- * visitor came.
+ * load's HTML is right. That is a visitor whose cookie was cleared, or who moved a shelf before there was a cookie. While any choice
+ * is stored the cookie is written again on every load, which keeps it a year from the last visit, or a week where the browser caps a
+ * script's cookie at that (Safari): it would otherwise be dropped a week after the last press on a tab, however often the visitor came.
  */
 export function matchShelvesCookie(sent: string): void {
-  const away = shelvesAway();
-  if (away !== sent || away) writeCookie(away);
+  const stored = storedShelves();
+  if (stored !== sent || stored) writeCookie(stored);
 }
 
-/** Subscribes to the shelves' moves, from this tab or another, for useSyncExternalStore. */
+/** Subscribes to the parts' moves, from this tab or another, for useSyncExternalStore. */
 export function subscribeShelves(onChange: () => void): () => void {
   window.addEventListener("storage", onChange);
   document.addEventListener(SHELVES_EVENT, onChange);
@@ -94,4 +156,17 @@ export function subscribeShelves(onChange: () => void): () => void {
     window.removeEventListener("storage", onChange);
     document.removeEventListener(SHELVES_EVENT, onChange);
   };
+}
+
+/** Whether the screen is a phone's (NARROW); false where the browser cannot say. */
+export function narrowNow(): boolean {
+  return typeof matchMedia === "function" && matchMedia(NARROW).matches;
+}
+
+/** Subscribes to the screen's crossing NARROW, as a phone turned on its side does, for useSyncExternalStore. */
+export function subscribeNarrow(onChange: () => void): () => void {
+  if (typeof matchMedia !== "function") return () => {};
+  const query = matchMedia(NARROW);
+  query.addEventListener("change", onChange);
+  return () => query.removeEventListener("change", onChange);
 }

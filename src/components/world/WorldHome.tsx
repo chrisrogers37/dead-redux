@@ -7,11 +7,12 @@ import { flatten } from "@/lib/queue";
 import { deriveSets } from "@/lib/sets";
 import { ShareButtons } from "@/components/ShareButtons";
 import { Player, type PlayerState, type Routing } from "@/components/player/Player";
+import { CARD_ID } from "@/components/player/Transport";
 import { keyBelongsToControl, lettersActive, setSingleKey, singleKeyOn, subscribeSingleKey } from "@/components/player/keys";
 import { useEventListener } from "@/components/player/useEventListener";
 import { worldData } from "./data";
 import { firstPersonOn, setFirstPerson, subscribeView } from "./view";
-import { isAway, matchShelvesCookie, setShelf, shelvesAway, subscribeShelves, type Shelf } from "./shelves";
+import { cardPlace, matchShelvesCookie, narrowNow, placeOf, setShelf, storedShelves, subscribeNarrow, subscribeShelves, type Place, type Shelf } from "./shelves";
 import { NoRecording } from "./NoRecording";
 import { soundLabel } from "@/lib/sound";
 import { createRide, eachSecond, idleMs, RIDE_NAME, sleepLabel, sleepLeft, sleepUnitMs, type Ride } from "./ride";
@@ -130,11 +131,13 @@ const shelfId = (shelf: Shelf) => `shelf-${shelf}`;
 
 /* A shelf's tab: it stays at its edge of the screen, puts its shelf away past that edge and brings it back. The chevron points the
    way the shelf will go (the stylesheet turns it). Its label names the shelf and never changes: aria-expanded says whether the shelf
-   is out, so a reader hears the state once. */
-function ShelfTab({ shelf, side, label, away, className = "" }: { shelf: Shelf; side: "left" | "right"; label: string; away: boolean; className?: string }) {
+   is out, so a reader hears the state once. A shelf whose place waits on the screen's width ("narrow-in", shelves.ts) is drawn as out,
+   as a desktop has it, and the stylesheet puts it away on a phone, its chevron with it, until the page has hydrated and knows. */
+function ShelfTab({ shelf, side, label, place, className = "" }: { shelf: Shelf; side: "left" | "right"; label: string; place: Place; className?: string }) {
+  const away = place === "in";
   return (
     <button type="button" data-action="shelf" data-shelf-tab={shelf} data-side={side} aria-expanded={!away} aria-controls={shelfId(shelf)} aria-label={label}
-      onClick={() => setShelf(shelf, !away)} className={`plate shelf-tab h-11 w-11 shrink-0 flex items-center justify-center text-muted hover:text-ink ${className}`}>
+      onClick={() => setShelf(shelf, place === "out")} className={`plate shelf-tab h-11 w-11 shrink-0 flex items-center justify-center text-muted hover:text-ink ${className}`}>
       <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M14 6l-6 6 6 6" /></svg>
     </button>
   );
@@ -186,13 +189,15 @@ export function WorldHome({ show, featuredDate, today, renderedAt, pastPick, bes
   const singleKey = useSyncExternalStore(subscribeSingleKey, singleKeyOn, () => true);
   /* The view setting, mirrored onto <main> for the world module. */
   const first = useSyncExternalStore(subscribeView, firstPersonOn, () => false);
-  /* The shelves put away (shelves.ts), mirrored onto <main>: on a phone the world's camera frames the visitor's bear above the
-     now-plate only while the plate is out. The server renders the ones the request's cookie names (`shelves`), so a shelf put away is
-     away in the page's first paint and never slides off after it; where this browser's storage says otherwise, storage wins and the
-     cookie is rewritten to match. */
-  const away = useSyncExternalStore(subscribeShelves, shelvesAway, () => shelves);
+  /* The visitor's choices of where the shelves and the now-plate's card stand (shelves.ts), mirrored onto <main>: on a phone the
+     world's camera frames the visitor's bear above the now-plate, so it frames it again as the plate moves or its card opens or folds.
+     The server renders the choices the request's cookie makes (`shelves`), so a shelf put away is away in the page's first paint and
+     never slides off after it; where this browser's storage says otherwise, storage wins and the cookie is rewritten to match. A part
+     with no choice made stands where the screen puts it, which the page reads once it has hydrated (`narrow`); until then the server's
+     render leaves it to the stylesheet (placeOf). */
+  const stored = useSyncExternalStore(subscribeShelves, storedShelves, () => shelves);
   useEffect(() => matchShelvesCookie(shelves), [shelves]);
-  const titleAway = isAway(away, "title"), actionsAway = isAway(away, "actions"), playerAway = isAway(away, "player");
+  const narrow = useSyncExternalStore(subscribeNarrow, narrowNow, () => null);
   /* Test hooks, on preview deployments only, where the server marks <main data-test-hooks="1">: ?at=<track>&t=<seconds> is where the
      first move starts, ?stats=1 shows window.__hill in the legend plate, ?day=<YYYY-MM-DD> is the site's day the day watcher reads in
      place of the clock, ?sleep=seconds makes the sleep timer count seconds, ?idle=<seconds> is how long a ride waits to settle. */
@@ -212,6 +217,12 @@ export function WorldHome({ show, featuredDate, today, renderedAt, pastPick, bes
   useEffect(() => ride.refocus(), [ride, settled]);
   /* The next show: the new day's once the site's day has turned, or a past pick once this show is over. */
   const next = useNextShow({ today, renderedAt, pastPick, fakeNow, riding, sleepEndsAt, over, onCarry: ride.arrive });
+  /* Where each shelf and the card stand. A phone keeps the title and the buttons away and the card folded until the visitor brings
+     them out, so the world has the screen; but not in the still, which has no world, nor the title while its chip names the new day. */
+  const titlePlace = placeOf(stored, "title", narrow, fallback || next?.kind === "day");
+  const actionsPlace = placeOf(stored, "actions", narrow, fallback);
+  const playerPlace = placeOf(stored, "player", narrow);
+  const card = cardPlace(stored, narrow, fallback);
   const [stats, setStats] = useState<string | null>(null);
 
   /* Load the world once. A plain script element keeps the module out of the bundler. If the script errors,
@@ -248,10 +259,12 @@ export function WorldHome({ show, featuredDate, today, renderedAt, pastPick, bes
   const hint = worldStatus === "loading" ? "Loading the island…" : worldStatus === "fallback" ? "Press play to start the show"
     : tier === "phone" ? "Touch to start the show" : tier === "tv" ? "Press a key to start the show" : "Move to start the show";
   const archiveUrl = bestSource ? `https://archive.org/details/${bestSource.upstreamIdentifier}` : "";
+  /* The show has a recording to play, so the page has a player. */
+  const playable = bestSource !== null && tracks.length > 0;
   const relisten = `https://relisten.net/grateful-dead/${show.date.replace(/-/g, "/")}`;
 
   return (
-    <main data-ride={riding ? (settled ? "settled" : "awake") : undefined} data-state={playerState} data-routing={routing} data-joined={joined ? "true" : undefined} data-single-key={singleKey ? "on" : "off"} data-view={first ? "first" : "third"} data-shelves={away || undefined} data-test-hooks={testHooks ? "1" : undefined} className="world-page relative h-screen">
+    <main data-ride={riding ? (settled ? "settled" : "awake") : undefined} data-state={playerState} data-routing={routing} data-joined={joined ? "true" : undefined} data-single-key={singleKey ? "on" : "off"} data-view={first ? "first" : "third"} data-shelves={stored || undefined} data-test-hooks={testHooks ? "1" : undefined} className="world-page relative h-screen">
       <script type="application/json" id="world-data" dangerouslySetInnerHTML={{ __html: data.replace(/</g, "\\u003c") }} />
       <div id="world" data-world="loading" tabIndex={fallback ? undefined : 0} role="application" aria-hidden={fallback || undefined}
         aria-label="The island. Walk and turn with the arrow keys or W A S D, and look up and down with T and G; the first move starts the show." />
@@ -264,8 +277,8 @@ export function WorldHome({ show, featuredDate, today, renderedAt, pastPick, bes
         <>
           {/* The title plate and, once the site's day has turned, the chip under it, in one column. On a phone the column ends 8 px
               before the icon column (which starts 64 px from the right edge), so its lines wrap before the column. */}
-          <div data-hud="top" data-shelf={titleAway ? "in" : "out"} data-side="left" className="hud shelf left-6 top-6 max-sm:left-3 max-sm:top-3 max-sm:right-[72px] flex items-start gap-2">
-            <ShelfTab shelf="title" side="left" label="The show's title" away={titleAway} />
+          <div data-hud="top" data-shelf={titlePlace} data-side="left" className="hud shelf left-6 top-6 max-sm:left-3 max-sm:top-3 max-sm:right-[72px] flex items-start gap-2">
+            <ShelfTab shelf="title" side="left" label="The show's title" place={titlePlace} />
             <div id={shelfId("title")} className="shelf-body min-w-0 max-sm:flex-1 flex flex-col items-start max-sm:items-stretch gap-2">
             <div className="plate">
               <p className="t-tag text-muted">Dead Redux</p>
@@ -281,7 +294,7 @@ export function WorldHome({ show, featuredDate, today, renderedAt, pastPick, bes
               after the buttons, as it stands on a desktop, at the row's right end, so Tab reaches them in the order the screen shows; on
               a phone it stands first, at the top of the column. While the visitor rides, the ride's own two buttons stand in a row
               under the page's, on the same shelf. */}
-          <div data-hud="top" data-shelf={actionsAway ? "in" : "out"} data-side="right" className={`hud shelf right-6 top-6 max-sm:right-3 max-sm:top-3 ${PLATE_ROW} z-20!`}>
+          <div data-hud="top" data-shelf={actionsPlace} data-side="right" className={`hud shelf right-6 top-6 max-sm:right-3 max-sm:top-3 ${PLATE_ROW} z-20!`}>
             <div id={shelfId("actions")} className="shelf-body flex flex-col items-end gap-2">
             <div className={PLATE_ROW}>
             {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- the world starts once per page load */}
@@ -300,7 +313,7 @@ export function WorldHome({ show, featuredDate, today, renderedAt, pastPick, bes
             </div>
             {riding && <RideRow ride={ride} sleepEndsAt={sleepEndsAt} unit={sleepUnit} settled={false} />}
             </div>
-            <ShelfTab shelf="actions" side="right" label="The page's buttons" away={actionsAway} className="max-sm:order-first" />
+            <ShelfTab shelf="actions" side="right" label="The page's buttons" place={actionsPlace} className="max-sm:order-first" />
           </div>
         </>
       )}
@@ -313,8 +326,9 @@ export function WorldHome({ show, featuredDate, today, renderedAt, pastPick, bes
 
       {/* Bottom-right on a desktop, so the bears at the trailhead stay in view; full width above the stick on a phone, a plate higher
           while the hint shows. The wrapper and the plate stay mounted in every mode, so the player keeps playing; its shelf's tab stands
-          at the corner beside it. */}
-      <div data-shelf={!settled && playerAway ? "in" : "out"} data-side="right"
+          at the corner beside it. On a phone the plate's card folds into its strip of one line, which needs no tab: there the tab
+          shows with the whole card, as it stands on a desktop, and while the player is away, to bring it back. */}
+      <div data-shelf={settled ? "out" : playerPlace} data-side="right"
         className={settled ? "hud left-16 bottom-12" : `hud shelf right-6 bottom-6 flex items-end gap-2 max-sm:left-3 max-sm:right-3 ${hinting ? "max-sm:bottom-[212px]" : "max-sm:bottom-[160px]"}`}>
         {/* The stack itself, which the shelf puts away; it stays mounted there, so the show plays on. The Details panel is positioned
             against it, at rest and while it slides alike. */}
@@ -328,9 +342,11 @@ export function WorldHome({ show, featuredDate, today, renderedAt, pastPick, bes
         )}
         {/* The past pick above the now-plate; once the ride has settled, the new day too, above the title. */}
         {next && (next.kind === "past" || settled) && <NextChip next={next} settled={settled} />}
-        <div className={settled ? "plate" : "plate w-[360px] max-sm:w-auto"}>
-          {bestSource && tracks.length > 0 ? (
-            <Player tracks={tracks} sets={sets} featuredDate={featuredDate} showDate={show.date} venue={show.venue} archiveUrl={archiveUrl} settled={settled} startAt={startAt}>
+        {/* The plate marks where its card stands (shelves.ts cardPlace), and the stylesheet folds it into its strip. */}
+        <div id={playable ? CARD_ID : undefined} data-card={playable && !settled ? card : undefined} className={settled ? "plate" : "plate w-[360px] max-sm:w-auto"}>
+          {playable ? (
+            <Player tracks={tracks} sets={sets} featuredDate={featuredDate} showDate={show.date} venue={show.venue} archiveUrl={archiveUrl} settled={settled} startAt={startAt}
+              cardOpen={fallback ? null : card === "out"} onCard={(open) => setShelf("card", !open)}>
               <DetailsPanel source={bestSource} show={show} tracks={tracks} tourName={tourName} routing={routing} world={worldStatus} archiveUrl={archiveUrl} singleKey={singleKey} first={first} />
             </Player>
           ) : (
@@ -338,7 +354,7 @@ export function WorldHome({ show, featuredDate, today, renderedAt, pastPick, bes
           )}
         </div>
         </div>
-        {!settled && <ShelfTab shelf="player" side="right" label="The player" away={playerAway} />}
+        {!settled && <ShelfTab shelf="player" side="right" label="The player" place={playerPlace} className={card !== "out" && playerPlace !== "in" ? "max-sm:hidden" : ""} />}
       </div>
 
       {/* The stick: a thumb on it walks and turns (public/world/input.js). It stays mounted in a settled ride and in the still, only

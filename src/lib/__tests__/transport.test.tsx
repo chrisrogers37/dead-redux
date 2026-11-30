@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { focusWorldOnRelease, Transport } from "../../components/player/Transport";
+import { CARD_ID, focusWorldOnRelease, Transport } from "../../components/player/Transport";
 
 describe("Transport", () => {
   const archiveUrl = "https://archive.org/details/gd1986-07-04";
@@ -39,6 +39,70 @@ describe("Transport", () => {
   it("writes no style attribute at the start, where the stylesheet fills the seek bar to 0%, and the position once it moves", () => {
     expect(renderToStaticMarkup(<Transport {...props} failed={false} />)).not.toContain("style=");
     expect(renderToStaticMarkup(<Transport {...props} position={90} failed={false} />)).toContain('style="--p:25%"');
+  });
+});
+
+describe("the card's strip", () => {
+  const props = { settled: false, title: "Dire Wolf", index: 2, count: 11, set: "Set 1", position: 0, duration: 149, status: null, failed: false, archiveUrl: "", playing: false,
+    onPrevious: () => {}, onPlay: () => {}, onNext: () => {}, onSeek: () => {}, onRetry: () => {}, detailsOpen: false, onDetails: () => {} };
+  type El = { type: unknown; props: Record<string, unknown> };
+  // The elements among what Transport renders.
+  const all = (node: unknown, found: El[] = []): El[] => {
+    if (Array.isArray(node)) node.forEach((child) => all(child, found));
+    else if (node && typeof node === "object" && "props" in node) {
+      found.push(node as El);
+      all((node as El).props.children, found);
+    }
+    return found;
+  };
+  // The card's control's opening tag, and the strip's time's text, in the markup.
+  const control = (html: string) => /<button[^>]* data-action="card"[^>]*>/.exec(html)?.[0] ?? null;
+  const time = (html: string) => /<p class="strip-time[^"]*">(.*?)<\/p>/.exec(html)?.[1].replace(/<[^>]+>/g, "") ?? null;
+
+  it("has a control that says whether the card is open and names the plate it opens, 44 px square, for a phone alone", () => {
+    const folded = control(renderToStaticMarkup(<Transport {...props} cardOpen={false} />))!, open = control(renderToStaticMarkup(<Transport {...props} cardOpen />))!;
+    expect(folded).toContain('aria-expanded="false"');
+    expect(open).toContain('aria-expanded="true"');
+    for (const tag of [folded, open]) {
+      expect(tag).toContain(`aria-controls="${CARD_ID}"`);
+      expect(tag).toContain(`aria-label="The player&#x27;s controls"`);
+      expect(tag).toMatch(/class="[^"]*\bsm:hidden\b[^"]*\bw-11 h-11\b/);
+    }
+    expect(CARD_ID).toBe("now-plate");
+  });
+
+  it("opens the card from its strip and folds it again by the same control", () => {
+    const told: boolean[] = [];
+    for (const cardOpen of [false, true]) {
+      const button = all(Transport({ ...props, cardOpen, onCard: (open) => told.push(open) })).find((el) => el.props["data-action"] === "card")!;
+      (button.props.onClick as () => void)();
+    }
+    expect(told).toEqual([true, false]);
+  });
+
+  it("gives the strip the song's time, or the sentence that stands in for it, and a failed track's word", () => {
+    expect(time(renderToStaticMarkup(<Transport {...props} position={61} cardOpen={false} />))).toBe("1:01 / 2:29");
+    expect(renderToStaticMarkup(<Transport {...props} cardOpen={false} />)).toContain('<p class="strip-time t-row text-muted whitespace-nowrap"><span data-mask="time">0:00 / 2:29</span></p>');
+    expect(time(renderToStaticMarkup(<Transport {...props} status="Starting…" cardOpen={false} />))).toBe("Starting…");
+    expect(time(renderToStaticMarkup(<Transport {...props} failed cardOpen={false} />))).toBe("Could not play");
+  });
+
+  it("is not drawn where the card never folds, as in the still, nor in a settled ride", () => {
+    for (const html of [renderToStaticMarkup(<Transport {...props} />), renderToStaticMarkup(<Transport {...props} cardOpen={null} />), renderToStaticMarkup(<Transport {...props} settled cardOpen={false} />)]) {
+      expect(control(html)).toBe(null);
+      expect(time(html)).toBe(null);
+    }
+  });
+
+  it("stands in the controls' row after Details and before the seek slider, so Tab reaches play, then the control, from the strip, and the card's controls in the order the screen shows them", () => {
+    const html = renderToStaticMarkup(<Transport {...props} cardOpen={false} />);
+    const marks = ['class="card-line', 'class="card-title', 'class="card-row', 'data-action="prev"', 'data-action="play"', 'data-action="next"', 'data-action="details"', 'class="strip-time', 'data-action="card"', 'data-action="seek"'];
+    const found = marks.map((mark) => html.indexOf(mark));
+    expect(found).not.toContain(-1);
+    expect(found).toEqual([...found].sort((a, b) => a - b));
+    // The slider is still the second of two children, so a ride that settles and wakes keeps its focus.
+    const children = (Transport({ ...props, cardOpen: false }) as { props: { children: { type: unknown; key: string | null }[] } }).props.children;
+    expect(children.map((child) => ({ input: child.type === "input", key: child.key }))).toEqual([{ input: false, key: "awake" }, { input: true, key: null }]);
   });
 });
 
