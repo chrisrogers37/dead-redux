@@ -1,18 +1,24 @@
 import { spawnSync } from "child_process";
 import { readFileSync } from "fs";
 import { join } from "path";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { CARD, foldBack, HUD_MS, hudAway, hudBack, hudNow, PARTS, reach, shelfAt, SHELVES as SHOOT_SHELVES, shelfTab, UNREAD as SHOOT_UNREAD } from "../../.github/screenshots/hud.mjs";
-import { cardPlace, placeOf, SHELVES } from "../../src/components/world/shelves";
+import {
+  CARD, foldBack, HUD_MS, hudAway, hudBack, hudNow, PARTS, reach, servedFailure, shelfAt, SHELVES as SHOOT_SHELVES, shelfTab, UNREAD as SHOOT_UNREAD,
+} from "../../.github/screenshots/hud.mjs";
+import { cardPlace, choose, heldShelves, placeNow, placeOf, SHELVES, shelvesFromCookie, storedShelves } from "../../src/components/world/shelves";
+import { WorldHome } from "../../src/components/world/WorldHome";
 
 // The shoot's reach into a phone's folded HUD (.github/screenshots/hud.mjs), taken here with a stand-in for the page: a phone at rest
 // has the title and the buttons away on their tabs and the player's card folded into its strip, and a step whose control is on one
 // of those has it opened first, as a visitor opens it, and folded again once its stills are taken. The stand-in draws the HUD as
 // WorldHome.tsx does: a shelf's controls are on the screen while it is out, the card's while it is open and the player is out, the
 // strip's control while the player is out, and the player's tab while the card is open or the player is away. It marks a ride on
-// <main> while `riding`.
+// <main> while `riding`, and a part "narrow-in" as the server sends it, which it marks neither folded nor open. A control named in
+// `deaf` (or every control, for true) does nothing when pressed.
 
-type Place = "in" | "out";
+type Place = "in" | "out" | "narrow-in";
 type Hud = { title: Place; actions: Place; player: Place; card: Place | null; riding?: boolean };
 
 const DETAILS = "[data-action='details']", RIDE = "[data-action='ride']", PLAY = "[data-action='play']";
@@ -20,7 +26,7 @@ const DETAILS = "[data-action='details']", RIDE = "[data-action='ride']", PLAY =
 const ONCE_READY = `#world[data-world='ready'] ~ div ${RIDE}`;
 const UNREAD = "[data-shelf='narrow-in'], [data-card='narrow-in']";
 
-function standIn(hud: Hud, { deaf = false, ready = true } = {}) {
+function standIn(hud: Hud, { deaf = false as boolean | string[], ready = true } = {}) {
   const calls: string[] = [];
   const matches = (selector: string): boolean => {
     for (const shelf of ["title", "actions", "player"] as const) {
@@ -59,7 +65,7 @@ function standIn(hud: Hud, { deaf = false, ready = true } = {}) {
     async click(selector: string) {
       calls.push(`click ${selector}`);
       if (!visible(selector)) throw new Error(`${selector} is not on the screen`);
-      if (deaf) return;
+      if (deaf === true || (Array.isArray(deaf) && deaf.includes(selector))) return;
       for (const shelf of ["title", "actions", "player"] as const) if (selector === shelfTab(shelf)) hud[shelf] = hud[shelf] === "in" ? "out" : "in";
       if (selector === CARD) hud.card = hud.card === "in" ? "out" : "in";
     },
@@ -168,6 +174,12 @@ describe("the shoot's folding back of what it opened", () => {
     expect([clicks(page), hud.actions, [...opened]]).toEqual([[shelfTab("actions")], "in", []]);
   });
 
+  it("presses nothing for a part the page marks neither folded nor open, as before it has hydrated, and keeps it on the list", async () => {
+    const hud: Hud = { title: "narrow-in", actions: "narrow-in", player: "out", card: "narrow-in" }, page = standIn(hud), opened = new Set(["actions", "card"]);
+    expect(await foldBack(page, opened, undefined, 50)).toEqual([]);
+    expect([clicks(page), [...opened]]).toEqual([[], ["actions", "card"]]);
+  });
+
   it("does nothing, and waits for nothing, with nothing opened", async () => {
     const page = standIn(phoneAtRest());
     expect(await foldBack(page, new Set(), undefined, 50)).toEqual([]);
@@ -231,6 +243,13 @@ describe("the HUD put away for the pages shot whole, and handed back", () => {
     expect([hud.title, hud.actions, hud.player, hud.card]).toEqual(["out", "out", "out", "in"]);
   });
 
+  it("leaves the player's shelf where its card never opened, its tab not on the screen to press, and says so", async () => {
+    const hud = phoneAtRest(), page = standIn(hud, { deaf: [CARD] });
+    readable(hud);
+    expect(await hudAway(page, 50)).toEqual({ found: { shelves: ["in", "in", "out"], card: "in" }, failures: [`the card was pressed open, and ${PARTS.card.open} had not come 50 ms later`], moved: false });
+    expect([clicks(page), hud.player]).toEqual([[CARD], "out"]);
+  });
+
   it("fails a shelf with no tab, one that never moved, and a card never folded again", async () => {
     const page = standIn(desktop());
     readable(desktop(), { tabs: false });
@@ -274,6 +293,57 @@ describe("the HUD as the page marks it", () => {
     expect(PARTS.actions.held).toBe("main[data-ride]");
     expect(CARD).toBe("[data-action='card']");
     expect(transport).toContain('data-action="card"');
+  });
+});
+
+describe("the stored shelves' page, as the server sends it", () => {
+  const shoot = readFileSync(join(__dirname, "../../.github/screenshots/shoot.mjs"), "utf8");
+  // The text the stored shelves' page looks for, by the devices that load it.
+  const servedOf = (devices: string) => new RegExp(`devices: \\[${devices}\\],\\n    served: '([^']*)',`).exec(shoot)?.[1] ?? "none";
+  const desktops = servedOf('"desktop", "desktop-reduced"'), phones = servedOf('"phone", "phone-360"');
+  // The world's page as the server renders it for a request whose cookie holds `cookie`.
+  const show = { date: "1986-07-04", venue: "Rich Stadium", location: "Buffalo, NY, USA", avgRating: 7.5, sourceCount: 1, hasSoundboard: true };
+  const sent = (cookie: string | undefined) =>
+    renderToStaticMarkup(
+      createElement(WorldHome, {
+        show, featuredDate: "2026-10-20", today: "2026-10-20", renderedAt: 0, pastPick: null, bestSource: null, isToday: true, tourName: null, testHooks: false,
+        lookupFailed: false, shelves: shelvesFromCookie(cookie),
+      }),
+    );
+  // What a screen stores once the first shelves page has pressed `presses` as the shoot presses them, through shelves.ts: a shelf's
+  // tab, or "card", the strip's control, as the player's tab is reached.
+  const leftBy = (narrow: boolean, presses: string[]) => {
+    const storage = new Map<string, string>();
+    vi.stubGlobal("localStorage", { getItem: (k: string) => storage.get(k) ?? null, setItem: (k: string, v: string) => void storage.set(k, v) });
+    vi.stubGlobal("document", Object.defineProperty(new EventTarget(), "cookie", { set: () => {} }));
+    vi.stubGlobal("matchMedia", () => ({ matches: narrow }));
+    for (const press of presses) {
+      if (press === "card") choose("card", "out", cardPlace("", narrow, false));
+      else {
+        const shelf = press as (typeof SHELVES)[number], place = placeOf(storedShelves(), shelf, narrow, false, heldShelves());
+        choose(shelf, placeNow(place) === "in" ? "out" : "in", placeOf("", shelf, narrow));
+      }
+    }
+    return storedShelves();
+  };
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("holds the value each screen's first shelves page leaves, as the shoot looks for it", () => {
+    expect(leftBy(false, ["title", "actions", "player"])).toBe("title,actions,player");
+    expect(servedFailure(sent("title,actions,player"), desktops)).toBe(null);
+    expect(leftBy(true, ["title", "actions", "title", "actions", "card", "player"])).toBe("player,card:out");
+    expect(servedFailure(sent("player,card:out"), phones)).toBe(null);
+  });
+
+  it("fails a page sent with any other value: one more entry, one fewer, another first, or none", () => {
+    for (const [cookie, wanted] of [["title,actions,player,card:out", desktops], ["title,actions", desktops], [undefined, desktops], ["player", phones], ["title:out,player,card:out", phones], ["player,card", phones]] as const) {
+      expect(servedFailure(sent(cookie), wanted), `${cookie} for ${wanted}`).toBe(`the HTML arrived without ${wanted}`);
+    }
+  });
+
+  it("is the check the shoot makes of a page that names its served text, and the run fails where it fails", () => {
+    expect(shoot).toContain("const failure = servedFailure(await response.text(), served);");
+    expect(shoot).toContain("if (failure) failures.push(`${device} ${path}: ${failure}`);");
   });
 });
 

@@ -115,8 +115,12 @@ async function moveShelves(page, now, want, ms) {
       continue;
     }
     if (shelf === "player") {
+      // Where the card never opened, the player's tab is not on the screen to press: the failure is the line, and the shelf is left.
       const { failure } = await reach(page, "card", shelfTab(shelf), ms);
-      if (failure) failures.push(failure);
+      if (failure) {
+        failures.push(failure);
+        continue;
+      }
     }
     await page.click(shelfTab(shelf));
     const went = await page.waitForSelector(shelfAt(shelf, want[k]), { timeout: ms }).then(() => true, () => false);
@@ -124,6 +128,14 @@ async function moveShelves(page, now, want, ms) {
     moved = true;
   }
   return { failures, moved };
+}
+
+/**
+ * Whether the HTML the server sent (`html`) holds `served`, a page's text to look for before any script runs, as the stored shelves'
+ * page names the value the pages before it left: null where it does, and the failure's line where it does not.
+ */
+export function servedFailure(html, served) {
+  return html.includes(served) ? null : `the HTML arrived without ${served}`;
 }
 
 /**

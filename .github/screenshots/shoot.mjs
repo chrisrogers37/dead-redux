@@ -17,7 +17,7 @@ import {
   walkPoses,
 } from "./assets.mjs";
 import { BAND_DAYS, bandPath } from "./band.mjs";
-import { CARD, foldBack, hudAway, hudBack, PARTS, reach, shelfAt, shelfTab } from "./hud.mjs";
+import { CARD, foldBack, hudAway, hudBack, PARTS, reach, servedFailure, shelfAt, shelfTab } from "./hud.mjs";
 import { shaderProblem } from "./shader.mjs";
 import { stagePages, stageWholePages } from "./stage.mjs";
 import { NEAR_FRAMES, nearPages, standFailure } from "./near.mjs";
@@ -888,9 +888,9 @@ try {
       // A page may name text its HTML holds as the server sent it, before any script ran. The log says whether it does, and a page
       // without it fails the run.
       if (served) {
-        const held = (await response.text()).includes(served);
-        console.log(`served ${device} ${url}: the HTML ${held ? "holds" : "does not hold"} ${served}`);
-        if (!held) failures.push(`${device} ${path}: the HTML arrived without ${served}`);
+        const failure = servedFailure(await response.text(), served);
+        console.log(`served ${device} ${url}: the HTML ${failure ? "does not hold" : "holds"} ${served}`);
+        if (failure) failures.push(`${device} ${path}: ${failure}`);
       }
       await page
         .waitForLoadState("networkidle", { timeout: 10_000 })

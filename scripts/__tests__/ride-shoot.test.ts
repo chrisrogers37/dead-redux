@@ -121,6 +121,14 @@ describe("the shoot's stills of the ride", () => {
     expect([acts.recordings, looks.recordings]).toEqual([[], []]);
   }, 20_000);
 
+  it("starts the key's ride on a phone by B on the world, with nothing stored, and fails the run unless the page marks the ride awake", () => {
+    // B and F both start the ride (ride.ts; ride.test.ts presses both): the step presses B, which the PR's table names.
+    expect(pages.key.steps).toEqual([{ focus: "#world", press: "KeyB", required: true, waitFor: "main[data-ride='awake']", ride: "awake", shot: "fixed-ride-key" }]);
+    expect(readFileSync(join(__dirname, "../../src/components/world/ride.ts"), "utf8")).toContain('(e.code === "KeyB" || e.code === "KeyF")');
+    // The page writes that mark for an awake ride.
+    expect(readFileSync(join(__dirname, "../../src/components/world/WorldHome.tsx"), "utf8")).toContain('<main data-ride={riding ? (settled ? "settled" : "awake") : undefined} ');
+  });
+
   it("uses the settled page as it is: a pointer's move shows the cursor and leaves the look, a press on the bare world wakes it, and the settled chip's link is followed at its first press, a tap's or a click's", () => {
     const LINK = "[data-action='play-next']";
     const [, , moved, woken, byMouse] = pages.newday.steps, [, , tapWoken, byTap] = pages.newdayTouch.steps;
