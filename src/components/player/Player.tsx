@@ -87,13 +87,16 @@ interface Props {
   settled: boolean;
   /** Where the first move starts, ahead of the saved point. */
   startAt?: ResumePoint | null;
+  /** Whether the card is open where a phone folds it into its strip, and what opens or folds it (Transport.tsx). */
+  cardOpen?: boolean | null;
+  onCard?: (open: boolean) => void;
   /** What Details holds. */
   children?: ReactNode;
 }
 
 const finiteOr = (n: number, fallback: number) => (Number.isFinite(n) && n > 0 ? n : fallback);
 
-export function Player({ tracks, sets, featuredDate, showDate, venue, archiveUrl, settled, startAt, children }: Props) {
+export function Player({ tracks, sets, featuredDate, showDate, venue, archiveUrl, settled, startAt, cardOpen, onCard, children }: Props) {
   const aRef = useRef<HTMLAudioElement>(null);
   const bRef = useRef<HTMLAudioElement>(null);
   const eng = useRef<Engine>({
@@ -626,6 +629,8 @@ export function Player({ tracks, sets, featuredDate, showDate, venue, archiveUrl
         onRetry={tryAgain}
         detailsOpen={detailsOpen}
         onDetails={setDetailsOpen}
+        cardOpen={cardOpen}
+        onCard={onCard}
       >
         {children}
       </Transport>

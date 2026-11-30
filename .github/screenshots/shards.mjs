@@ -4,17 +4,21 @@
 //
 // A device's pages are loaded one after another in one browser context, and the site keeps things there from one load to the next
 // (src/components): the place each day's show last played at (player/useResume.ts), which the next play step on that day resumes from
-// unless its page names ?at=; the view, first person or third (world/view.ts); the shelves put away, in storage and in a cookie
-// (world/shelves.ts); and what a page hands the next one it loads (world/carry.ts). So a still can depend on the pages shot before it.
+// unless its page names ?at=; the view, first person or third (world/view.ts); and what a page hands the next one it loads
+// (world/carry.ts). So a still can depend on the pages shot before it. The shelves and the card, which the site keeps in storage and in
+// a cookie (world/shelves.ts), are forgotten before each page but one that reads what the page before it left (keepsShelves,
+// hud.mjs), so each other page has them as on a first visit.
 // In the one-job run of c9753ad on 2026-11-23, desktop-fixed-stage-playing.png is of Space, track 15 of 19, 31 s in, because the
 // page before it joined the show there with ?at=14; desktop-fixed-newday-playing.png is of Space too, 58 s in, where the crowd's page
 // eleven pages before it stopped; and desktop-fixed-track-failed.png is 52 s into the first track, where the sleep timer's page
 // stopped, the show's end before that having forgotten the place.
 //
-// So only the desktop is split, and only between its pages that act and its pages that only look (onlyLooks, below). The pages that
-// act stay together, in the list's order, and each finds the browser as it does in the whole shoot. A page that only looks starts no
-// show and leaves the view and the shelves as it found them, so the pages that act are the same without it, and it is the same
-// without them: before each of them in the list, the view is third person and the shelves are out, as in a new browser.
+// So the desktop is split between its pages that act and its pages that only look (onlyLooks, below). The pages that act stay
+// together, in the list's order, and each finds the browser as it does in the whole shoot. A page that only looks starts no show and
+// leaves the view as it found it, so the pages that act are the same without it, and it is the same without them: before each of
+// them in the list, the view is third person and nothing is stored for the shelves, as in a new browser. Every other device's pages
+// are shot in `rest`, in the list's order, all but its walk's sweep (`sweep`): that page only looks, and is shot with the desktop's
+// pages that only look. It reads the draw calls of poses the shoot sends, which no page before it changes.
 //
 // What each shard's pages took in two one-job runs, by their logs: 98680e8's, of main's world, then c9753ad's, of the heaviest world
 // shot so far.
@@ -25,16 +29,19 @@
 // The desktop's two parts are not even: its pages that act are 70 % and 61 % of its time, and each of them that plays leaves the place
 // the next play step without ?at= resumes from. One cut among them would hold while archive.org streams: before the sleep timer's
 // page, the show's end having forgotten the place two pages before it. It is not made, since `rest` is the longest shard either way
-// and evening the desktop's parts would not shorten a run.
+// and evening the desktop's parts would not shorten a run. The TV's and the phone's sweeps are in desktop-looks for that: in #241's
+// three runs of 2026-11-30, `rest` took 67 to 69 minutes of its job's limit of 80, the two sweeps 16.5 to 18.2 of them, and
+// desktop-looks 22 to 30.
 import { readdir, stat } from "fs/promises";
 import { join } from "path";
 import { assetFile } from "./assets.mjs";
+import { keepsShelves } from "./hud.mjs";
 
 /** The shards' names, which the workflow's matrix lists and SHARD takes. */
 export const SHARDS = ["desktop-acts", "desktop-looks", "rest"];
 const [ACTS, LOOKS, REST] = SHARDS;
 
-/** The device whose pages two shards share. Every other device's pages are shot together, in `rest`. */
+/** The device whose pages are split between the pages that act and the pages that only look. Every other device's are shot in `rest`, but its sweep. */
 export const SPLIT_DEVICE = "desktop";
 
 // What a page may name and still only look: where it is, who shoots it, its shots, and what the shoot waits for or checks in its
@@ -66,8 +73,11 @@ export function devicePages(device, pages, byName) {
   return pages.filter(({ path, devices }) => (device !== "tv" || path === "/" || devices?.includes("tv")) && (devices ? devices.includes(device) : !byName.has(device)));
 }
 
-/** The shard that shoots a page on a device. */
-export const pageShard = (device, page) => (device !== SPLIT_DEVICE ? REST : onlyLooks(page) ? LOOKS : ACTS);
+/**
+ * The shard that shoots a page on a device: the desktop's pages that act in one, and in another its pages that only look, with every
+ * device's sweep that only looks; and every other page in `rest`.
+ */
+export const pageShard = (device, page) => (onlyLooks(page) && (device === SPLIT_DEVICE || page.sweep) ? LOOKS : device === SPLIT_DEVICE ? ACTS : REST);
 
 /**
  * The part of the shoot a shard does, or the whole shoot when `shard` is undefined: each device's pages, as [device, pages], in the
@@ -99,11 +109,12 @@ export const stillFiles = (device, page) =>
 
 /**
  * A plan as the files it saves, which is what SHOOT_PLAN=1 prints: each page with its device, its path and its stills, in the order
- * they are shot; each recording; and each generated image. A step whose control is missing takes no still, and the workflow adds an
- * MP4 beside each recording.
+ * they are shot, and whether it loads as on a first visit, with nothing stored for the shelves and the card (`fresh`, keepsShelves in
+ * hud.mjs); each recording; and each generated image. A step whose control is missing takes no still, and the workflow adds an MP4
+ * beside each recording.
  */
 export const planFiles = ({ pages, recordings, assets }) => ({
-  pages: pages.flatMap(([device, list]) => list.map((page) => ({ device, path: page.path, stills: stillFiles(device, page) }))),
+  pages: pages.flatMap(([device, list]) => list.map((page, k) => ({ device, path: page.path, stills: stillFiles(device, page), fresh: !keepsShelves(list, k) }))),
   recordings: recordings.map(({ device, name }) => `${device}-${name}.webm`),
   assets: assets.map(assetFile),
 });

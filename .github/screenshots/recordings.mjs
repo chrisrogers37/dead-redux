@@ -59,8 +59,8 @@ export const CAMERA_WALKS = [
 ];
 
 // Short recordings show the motion that stills cannot. The TV records the ride as a TV has it: started, then left alone.
-// An entry records the page at its path, "/" unless it names one. A `click` is pressed first, and the state its `waitFor` names
-// must come. Its `keys` are steps taken one after another, each [key, ms, until]: the key is held for its milliseconds, or with no
+// An entry records the page at its path, "/" unless it names one. A `click` is pressed first, from the part of the HUD its `reach`
+// names where a phone keeps that folded, and the state its `waitFor` names must come. Its `keys` are steps taken one after another, each [key, ms, until]: the key is held for its milliseconds, or with no
 // key (null) the bear stands. A step that names what it waits for ends when that comes, and fails the run if its milliseconds
 // pass first (`step`, below):
 //   near: [x, z, r]   the visitor stands within r m of a place;
@@ -133,11 +133,13 @@ export const RECORDINGS = [
     click: ONCE_READY,
     waitFor: PRESSED,
   },
-  // Riding with the bears on a phone: its three bears ahead and the visitor's bear above the now-plate.
+  // Riding with the bears on a phone: its three bears ahead and the visitor's bear above the now-plate. The button is on the shelf a
+  // phone keeps away at rest, which its tab brings out first (`reach`, hud.mjs).
   {
     device: "phone",
     name: "ride",
     path: `/2026-10-20?${STAYS_AWAKE}`,
+    reach: "actions",
     click: ONCE_READY,
     waitFor: PRESSED,
   },

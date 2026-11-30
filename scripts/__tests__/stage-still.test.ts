@@ -185,7 +185,7 @@ describe("each era's stage, whole on a phone", () => {
       expect(page).toMatchObject({ path: stageWholePath(STAGE_DAYS[k]), devices: ["phone"], whole: true, shots: [`${shot}-dusk`] });
       expect(page.steps).toEqual([expect.objectContaining({ press: "KeyK", waitMs: 45_000, player: true, shot: `${shot}-start`, later: { ms: 8000, shot: `${shot}-night`, night: true } })]);
     }
-    const whole = plan().filter((page) => page.stills.some((still) => still.includes("-whole-")));
+    const whole = plan().filter((page) => page.stills.some((still) => still.includes("-whole-"))).map(({ device, path, stills }) => ({ device, path, stills }));
     expect(whole).toEqual(STAGE_DAYS.map((stage: (typeof STAGE_DAYS)[number]) => ({ device: "phone", path: stageWholePath(stage), stills: ["dusk", "start", "night"].map((still) => `phone-${stage.shot}-${still}.png`) })));
     expect(readFileSync(join(ROOT, ".github/screenshots/shoot.mjs"), "utf8")).toContain("...stageWholePages(PLAY_WAIT_MS),");
     // Each stands before the fixed day's end on a phone, which plays its show out and forgets the point the fixed day's page saves

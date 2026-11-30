@@ -17,7 +17,7 @@ import { IDLE_S, watchIdle } from "../../src/components/world/ride";
 type Later = { ms: number; shot: string; ride?: string; cursor?: string };
 type Step = {
   click?: string; tap?: string; focus?: string; press?: string; move?: boolean; world?: boolean; from?: string; cursor?: string; required?: boolean; waitFor?: string; waitMs?: number;
-  player?: boolean; ride?: string; crane?: boolean;
+  player?: boolean; ride?: string; crane?: boolean; reach?: string;
   shot: string; later?: Later;
 };
 type Page = { devices: string[] | null; ownIdle?: boolean; steps: Step[] };
@@ -44,9 +44,9 @@ const ACT_TO_HOLD_FRAMES = 3;
 // The frame page's steps as the shoot has them (shoot.mjs): the shelf's tab away, the ride's, and the tab back while the ride is awake.
 const FRAME_BACK = '{ ...shelfStep("player", "out", "fixed-shelf-frame-back"), from: "awake", ride: "awake" }';
 const frameSteps = (): Step[] => [
-  { click: "[data-shelf-tab='player']", required: true, shot: "fixed-shelf-frame" },
+  { click: "[data-shelf-tab='player']", required: true, reach: "card", shot: "fixed-shelf-frame" },
   ...pages.frame.steps,
-  { click: "[data-shelf-tab='player']", required: true, from: "awake", ride: "awake", shot: "fixed-shelf-frame-back" },
+  { click: "[data-shelf-tab='player']", required: true, reach: "card", from: "awake", ride: "awake", shot: "fixed-shelf-frame-back" },
 ];
 
 describe("the shoot's stills of the ride", () => {
@@ -62,6 +62,8 @@ describe("the shoot's stills of the ride", () => {
       // The phone's, a page of its own: it has no pointer to move over the page.
       newdayTouch: { devices: ["phone"], stills: [["fixed-newday-ride", "awake"], ["fixed-newday-ride-settled", "settled"], ["fixed-newday-ride-woken", "awake"], ["fixed-newday-tapped", "settled"]] },
       sleep: { devices: ["desktop"], stills: [["fixed-sleep-ride", "awake"], ["fixed-sleep-30", "awake"], ["fixed-slept", "settled"], ["fixed-cursor-back", "settled"], ["fixed-key-woken", "awake"]] },
+      // A phone's ride started by its key, with the buttons the page keeps out for it.
+      key: { devices: ["phone"], stills: [["fixed-ride-key", "awake"]] },
       lookup: { devices: ["desktop", "phone", "phone-360"], stills: [["fixed-lookup-failed-ride", "awake"], ["fixed-lookup-failed-ride-settled", "settled"]] },
       frame: { devices: ["phone", "phone-landscape"], stills: [["fixed-shelf-frame-ride", "awake"]] },
     });
@@ -92,8 +94,8 @@ describe("the shoot's stills of the ride", () => {
     const whole = planOf(), named = whole.pages.flatMap((page) => page.stills);
     const mine = Object.entries(pages).flatMap(([name, page]) => devicesOf(name, page).flatMap((device) => stills(page).map(([shot]) => `${device}-${shot}.png`)));
     expect(new Set(mine).size).toBe(mine.length);
-    // Sixteen on the desktop, and thirty-three on the other seven devices.
-    expect(mine).toHaveLength(49);
+    // Sixteen on the desktop, and thirty-four on the other seven devices.
+    expect(mine).toHaveLength(50);
     expect(mine.filter((file) => /^desktop-(?!reduced-|nowebgl-)/.test(file))).toHaveLength(16);
     for (const file of mine) expect(named, file).toContain(file);
     // And the recordings, under the names here.
@@ -118,6 +120,14 @@ describe("the shoot's stills of the ride", () => {
     expect(rest.recordings).toEqual(expect.arrayContaining(recordings.map((r) => `${r.device}-${r.name}.webm`)));
     expect([acts.recordings, looks.recordings]).toEqual([[], []]);
   }, 20_000);
+
+  it("starts the key's ride on a phone by B on the world, with nothing stored, and fails the run unless the page marks the ride awake", () => {
+    // B and F both start the ride (ride.ts; ride.test.ts presses both): the step presses B, which the PR's table names.
+    expect(pages.key.steps).toEqual([{ focus: "#world", press: "KeyB", required: true, waitFor: "main[data-ride='awake']", ride: "awake", shot: "fixed-ride-key" }]);
+    expect(readFileSync(join(__dirname, "../../src/components/world/ride.ts"), "utf8")).toContain('(e.code === "KeyB" || e.code === "KeyF")');
+    // The page writes that mark for an awake ride.
+    expect(readFileSync(join(__dirname, "../../src/components/world/WorldHome.tsx"), "utf8")).toContain('<main data-ride={riding ? (settled ? "settled" : "awake") : undefined} ');
+  });
 
   it("uses the settled page as it is: a pointer's move shows the cursor and leaves the look, a press on the bare world wakes it, and the settled chip's link is followed at its first press, a tap's or a click's", () => {
     const LINK = "[data-action='play-next']";
@@ -174,7 +184,11 @@ describe("the shoot's stills of the ride", () => {
 
   it("starts each ride by the one button, waits for the page's own mark of the look, and gives a settled still the wait and the crane its subject needs", () => {
     const [awake, settled] = rideSteps("x") as Step[], [, onCrane] = rideSteps("x", true) as Step[];
-    expect(awake).toEqual({ click: RIDE, required: true, waitFor: "main[data-ride='awake']", ride: "awake", shot: "x" });
+    expect(awake).toEqual({ click: RIDE, reach: "actions", required: true, waitFor: "main[data-ride='awake']", ride: "awake", shot: "x" });
+    // The button is on the page's buttons, which a phone keeps away at rest: every press of it reaches them first (hud.mjs).
+    for (const [name, page] of Object.entries(pages)) {
+      for (const step of page.steps.filter((step) => step.click === RIDE)) expect(step.reach, `${name}: ${step.shot}`).toBe("actions");
+    }
     expect(settled).toEqual({ waitFor: "main[data-ride='settled']", waitMs: 40_000, required: true, ride: "settled", crane: false, shot: "x-settled" });
     expect(onCrane.crane).toBe(true);
     expect(RIDE).toBe("[data-action='ride']");
@@ -241,7 +255,7 @@ describe("the shoot's stills of the ride", () => {
     expect(down).toBeLessThan(shoot.indexOf("if (step.near !== undefined) {\n          const from"));
     expect(shoot).toContain("${rideNote(step.ride, wrongLook, hold.held())}`);\n        await hold.after(n);\n        const stats = await logStats(page, file);");
     expect(shoot).toContain("console.log(`${step.shot}: no still, the world is not drawing`);\n            await hold.after(n);\n            continue;");
-    expect(shoot).toContain("      }\n      await hold.done();\n      // The view and the shelves");
+    expect(shoot).toContain("      }\n      await hold.done();\n      // The view is handed back");
     expect(shoot.match(/await hold\.after\(n\);/g)).toHaveLength(3);
     // Nothing else in the shoot presses or lets go of it, and nothing holds it on Playwright's keyboard, whose key would put the page
     // in its keyboard mode and give the button just clicked a focus ring that no visitor who clicked it sees (holdEvent, below).
