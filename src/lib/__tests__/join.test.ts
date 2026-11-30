@@ -1,3 +1,5 @@
+import { readFileSync } from "fs";
+import { resolve } from "path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   claimJoin,
@@ -284,5 +286,27 @@ describe("a refused join", () => {
     join();
     join(true);
     expect(calls).toEqual([]);
+  });
+});
+
+describe("the player's joins", () => {
+  // Which join a refused play() undoes is the player's wiring, and node cannot render the player. So it is read from Player.tsx's source:
+  // the first move's join passes true, and the play button's (through toggle) and player:join's pass nothing. A first move that lost its
+  // true would leave a walk refused at its start paused and spent again; another caller that gained it would bring the hint back on a
+  // refused arrival.
+  const source = readFileSync(resolve(__dirname, "../../components/player/Player.tsx"), "utf8")
+    .replace(/\/\*[\s\S]*?\*\//g, "")
+    .replace(/(^|\s)\/\/.*$/gm, "$1");
+  const args = [...source.matchAll(/(?<![.\w]|function )join\(([^)]*)\)/g)].map((m) => m[1]);
+
+  it("passes true from the first move, and from nowhere else", () => {
+    expect(source).toMatch(/useFirstMove\(\(\) => join\(true\),/);
+    expect(args.filter((a) => a === "true")).toHaveLength(1);
+  });
+
+  it("passes nothing from toggle and from player:join", () => {
+    expect(source).toMatch(/if \(!g\.joined\) \{\s*join\(\);/);
+    expect(source).toMatch(/"player:join", \(\) => join\(\)\)/);
+    expect(args.filter((a) => a !== "true")).toEqual(["", ""]);
   });
 });
