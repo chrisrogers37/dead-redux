@@ -546,7 +546,8 @@ export function Player({ tracks, sets, featuredDate, showDate, venue, archiveUrl
     if (Number.isInteger(e.detail?.index)) goTo(e.detail.index);
   });
 
-  /* Another control can start the show: a player:join dispatched synchronously inside its own activating handler joins, as the first move does. */
+  /* Another control can start the show: a player:join dispatched synchronously inside its own activating handler joins, as the play
+     button does. It is no first move, so a refused play() shows paused and the show stays joined (refusalOf). */
   useEventListener("document", "player:join", () => join());
 
   /* The ride's sleep timer stops the show. */
@@ -581,6 +582,7 @@ export function Player({ tracks, sets, featuredDate, showDate, venue, archiveUrl
     };
   }, []);
 
+  /* The first move's join, the only one a refused play() undoes (refusalOf). */
   useFirstMove(() => join(true), !joined);
   const playing = state === "playing";
   useWakeLock(playing || state === "stalled");

@@ -12,7 +12,7 @@ function onWorldOrStick(target: EventTarget | null): boolean {
  * The first move's listeners, in the capture phase on window, until the function it returns removes them: the walking keys, a mouse's
  * press on the world or the stick, and a touch on either at its start and at its lift. Each calls `onMove` synchronously, inside the
  * event's own handler, and stays: the player's join takes the first and passes over the rest, unless the browser refused the first's
- * play(), which undoes the join (joinMoves) so that a later one tries again.
+ * play(), which undoes the join (unjoin, in join.ts) so that a later one tries again.
  *
  * A touch is tried at both ends because phones let in different ends of it. iOS Safari refuses the lift of a touch that has dragged or
  * been held, and lets in only a tap's (WebKit bug 212117), so a touch that walks or looks can start the show there only as it starts
