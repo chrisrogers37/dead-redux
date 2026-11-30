@@ -106,15 +106,15 @@ describe("shardPlan", () => {
     expect(shardPlan(ACTS, lists)).toEqual({ pages: [["desktop", [home, reach, failed]]], recordings: [], assets: [] });
   });
 
-  it("gives the desktop's pages that only look to another, in the list's order, and nothing else", () => {
-    expect(shardPlan(LOOKS, lists)).toEqual({ pages: [["desktop", [slope, nearPage, archive, sweep]]], recordings: [], assets: [] });
+  it("gives the desktop's pages that only look to another, in the list's order, with every other device's sweep, and nothing else", () => {
+    expect(shardPlan(LOOKS, lists)).toEqual({ pages: [["desktop", [slope, nearPage, archive, sweep]], ["phone", [sweep]], ["tv", [sweep]]], recordings: [], assets: [] });
   });
 
-  it("gives every other device's pages to the rest, each device whole and in the list's order, with the recordings and the images", () => {
+  it("gives every other device's pages but its sweep to the rest, in the list's order, with the recordings and the images", () => {
     expect(shardPlan(REST, lists)).toEqual({
       pages: [
-        ["phone", [home, nearPage, reach, sweep, frame]],
-        ["tv", [home, archive, sweep]],
+        ["phone", [home, nearPage, reach, frame]],
+        ["tv", [home, archive]],
         ["phone-landscape", [frame]],
       ],
       recordings: lists.recordings,
@@ -122,11 +122,13 @@ describe("shardPlan", () => {
     });
   });
 
-  it("splits no device but the desktop, whatever its pages do", () => {
+  it("splits the desktop by what its pages do, and every other device only by its sweep, which only looks", () => {
     expect(SPLIT_DEVICE).toBe("desktop");
-    for (const page of lists.pages) {
+    // A sweep with a step that acts would find the device as the pages before it left it: it stays with them.
+    const acting = { ...sweep, steps: [{ focus: "#world", press: "KeyV", shot: "fixed-sweep-first" }] };
+    for (const page of [...lists.pages, acting]) {
       expect(pageShard("desktop", page)).toBe(onlyLooks(page) ? LOOKS : ACTS);
-      for (const device of ["phone", "tv", "desktop-reduced", "phone-landscape"]) expect(pageShard(device, page)).toBe(REST);
+      for (const device of ["phone", "tv", "desktop-reduced", "phone-landscape"]) expect(pageShard(device, page), `${device} ${page.path}`).toBe(page === sweep ? LOOKS : REST);
     }
   });
 
@@ -152,11 +154,11 @@ describe("planFiles", () => {
   });
 
   it("lists a plan's pages with their stills, its recordings and its images as the files they are saved as", () => {
-    expect(planFiles(shardPlan(REST, { ...lists, devices: ["desktop", "tv"] }))).toEqual({
+    expect(planFiles(shardPlan(undefined, { ...lists, devices: ["tv"] }))).toEqual({
       pages: [
-        { device: "tv", path: "/", stills: ["tv-home-1.png", "tv-home-2.png", "tv-home-playing.png", "tv-home-playing-8s.png"] },
-        { device: "tv", path: "/archive", stills: ["tv-archive.png", "tv-archive-end.png"] },
-        { device: "tv", path: "/2026-10-20?pose=sweep", stills: [] },
+        { device: "tv", path: "/", stills: ["tv-home-1.png", "tv-home-2.png", "tv-home-playing.png", "tv-home-playing-8s.png"], fresh: true },
+        { device: "tv", path: "/archive", stills: ["tv-archive.png", "tv-archive-end.png"], fresh: true },
+        { device: "tv", path: "/2026-10-20?pose=sweep", stills: [], fresh: true },
       ],
       recordings: ["desktop-home.webm", "tv-ride.webm"],
       assets: ["asset-icon.png", "asset-2026-03-01-opengraph-image.png"],
@@ -227,7 +229,7 @@ describe("writtenSince", () => {
 });
 
 // What SHOOT_PLAN=1 prints: the part of the shoot a process does, as the files it saves.
-type Files = { shard: string | null; pages: { device: string; path: string; stills: string[] }[]; recordings: string[]; assets: string[] };
+type Files = { shard: string | null; pages: { device: string; path: string; stills: string[]; fresh: boolean }[]; recordings: string[]; assets: string[] };
 
 // Runs the shoot's script on plain Node, as the workflow does, with the variables given and no shard, site or plan of this process's.
 const runShoot = (variables: Record<string, string>) => {
@@ -295,17 +297,20 @@ describe("the shoot's shards, by the script's own lists", () => {
     }
   });
 
-  it("shoots every device but the desktop whole in `rest`, with the recordings and the images, and only the desktop in the other two", () => {
-    const whole = planOf(), rest = planOf(REST);
-    expect(rest.pages).toEqual(whole.pages.filter((page) => page.device !== SPLIT_DEVICE));
+  it("shoots every device but the desktop in `rest`, all but its sweep, with the recordings and the images; the desktop in the other two, and the sweeps with its pages that only look", () => {
+    const whole = planOf(), rest = planOf(REST), looks = planOf(LOOKS);
+    const sweeping = (page: Files["pages"][number]) => page.path.endsWith("?pose=sweep");
+    expect(rest.pages).toEqual(whole.pages.filter((page) => page.device !== SPLIT_DEVICE && !sweeping(page)));
     expect(rest.recordings).toEqual(whole.recordings);
     expect(rest.assets).toEqual(whole.assets);
+    expect(looks.pages.filter((page) => page.device !== SPLIT_DEVICE)).toEqual(whole.pages.filter((page) => page.device !== SPLIT_DEVICE && sweeping(page)));
+    expect(looks.pages.filter((page) => page.device !== SPLIT_DEVICE).map((page) => page.device)).toEqual(["phone", "tv"]);
     for (const shard of [ACTS, LOOKS]) {
       const part = planOf(shard);
-      expect(part.pages.length, shard).toBeGreaterThan(0);
-      expect(new Set(part.pages.map((page) => page.device)), shard).toEqual(new Set([SPLIT_DEVICE]));
+      expect(part.pages.filter((page) => page.device === SPLIT_DEVICE).length, shard).toBeGreaterThan(0);
       expect([part.recordings, part.assets], shard).toEqual([[], []]);
     }
+    expect(new Set(planOf(ACTS).pages.map((page) => page.device))).toEqual(new Set([SPLIT_DEVICE]));
   });
 
   // The desktop's stills that depend on a page shot before theirs, as [the still, a still of the page it depends on, why], read from
@@ -340,12 +345,13 @@ describe("the shoot's shards, by the script's own lists", () => {
     expect(pageTaking(acts, "desktop-fixed-shelves-stored.png")).toBe(pageTaking(acts, "desktop-fixed-shelf-player-away.png") + 1);
   });
 
-  it("shoots the pages that only look apart from those: the stills from a pose, the near stills, the archive and the sweep", () => {
+  it("shoots the pages that only look apart from those: the stills from a pose, the near stills, the archive and the sweeps", () => {
     const looks = planOf(LOOKS);
     for (const still of ["desktop-fixed-stage-slope.png", "desktop-fixed-crowd.png", "desktop-fixed-grove-pines.png", "desktop-fixed-near-tuning.png", "desktop-fixed-stone-cassidy.png", "desktop-archive.png", "desktop-2026-05-10.png"]) {
       expect(pageTaking(looks, still), still).toBeGreaterThanOrEqual(0);
     }
-    expect(looks.pages.filter((page) => page.path.includes("pose=sweep") && page.stills.length === 0)).toHaveLength(1);
+    // The desktop's sweep, the phone's and the TV's.
+    expect(looks.pages.filter((page) => page.path.includes("pose=sweep") && page.stills.length === 0).map((page) => page.device)).toEqual(["desktop", "phone", "tv"]);
     for (const [still, earlier] of NEEDS) expect([pageTaking(looks, still), pageTaking(looks, earlier)], still).toEqual([-1, -1]);
   });
 

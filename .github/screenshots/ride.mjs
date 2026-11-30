@@ -166,9 +166,10 @@ export async function pressWorld(page, touch) {
 // with nothing touched, the page settled (`<shot>-settled`). The camera takes three seconds of world time to reach the crane, which
 // a software renderer draws in half a minute. A still whose subject is the settled ride itself waits for it (`crane`): the home
 // page's and the fixed day's. One whose subject is a plate in the settled HUD does not, and is shot a second after the page settles,
-// with the camera a little way out from the bears.
+// with the camera a little way out from the bears. The button is on the page's buttons, which a phone keeps away at rest: their tab
+// brings them out first, and puts them away again after the awake still (`reach`, hud.mjs), as every press of the button here does.
 export const rideSteps = (shot, crane = false) => [
-  { click: RIDE, required: true, waitFor: AWAKE, ride: "awake", shot },
+  { click: RIDE, reach: "actions", required: true, waitFor: AWAKE, ride: "awake", shot },
   { waitFor: SETTLED, waitMs: 40_000, required: true, ride: "settled", crane, shot: `${shot}-settled` },
 ];
 
@@ -220,12 +221,16 @@ export const ridePages = (playWaitMs) => ({
   sleep: {
     devices: ["desktop"],
     steps: [
-      { click: RIDE, required: true, waitFor: AWAKE, ride: "awake", shot: "fixed-sleep-ride" },
+      { click: RIDE, reach: "actions", required: true, waitFor: AWAKE, ride: "awake", shot: "fixed-sleep-ride" },
       { click: SLEEP, from: "awake", required: true, ride: "awake", shot: "fixed-sleep-30", later: { ms: 32_000, shot: "fixed-slept", ride: "settled", cursor: "hidden" } },
       { focus: SLEEP, press: "ShiftLeft", required: true, cursor: "shown", ride: "settled", shot: "fixed-cursor-back" },
       { press: "KeyX", waitFor: AWAKE, required: true, ride: "awake", shot: "fixed-key-woken" },
     ],
   },
+  // A ride started by B on a phone with nothing stored, which finds the page's buttons away: the page keeps them out while the visitor
+  // rides, so the ride's own row, the sleep timer and Leave, stands under them, as it does for a ride carried over from the page
+  // before once it wakes (src/components/world/shelves.ts placeOf).
+  key: { devices: ["phone"], steps: [{ focus: "#world", press: "KeyB", required: true, waitFor: AWAKE, ride: "awake", shot: "fixed-ride-key" }] },
   // The look-up failed: the plate that says so, in a ride awake and settled.
   lookup: { devices: ["desktop", "phone", "phone-360"], steps: rideSteps("fixed-lookup-failed-ride") },
   // The player's shelf away, on a phone and a phone on its side: the ride puts the camera behind the bears. The tab's press, the
@@ -235,7 +240,7 @@ export const ridePages = (playWaitMs) => ({
   frame: {
     devices: ["phone", "phone-landscape"],
     ownIdle: true,
-    steps: [{ click: RIDE, required: true, waitFor: `${RIDE}[aria-pressed='true']`, ride: "awake", shot: "fixed-shelf-frame-ride" }],
+    steps: [{ click: RIDE, reach: "actions", required: true, waitFor: `${RIDE}[aria-pressed='true']`, ride: "awake", shot: "fixed-shelf-frame-ride" }],
   },
 });
 

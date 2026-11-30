@@ -72,6 +72,35 @@ body { background-color: var(--page); color: var(--ink); }
 }
 .shelf-tab svg { transition: transform 200ms ease-out; }
 .shelf-tab[data-side="left"][aria-expanded="false"] svg, .shelf-tab[data-side="right"][aria-expanded="true"] svg { transform: rotate(180deg); }
+/* A shelf whose place waits on the screen's width (shelves.ts "narrow-in": nothing stored, and the page not yet hydrated) is away on a
+   phone, its tab where an away shelf's stands and its chevron the way an away shelf's points, so a phone's first paint has it away
+   and nothing slides once the page knows; wider, the rules above leave it out. */
+@media (width < 40rem) {
+  .shelf[data-shelf="narrow-in"] > .shelf-body { visibility: hidden; }
+  .shelf[data-shelf="narrow-in"][data-side="left"] > .shelf-body { transform: translateX(calc(-100% - 96px)); }
+  .shelf[data-shelf="narrow-in"][data-side="right"] > .shelf-body { transform: translateX(calc(100% + 96px)); }
+  .shelf[data-shelf="narrow-in"] > .shelf-tab[data-shelf-tab="title"] { top: 0; }
+  .shelf[data-shelf="narrow-in"] > .shelf-tab[data-side="left"] svg { transform: rotate(180deg); }
+  .shelf[data-shelf="narrow-in"] > .shelf-tab[data-side="right"] svg { transform: none; }
+}
+/* The now-plate's card folded into its strip on a phone (shelves.ts cardPlace, Transport.tsx): one line of the play disc, the song,
+   the time and the card's control, which opens the rest. The controls' row lends the line its disc, the time and the control; the
+   track line, the skips, Details, a failed track's sentence and the seek slider wait in the card. The time, or the sentence that
+   stands for it, is always whole; the song gives way to it, as far as it must, to an ellipsis. The control's chevron points up while
+   the card is folded and down once it is open. */
+.strip-time { display: none; }
+.card-toggle svg { transition: transform 200ms ease-out; }
+.card-toggle[aria-expanded="true"] svg { transform: rotate(180deg); }
+@media (width < 40rem) {
+  .plate:is([data-card="in"], [data-card="narrow-in"]) { display: flex; align-items: center; gap: 12px; padding: 8px; }
+  .plate:is([data-card="in"], [data-card="narrow-in"]) > :is(.card-line, .card-failed, .seek) { display: none; }
+  .plate:is([data-card="in"], [data-card="narrow-in"]) > .card-row { display: contents; }
+  .plate:is([data-card="in"], [data-card="narrow-in"]) > .card-row > :not([data-action="play"], .strip-time, .card-toggle) { display: none; }
+  .plate:is([data-card="in"], [data-card="narrow-in"]) [data-action="play"] { order: 1; flex: none; }
+  .plate:is([data-card="in"], [data-card="narrow-in"]) > .card-title { order: 2; flex: 1 1 auto; min-width: 0; margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .plate:is([data-card="in"], [data-card="narrow-in"]) .strip-time { display: block; order: 3; flex: none; white-space: nowrap; }
+  .plate:is([data-card="in"], [data-card="narrow-in"]) .card-toggle { order: 4; margin-left: 0; }
+}
 /* The chip that names the next show fades in; a reduced-motion visitor sees it at once (the rule below turns animations off). */
 .chip { animation: chip-in 240ms ease-out; }
 @keyframes chip-in { from { opacity: 0; } }
