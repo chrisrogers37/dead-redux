@@ -36,6 +36,8 @@ vi.mock("react", async (original) => ({
   useEffect: (run: () => unknown, deps?: unknown[]) => {
     stand.effects.push({ run, deps });
   },
+  // The layout effect moves focus as a phone's card folds (shelves-page.test.tsx); the ride's tests leave it be.
+  useLayoutEffect: () => {},
   useMemo: (make: () => unknown) => make(),
   useRef: (current: unknown) => ({ current }),
   useEffectEvent: (handler: unknown) => handler,

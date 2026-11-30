@@ -5,7 +5,7 @@ import type { ShowSummary, Source } from "../types";
 // Where the page puts its shelves and the now-plate's card once it has hydrated (src/components/world/WorldHome.tsx), on a phone, on
 // a desktop and in the still, and what its tabs and the card's control store when pressed (shelves.ts). Node has no page to draw on,
 // so WorldHome is called as the function it is, with React's hooks played by stand-ins: a state is its first value, an effect is
-// dropped, and a store reads what the browser would once the page has hydrated, from stand-ins for storage, the screen's width and
+// dropped but for the layout effect, which is kept to be run by hand, and a store reads what the browser would once the page has hydrated, from stand-ins for storage, the screen's width and
 // the world's container. The ride and the next show's hook are stand-ins too. What comes back is the page's tree of elements, whose
 // props the tests read.
 
@@ -15,12 +15,16 @@ const stand = vi.hoisted(() => ({
   narrow: true,
   world: "ready",
   stored: new Map<string, string>(),
+  layout: [] as { run: () => unknown; deps?: unknown[] }[],
 }));
 
 vi.mock("react", async (original) => ({
   ...(await original<object>()),
   useState: (first: unknown) => [typeof first === "function" ? (first as () => unknown)() : first, () => {}],
   useEffect: () => {},
+  useLayoutEffect: (run: () => unknown, deps?: unknown[]) => {
+    stand.layout.push({ run, deps });
+  },
   useMemo: (make: () => unknown) => make(),
   useRef: (current: unknown) => ({ current }),
   useEffectEvent: (handler: unknown) => handler,
@@ -56,6 +60,7 @@ const named = (name: string) => (node: Node) => typeof node.type === "function" 
 let cookies: string[];
 beforeEach(() => {
   stand.stored.clear();
+  stand.layout = [];
   Object.assign(stand, { ride: { riding: false, settled: false, sleepEndsAt: null }, next: null, narrow: true, world: "ready" });
   cookies = [];
   const doc = Object.assign(new EventTarget(), { getElementById: (id: string) => (id === "world" ? { dataset: { world: stand.world, tier: "phone" } } : null) });
@@ -70,11 +75,13 @@ afterEach(() => {
 
 // The page as this browser draws it, with `stored` the visitor's choices: each shelf's place, the plate's mark of its card, what the
 // player is told of the card, and the tabs.
-function page(stored = stand.stored.get("dead-redux:shelves") ?? "", { recording = true } = {}) {
+// `recording` is the show's: a recording to play, none (or none found, `lookupFailed`), or one whose sets hold no track.
+function page(stored = stand.stored.get("dead-redux:shelves") ?? "", { recording = true as boolean | "empty", lookupFailed = false, home = WorldHome } = {}) {
   stand.stored.set("dead-redux:shelves", stored);
-  const nodes = all(WorldHome({
-    show, featuredDate: "2026-10-20", today: "2026-10-20", renderedAt: 0, pastPick: null, bestSource: recording ? source : null, isToday: true, tourName: null,
-    testHooks: false, lookupFailed: false, shelves: "",
+  stand.layout = [];
+  const nodes = all(home({
+    show, featuredDate: "2026-10-20", today: "2026-10-20", renderedAt: 0, pastPick: null, bestSource: recording === "empty" ? { ...source, sets: [] } : recording ? source : null,
+    isToday: true, tourName: null, testHooks: false, lookupFailed, shelves: "",
   }));
   const shelf = (is: (node: Node) => boolean) => nodes.find((node) => node.props["data-shelf"] !== undefined && is(node))?.props["data-shelf"];
   const tabs = Object.fromEntries(nodes.filter(named("ShelfTab")).map((tab) => [tab.props.shelf as string, tab]));
@@ -91,6 +98,8 @@ function page(stored = stand.stored.get("dead-redux:shelves") ?? "", { recording
     // A press on a shelf's tab, as the tab draws its button.
     press: (name: string) => ((tabs[name].type as (props: unknown) => Node)(tabs[name].props).props.onClick as () => void)(),
     main: nodes[0],
+    // The page's layout effects, as it handed them to React.
+    layout: stand.layout,
   };
 }
 
@@ -120,6 +129,32 @@ describe("the phone's screen at rest", () => {
     expect(at.plate?.props["data-card"]).toBe("out");
     expect(at.card?.open).toBe(true);
     expect(at.tabs.player.props.className).toBe("");
+  });
+
+  it("shows the player's tab wherever there is no strip to stand for it: a page with no recording, none found, or one with no track to play", () => {
+    for (const [what, options] of [
+      ["no recording", { recording: false }],
+      ["none found", { recording: false, lookupFailed: true }],
+      ["no track", { recording: "empty" as const }],
+    ] as const) {
+      const at = page("", options);
+      expect(at.card, what).toBe(null);
+      expect(at.tabs.player.props.className, what).toBe("");
+      expect(at.shelves, what).toEqual(["in", "in", "out"]);
+    }
+  });
+
+  it("keeps the buttons out while the visitor rides, so the ride's sleep timer and Leave are on the screen, unless the visitor put them away", () => {
+    stand.ride = { riding: true, settled: false, sleepEndsAt: null };
+    const riding = page("");
+    expect(riding.shelves).toEqual(["in", "out", "out"]);
+    expect(riding.tabs.actions.props.place).toBe("out");
+    expect(riding.tabs.actions.props.screenDefault).toBe("out");
+    expect(all(riding.main).some(named("RideRow"))).toBe(true);
+    expect(page("actions").shelves).toEqual(["in", "in", "out"]);
+    // Once the ride is over, the phone puts them away again.
+    stand.ride = { riding: false, settled: false, sleepEndsAt: null };
+    expect(page("").shelves).toEqual(["in", "in", "out"]);
   });
 
   it("keeps the title out while its chip names the new day, but not where the visitor put it away", () => {
@@ -154,9 +189,18 @@ describe("the desktop's screen and the still", () => {
     expect(page("title,card").plate?.props["data-card"]).toBe("out");
   });
 
-  it("marks no card on a settled ride's plate, nor on a page without a player", () => {
+  it("shows the player's tab in the still, which keeps the whole card, and on a phone on its side, which has a desktop's", () => {
+    stand.world = "fallback";
+    expect(page("").tabs.player.props.className).toBe("");
+    stand.world = "ready";
+    stand.narrow = false;
+    expect(page("").tabs.player.props.className).toBe("");
+  });
+
+  it("marks no card on a settled ride's plate, nor on a page without a player, and gives a settled ride no shelf's tab", () => {
     stand.ride = { riding: true, settled: true, sleepEndsAt: null };
     expect(page("").plate?.props["data-card"]).toBeUndefined();
+    expect(page("").tabs).toEqual({});
     stand.ride = { riding: false, settled: false, sleepEndsAt: null };
     const none = page("", { recording: false });
     expect(none.plate).toBeUndefined();
@@ -165,37 +209,126 @@ describe("the desktop's screen and the still", () => {
 });
 
 describe("the tabs and the card's control, pressed", () => {
-  it("bring a top shelf out on a phone and keep it out on the next load, and put it away again by the same tab", () => {
+  it("bring a top shelf out on a phone and keep it out on the next load, and put it away again by the same tab, which forgets the choice", () => {
     page("");
     page().press("title");
     expect(stand.stored.get("dead-redux:shelves")).toBe("title:out");
     expect(cookies.at(-1)).toMatch(/^dead-redux-shelves=title:out; /);
     expect(page().shelves).toEqual(["out", "in", "out"]);
     page().press("actions");
+    expect(stand.stored.get("dead-redux:shelves")).toBe("title:out,actions:out");
     expect(page().shelves).toEqual(["out", "out", "out"]);
     page().press("title");
-    expect(stand.stored.get("dead-redux:shelves")).toBe("title,actions:out");
+    expect(stand.stored.get("dead-redux:shelves")).toBe("actions:out");
     expect(page().shelves).toEqual(["in", "out", "out"]);
+    page().press("actions");
+    expect(stand.stored.get("dead-redux:shelves")).toBe("");
+    // The round trip on a phone leaves a desktop's screen as it was: every shelf out.
+    stand.narrow = false;
+    expect(page().shelves).toEqual(["out", "out", "out"]);
   });
 
-  it("put a shelf away on a desktop, as before, and bring it back as a choice", () => {
+  it("put a shelf away on a desktop, as before, and bring it back, which forgets the choice and leaves a phone's screen as it was", () => {
     stand.narrow = false;
     page("");
     page().press("actions");
     expect(stand.stored.get("dead-redux:shelves")).toBe("actions");
     expect(page().shelves).toEqual(["out", "in", "out"]);
     page().press("actions");
-    expect(stand.stored.get("dead-redux:shelves")).toBe("actions:out");
+    expect(stand.stored.get("dead-redux:shelves")).toBe("");
+    page().press("player");
+    expect(stand.stored.get("dead-redux:shelves")).toBe("player");
+    page().press("player");
+    expect(stand.stored.get("dead-redux:shelves")).toBe("");
+    stand.narrow = true;
+    expect(page().shelves).toEqual(["in", "in", "out"]);
   });
 
-  it("open the card from its strip and fold it again by the one control, the choice kept for the next load and marked on <main> for the world", () => {
+  it("keep a choice made on one screen for the other where it is not that screen's own: a desktop's title put away is away on a phone, and brought back there it is forgotten", () => {
+    stand.narrow = false;
+    page("");
+    page().press("title");
+    expect(stand.stored.get("dead-redux:shelves")).toBe("title");
+    stand.narrow = true;
+    expect(page().shelves).toEqual(["in", "in", "out"]);
+    page().press("title");
+    expect(stand.stored.get("dead-redux:shelves")).toBe("title:out");
+    page().press("title");
+    expect(stand.stored.get("dead-redux:shelves")).toBe("");
+  });
+
+  it("put the buttons away during a ride as a choice, and forget it once they are brought back", () => {
+    stand.ride = { riding: true, settled: false, sleepEndsAt: null };
+    page("");
+    page().press("actions");
+    expect(stand.stored.get("dead-redux:shelves")).toBe("actions");
+    expect(page().shelves).toEqual(["in", "in", "out"]);
+    page().press("actions");
+    expect(stand.stored.get("dead-redux:shelves")).toBe("");
+  });
+
+  it("open the card from its strip and fold it again by the one control, the open card kept for the next load and marked on <main> for the world, and the folded one forgotten", () => {
     page("");
     page().card!.onCard(true);
     expect(stand.stored.get("dead-redux:shelves")).toBe("card:out");
     const open = page();
     expect([open.plate?.props["data-card"], open.card?.open, open.main.props["data-shelves"]]).toEqual(["out", true, "card:out"]);
     open.card!.onCard(false);
+    expect(stand.stored.get("dead-redux:shelves")).toBe("");
     const folded = page();
-    expect([folded.plate?.props["data-card"], folded.card?.open, folded.main.props["data-shelves"]]).toEqual(["in", false, "card"]);
+    expect([folded.plate?.props["data-card"], folded.card?.open, folded.main.props["data-shelves"]]).toEqual(["in", false, undefined]);
+  });
+
+  it("store nothing for the card on a desktop, whose card is always whole, so a phone's stays folded", () => {
+    stand.narrow = false;
+    page("").card!.onCard(true);
+    expect(stand.stored.get("dead-redux:shelves")).toBe("");
+    page("card").card!.onCard(true);
+    expect(stand.stored.get("dead-redux:shelves")).toBe("");
+  });
+});
+
+describe("where storage refuses a write", () => {
+  it("still moves each part a press moves, for the page's life", async () => {
+    const blocked = () => {
+      throw new Error("blocked");
+    };
+    vi.stubGlobal("localStorage", { getItem: blocked, setItem: blocked });
+    // The page keeps the choices it could not store in shelves.ts, so it is loaded afresh.
+    vi.resetModules();
+    const { WorldHome: home } = await import("../../components/world/WorldHome");
+    page("", { home }).press("title");
+    expect(page("", { home }).shelves).toEqual(["out", "in", "out"]);
+    page("", { home }).card!.onCard(true);
+    const open = page("", { home });
+    expect([open.shelves, open.plate?.props["data-card"], open.main.props["data-shelves"]]).toEqual([["out", "in", "out"], "out", "title:out,card:out"]);
+    open.press("title");
+    expect(page("", { home }).shelves).toEqual(["in", "in", "out"]);
+    expect(new Set(cookies)).toEqual(new Set(["dead-redux-shelves=; path=/; max-age=0; SameSite=Lax"]));
+  });
+});
+
+describe("focus, as the card folds", () => {
+  // The plate and what has focus: a control the fold hides, and the strip's own control.
+  const control = { dataset: { action: "card" }, focus: vi.fn() };
+  const hidden = { dataset: { action: "next" }, focus: vi.fn() };
+  const plate = { contains: (el: unknown) => el === control || el === hidden, querySelector: () => control };
+  const run = (at: ReturnType<typeof page>) => {
+    control.focus.mockClear();
+    vi.stubGlobal("document", { getElementById: (id: string) => (id === CARD_ID ? plate : null), activeElement: hidden });
+    for (const effect of at.layout) effect.run();
+    return control.focus.mock.calls.length;
+  };
+
+  it("moves to the strip's control where the card stands folded, and again each time it folds", () => {
+    const at = page("");
+    expect(at.layout.map((effect) => effect.deps)).toEqual([["in"]]);
+    expect(run(at)).toBe(1);
+  });
+
+  it("stays where it is while the card is whole", () => {
+    expect(run(page("card:out"))).toBe(0);
+    stand.narrow = false;
+    expect(run(page(""))).toBe(0);
   });
 });

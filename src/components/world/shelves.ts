@@ -76,16 +76,23 @@ export function choiceOf(stored: string, part: Part): Choice | null {
   return choices(stored).get(part) ?? null;
 }
 
-/** `stored` with a part put in (`put`: a shelf away, the card folded) or brought out, and the other parts' choices as they were. */
-export function withShelf(stored: string, part: Part, put: boolean): string {
-  return written(choices(stored).set(part, put ? "in" : "out"));
+/**
+ * `stored` with a part's choice made (`choice`: "in" for a shelf away or the card folded, "out" for one brought out or the card open)
+ * or forgotten (null), and the other parts' choices as they were.
+ */
+export function withChoice(stored: string, part: Part, choice: Choice | null): string {
+  const made = choices(stored);
+  if (choice) made.set(part, choice);
+  else made.delete(part);
+  return written(made);
 }
 
 /**
  * Where a shelf stands: as the visitor chose, and else out, but for the title and the buttons on a phone (`narrow`), which stand away
  * until the visitor brings them out, unless `keepOut` says the page needs them out: in the still, which has no world to give the
- * screen to, and for the title while the chip under it names the new day. Where the width is not known yet (`narrow` null), a shelf a
- * phone puts away is "narrow-in", which the stylesheet puts away on a phone and leaves out wider.
+ * screen to; for the title while the chip under it names the new day; and for the buttons while the visitor rides, since the ride's
+ * sleep timer and Leave stand under them. Where the width is not known yet (`narrow` null), a shelf a phone puts away is "narrow-in",
+ * which the stylesheet puts away on a phone and leaves out wider.
  */
 export function placeOf(stored: string, shelf: Shelf, narrow: boolean | null, keepOut = false): Place {
   const choice = choiceOf(stored, shelf);
@@ -104,13 +111,32 @@ export function cardPlace(stored: string, narrow: boolean | null, still: boolean
   return narrow ? "in" : "narrow-in";
 }
 
-/** The visitor's choices: none by default, and none whenever storage cannot be read. A string, so useSyncExternalStore can compare it. */
-export function storedShelves(): string {
+/** Where a place stands on this screen now: "narrow-in" is in on a phone and out on anything wider. */
+export function placeNow(place: Place): Choice {
+  return place === "narrow-in" ? (narrowNow() ? "in" : "out") : place;
+}
+
+/**
+ * The choices this page made and could not store, where this browser's storage refuses a write (site data blocked): kept here for
+ * the page's life, so a press still moves its part, and null once a write goes through or another tab stores a choice.
+ */
+let unsaved: string | null = null;
+
+/** What storage holds: no choice where nothing is stored, and none whenever storage cannot be read. */
+function inStorage(): string {
   try {
     return parseShelves(localStorage.getItem(SHELVES_STORAGE));
   } catch {
     return "";
   }
+}
+
+/**
+ * The visitor's choices: what storage holds, or the ones this page could not store. None by default. A string, so
+ * useSyncExternalStore can compare it.
+ */
+export function storedShelves(): string {
+  return unsaved ?? inStorage();
 }
 
 /** Writes the cookie to match `stored`, on every path, for a year; with no choice made it is cleared. */
@@ -123,17 +149,31 @@ function writeCookie(stored: string): void {
 }
 
 /**
- * Puts a part in or brings it out, as the visitor chose, and tells this tab's listeners. Storage is what this browser goes by, and the
- * cookie is written to match what it now holds, so where storage cannot be written the cookie names no choice either.
+ * Makes a part's choice, or forgets it (null), and tells this tab's listeners. Storage is what this browser goes by, and the cookie is
+ * written to match what it holds, so where storage cannot be written the cookie names no choice either: the page keeps the choices
+ * itself until it is left (`unsaved`), and the next load stands each part where its screen puts it.
  */
-export function setShelf(part: Part, put: boolean): void {
+export function setChoice(part: Part, choice: Choice | null): void {
+  const next = withChoice(storedShelves(), part, choice);
   try {
-    localStorage.setItem(SHELVES_STORAGE, withShelf(storedShelves(), part, put));
+    localStorage.setItem(SHELVES_STORAGE, next);
+    unsaved = null;
   } catch {
-    // storage unavailable: each part stays where its screen puts it
+    unsaved = next;
   }
-  writeCookie(storedShelves());
+  writeCookie(inStorage());
   document.dispatchEvent(new Event(SHELVES_EVENT));
+}
+
+/**
+ * A press on a part's control: the part goes `to` the place the visitor chose. Where that is the place the screen gives it with no
+ * choice made (`screenDefault`, placeOf's or cardPlace's for nothing stored), its choice is forgotten, so each width keeps its own
+ * default: a phone visitor who brings the title out and puts it away again leaves a desktop's title out, and one who puts the title
+ * away and brings it back on a phone on its side, which has a desktop's screen, leaves it away upright. A press away from the default
+ * is kept.
+ */
+export function choose(part: Part, to: Choice, screenDefault: Place): void {
+  setChoice(part, to === placeNow(screenDefault) ? null : to);
 }
 
 /**
@@ -144,18 +184,39 @@ export function setShelf(part: Part, put: boolean): void {
  * script's cookie at that (Safari): it would otherwise be dropped a week after the last press on a tab, however often the visitor came.
  */
 export function matchShelvesCookie(sent: string): void {
-  const stored = storedShelves();
+  const stored = inStorage();
   if (stored !== sent || stored) writeCookie(stored);
 }
 
-/** Subscribes to the parts' moves, from this tab or another, for useSyncExternalStore. */
+/**
+ * Subscribes to the parts' moves, from this tab or another, for useSyncExternalStore. Another tab's move is in storage, which then
+ * stands over any choice this page could not store.
+ */
 export function subscribeShelves(onChange: () => void): () => void {
-  window.addEventListener("storage", onChange);
+  const fromStorage = () => {
+    unsaved = null;
+    onChange();
+  };
+  window.addEventListener("storage", fromStorage);
   document.addEventListener(SHELVES_EVENT, onChange);
   return () => {
-    window.removeEventListener("storage", onChange);
+    window.removeEventListener("storage", fromStorage);
     document.removeEventListener(SHELVES_EVENT, onChange);
   };
+}
+
+/**
+ * Once the card has folded into its strip, as it does when a phone on its side turns upright: focus on a control the fold hid (the
+ * skips, Details and what it holds, the seek slider, Try again) would fall to the page's body, so it moves to the strip's own control,
+ * which opens the card again. Focus anywhere else, or on the play disc or that control, stays where it is. Run as the fold is drawn
+ * into the page and before the browser paints it, while the hidden control still has focus.
+ */
+export function refocusStrip(plateId: string): void {
+  const plate = document.getElementById(plateId);
+  const control = plate?.querySelector<HTMLElement>("[data-action='card']");
+  const active = document.activeElement as HTMLElement | null;
+  if (!plate || !control || !active || active === control || !plate.contains(active) || active.dataset.action === "play") return;
+  control.focus();
 }
 
 /** Whether the screen is a phone's (NARROW); false where the browser cannot say. */

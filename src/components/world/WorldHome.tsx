@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { DerivedSets, ShowSummary, Source, Track } from "@/lib/types";
 import { formatDate, formatDuration, formatRating } from "@/lib/format";
 import { flatten } from "@/lib/queue";
@@ -12,7 +12,7 @@ import { keyBelongsToControl, lettersActive, setSingleKey, singleKeyOn, subscrib
 import { useEventListener } from "@/components/player/useEventListener";
 import { worldData } from "./data";
 import { firstPersonOn, setFirstPerson, subscribeView } from "./view";
-import { cardPlace, matchShelvesCookie, narrowNow, placeOf, setShelf, storedShelves, subscribeNarrow, subscribeShelves, type Place, type Shelf } from "./shelves";
+import { cardPlace, choose, matchShelvesCookie, narrowNow, placeNow, placeOf, refocusStrip, storedShelves, subscribeNarrow, subscribeShelves, type Place, type Shelf } from "./shelves";
 import { NoRecording } from "./NoRecording";
 import { soundLabel } from "@/lib/sound";
 import { createRide, eachSecond, idleMs, RIDE_NAME, sleepLabel, sleepLeft, sleepUnitMs, type Ride } from "./ride";
@@ -132,12 +132,13 @@ const shelfId = (shelf: Shelf) => `shelf-${shelf}`;
 /* A shelf's tab: it stays at its edge of the screen, puts its shelf away past that edge and brings it back. The chevron points the
    way the shelf will go (the stylesheet turns it). Its label names the shelf and never changes: aria-expanded says whether the shelf
    is out, so a reader hears the state once. A shelf whose place waits on the screen's width ("narrow-in", shelves.ts) is drawn as out,
-   as a desktop has it, and the stylesheet puts it away on a phone, its chevron with it, until the page has hydrated and knows. */
-function ShelfTab({ shelf, side, label, place, className = "" }: { shelf: Shelf; side: "left" | "right"; label: string; place: Place; className?: string }) {
-  const away = place === "in";
+   as a desktop has it, and the stylesheet puts it away on a phone, its chevron with it, until the page has hydrated and knows; until
+   then the tab says nothing of its state, which the server cannot know. A press takes the shelf to its other place, and forgets the
+   choice where that is the screen's own (`screenDefault`, shelves.ts choose). */
+function ShelfTab({ shelf, side, label, place, screenDefault, className = "" }: { shelf: Shelf; side: "left" | "right"; label: string; place: Place; screenDefault: Place; className?: string }) {
   return (
-    <button type="button" data-action="shelf" data-shelf-tab={shelf} data-side={side} aria-expanded={!away} aria-controls={shelfId(shelf)} aria-label={label}
-      onClick={() => setShelf(shelf, place === "out")} className={`plate shelf-tab h-11 w-11 shrink-0 flex items-center justify-center text-muted hover:text-ink ${className}`}>
+    <button type="button" data-action="shelf" data-shelf-tab={shelf} data-side={side} aria-expanded={place === "narrow-in" ? undefined : place === "out"} aria-controls={shelfId(shelf)} aria-label={label}
+      onClick={() => choose(shelf, placeNow(place) === "in" ? "out" : "in", screenDefault)} className={`plate shelf-tab h-11 w-11 shrink-0 flex items-center justify-center text-muted hover:text-ink ${className}`}>
       <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M14 6l-6 6 6 6" /></svg>
     </button>
   );
@@ -217,12 +218,20 @@ export function WorldHome({ show, featuredDate, today, renderedAt, pastPick, bes
   useEffect(() => ride.refocus(), [ride, settled]);
   /* The next show: the new day's once the site's day has turned, or a past pick once this show is over. */
   const next = useNextShow({ today, renderedAt, pastPick, fakeNow, riding, sleepEndsAt, over, onCarry: ride.arrive });
-  /* Where each shelf and the card stand. A phone keeps the title and the buttons away and the card folded until the visitor brings
-     them out, so the world has the screen; but not in the still, which has no world, nor the title while its chip names the new day. */
-  const titlePlace = placeOf(stored, "title", narrow, fallback || next?.kind === "day");
-  const actionsPlace = placeOf(stored, "actions", narrow, fallback);
+  /* Where each shelf and the card stand, and where each stands with no choice made (a press that takes it there forgets the choice).
+     A phone keeps the title and the buttons away and the card folded until the visitor brings them out, so the world has the screen;
+     but not in the still, which has no world, nor the title while its chip names the new day, nor the buttons while the visitor rides,
+     since the ride's sleep timer and Leave stand under them: a ride started by B or F, or one carried over from the page before and
+     woken, finds them there. */
+  const titleKeep = fallback || next?.kind === "day", actionsKeep = fallback || riding;
+  const titlePlace = placeOf(stored, "title", narrow, titleKeep);
+  const actionsPlace = placeOf(stored, "actions", narrow, actionsKeep);
   const playerPlace = placeOf(stored, "player", narrow);
   const card = cardPlace(stored, narrow, fallback);
+  /* Where a phone folds the card, focus on a control the fold hides moves to the strip's own control (shelves.ts refocusStrip). */
+  useLayoutEffect(() => {
+    if (card === "in") refocusStrip(CARD_ID);
+  }, [card]);
   const [stats, setStats] = useState<string | null>(null);
 
   /* Load the world once. A plain script element keeps the module out of the bundler. If the script errors,
@@ -259,8 +268,10 @@ export function WorldHome({ show, featuredDate, today, renderedAt, pastPick, bes
   const hint = worldStatus === "loading" ? "Loading the island…" : worldStatus === "fallback" ? "Press play to start the show"
     : tier === "phone" ? "Touch to start the show" : tier === "tv" ? "Press a key to start the show" : "Move to start the show";
   const archiveUrl = bestSource ? `https://archive.org/details/${bestSource.upstreamIdentifier}` : "";
-  /* The show has a recording to play, so the page has a player. */
+  /* The show has a recording to play, so the page has a player. Its card folds into the strip, with the strip's control, only where it
+     has one and stands folded: never on a page with no recording, which shows its own plate, nor in the still, nor in a settled ride. */
   const playable = bestSource !== null && tracks.length > 0;
+  const strip = playable && !settled && card !== "out";
   const relisten = `https://relisten.net/grateful-dead/${show.date.replace(/-/g, "/")}`;
 
   return (
@@ -278,7 +289,7 @@ export function WorldHome({ show, featuredDate, today, renderedAt, pastPick, bes
           {/* The title plate and, once the site's day has turned, the chip under it, in one column. On a phone the column ends 8 px
               before the icon column (which starts 64 px from the right edge), so its lines wrap before the column. */}
           <div data-hud="top" data-shelf={titlePlace} data-side="left" className="hud shelf left-6 top-6 max-sm:left-3 max-sm:top-3 max-sm:right-[72px] flex items-start gap-2">
-            <ShelfTab shelf="title" side="left" label="The show's title" place={titlePlace} />
+            <ShelfTab shelf="title" side="left" label="The show's title" place={titlePlace} screenDefault={placeOf("", "title", narrow, titleKeep)} />
             <div id={shelfId("title")} className="shelf-body min-w-0 max-sm:flex-1 flex flex-col items-start max-sm:items-stretch gap-2">
             <div className="plate">
               <p className="t-tag text-muted">Dead Redux</p>
@@ -313,7 +324,7 @@ export function WorldHome({ show, featuredDate, today, renderedAt, pastPick, bes
             </div>
             {riding && <RideRow ride={ride} sleepEndsAt={sleepEndsAt} unit={sleepUnit} settled={false} />}
             </div>
-            <ShelfTab shelf="actions" side="right" label="The page's buttons" place={actionsPlace} className="max-sm:order-first" />
+            <ShelfTab shelf="actions" side="right" label="The page's buttons" place={actionsPlace} screenDefault={placeOf("", "actions", narrow, actionsKeep)} className="max-sm:order-first" />
           </div>
         </>
       )}
@@ -326,8 +337,9 @@ export function WorldHome({ show, featuredDate, today, renderedAt, pastPick, bes
 
       {/* Bottom-right on a desktop, so the bears at the trailhead stay in view; full width above the stick on a phone, a plate higher
           while the hint shows. The wrapper and the plate stay mounted in every mode, so the player keeps playing; its shelf's tab stands
-          at the corner beside it. On a phone the plate's card folds into its strip of one line, which needs no tab: there the tab
-          shows with the whole card, as it stands on a desktop, and while the player is away, to bring it back. */}
+          at the corner beside it. On a phone the plate's card folds into its strip of one line, which needs no tab: there the tab is
+          hidden beside the strip, and shows with the whole card, as it stands on a desktop, while the player is away, to bring it back,
+          and wherever there is no strip (`strip`), as beside a page's plate with no recording. */}
       <div data-shelf={settled ? "out" : playerPlace} data-side="right"
         className={settled ? "hud left-16 bottom-12" : `hud shelf right-6 bottom-6 flex items-end gap-2 max-sm:left-3 max-sm:right-3 ${hinting ? "max-sm:bottom-[212px]" : "max-sm:bottom-[160px]"}`}>
         {/* The stack itself, which the shelf puts away; it stays mounted there, so the show plays on. The Details panel is positioned
@@ -346,7 +358,7 @@ export function WorldHome({ show, featuredDate, today, renderedAt, pastPick, bes
         <div id={playable ? CARD_ID : undefined} data-card={playable && !settled ? card : undefined} className={settled ? "plate" : "plate w-[360px] max-sm:w-auto"}>
           {playable ? (
             <Player tracks={tracks} sets={sets} featuredDate={featuredDate} showDate={show.date} venue={show.venue} archiveUrl={archiveUrl} settled={settled} startAt={startAt}
-              cardOpen={fallback ? null : card === "out"} onCard={(open) => setShelf("card", !open)}>
+              cardOpen={fallback ? null : card === "out"} onCard={(open) => choose("card", open ? "out" : "in", cardPlace("", narrow, fallback))}>
               <DetailsPanel source={bestSource} show={show} tracks={tracks} tourName={tourName} routing={routing} world={worldStatus} archiveUrl={archiveUrl} singleKey={singleKey} first={first} />
             </Player>
           ) : (
@@ -354,7 +366,7 @@ export function WorldHome({ show, featuredDate, today, renderedAt, pastPick, bes
           )}
         </div>
         </div>
-        {!settled && <ShelfTab shelf="player" side="right" label="The player" place={playerPlace} className={card !== "out" && playerPlace !== "in" ? "max-sm:hidden" : ""} />}
+        {!settled && <ShelfTab shelf="player" side="right" label="The player" place={playerPlace} screenDefault={placeOf("", "player", narrow)} className={strip && playerPlace !== "in" ? "max-sm:hidden" : ""} />}
       </div>
 
       {/* The stick: a thumb on it walks and turns (public/world/input.js). It stays mounted in a settled ride and in the still, only
