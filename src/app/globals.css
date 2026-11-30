@@ -85,8 +85,9 @@ body { background-color: var(--page); color: var(--ink); }
 }
 /* The now-plate's card folded into its strip on a phone (shelves.ts cardPlace, Transport.tsx): one line of the play disc, the song,
    the time and the card's control, which opens the rest. The controls' row lends the line its disc, the time and the control; the
-   track line, the skips, Details, a failed track's sentence and the seek slider wait in the card. The song gives way first, down to
-   4.5rem, and then the time, each to an ellipsis. The control's chevron points up while the card is folded and down once it is open. */
+   track line, the skips, Details, a failed track's sentence and the seek slider wait in the card. The time, or the sentence that
+   stands for it, is always whole; the song gives way to it, as far as it must, to an ellipsis. The control's chevron points up while
+   the card is folded and down once it is open. */
 .strip-time { display: none; }
 .card-toggle svg { transition: transform 200ms ease-out; }
 .card-toggle[aria-expanded="true"] svg { transform: rotate(180deg); }
@@ -96,8 +97,8 @@ body { background-color: var(--page); color: var(--ink); }
   .plate:is([data-card="in"], [data-card="narrow-in"]) > .card-row { display: contents; }
   .plate:is([data-card="in"], [data-card="narrow-in"]) > .card-row > :not([data-action="play"], .strip-time, .card-toggle) { display: none; }
   .plate:is([data-card="in"], [data-card="narrow-in"]) [data-action="play"] { order: 1; flex: none; }
-  .plate:is([data-card="in"], [data-card="narrow-in"]) > .card-title { order: 2; flex: 1 1000 auto; min-width: 4.5rem; margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .plate:is([data-card="in"], [data-card="narrow-in"]) .strip-time { display: block; order: 3; flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .plate:is([data-card="in"], [data-card="narrow-in"]) > .card-title { order: 2; flex: 1 1 auto; min-width: 0; margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .plate:is([data-card="in"], [data-card="narrow-in"]) .strip-time { display: block; order: 3; flex: none; white-space: nowrap; }
   .plate:is([data-card="in"], [data-card="narrow-in"]) .card-toggle { order: 4; margin-left: 0; }
 }
 /* The chip that names the next show fades in; a reduced-motion visitor sees it at once (the rule below turns animations off). */

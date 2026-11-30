@@ -662,11 +662,11 @@ describe("the stylesheet", () => {
     expect(rule(strip, `${FOLDED} > :is(.card-line, .card-failed, .seek)`)).toBe("display: none;");
     expect(rule(strip, `${FOLDED} > .card-row`)).toBe("display: contents;");
     expect(rule(strip, `${FOLDED} > .card-row > :not([data-action="play"], .strip-time, .card-toggle)`)).toBe("display: none;");
-    // On one line: the play disc first and fixed, then the title, which gives way first, down to 4.5 rem, then the time, each cut
-    // with an ellipsis, then the card's control.
+    // On one line: the play disc first and fixed, then the title, which takes what is left and gives way to an ellipsis, as far as it
+    // must, then the time or its sentence, whole on one line however long, and never cut, then the card's control.
     expect(rule(strip, `${FOLDED} [data-action="play"]`)).toBe("order: 1; flex: none;");
-    expect(rule(strip, `${FOLDED} > .card-title`)).toBe("order: 2; flex: 1 1000 auto; min-width: 4.5rem; margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;");
-    expect(rule(strip, `${FOLDED} .strip-time`)).toBe("display: block; order: 3; flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis;");
+    expect(rule(strip, `${FOLDED} > .card-title`)).toBe("order: 2; flex: 1 1 auto; min-width: 0; margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;");
+    expect(rule(strip, `${FOLDED} .strip-time`)).toBe("display: block; order: 3; flex: none; white-space: nowrap;");
     expect(rule(strip, `${FOLDED} .card-toggle`)).toBe("order: 4; margin-left: 0;");
     // The strip's time shows only in the strip, and the card's control turns its chevron down once the card is open.
     expect(rule(css, ".strip-time")).toBe("display: none;");
