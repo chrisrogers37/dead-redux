@@ -206,17 +206,19 @@ export function subscribeShelves(onChange: () => void): () => void {
 }
 
 /**
- * Once the card has folded into its strip, as it does when a phone on its side turns upright: focus on a control the fold hid (the
- * skips, Details and what it holds, the seek slider, Try again) would fall to the page's body, so it moves to the strip's own control,
- * which opens the card again. Focus anywhere else, or on the play disc or that control, stays where it is. Run as the fold is drawn
- * into the page and before the browser paints it, while the hidden control still has focus.
+ * Once a part has folded away, as a shelf does where its screen puts it away (a phone on its side turned upright, or a ride over on a
+ * phone) and the card into its strip: focus on a control the fold hid would fall to the page's body, so it moves to the part's own
+ * control (`control`, a selector), the shelf's tab or the strip's control, which brings the part back. The part is the element
+ * `regionId` names. Focus anywhere else, on that control, or on one the fold leaves on the screen (`stays`, by data-action: the
+ * strip's play disc), stays where it is. Run as the fold is drawn into the page and before the browser paints it, while the hidden
+ * control still has focus.
  */
-export function refocusStrip(plateId: string): void {
-  const plate = document.getElementById(plateId);
-  const control = plate?.querySelector<HTMLElement>("[data-action='card']");
+export function refocusFolded(regionId: string, control: string, stays: readonly string[] = []): void {
+  const region = document.getElementById(regionId);
+  const to = document.querySelector<HTMLElement>(control);
   const active = document.activeElement as HTMLElement | null;
-  if (!plate || !control || !active || active === control || !plate.contains(active) || active.dataset.action === "play") return;
-  control.focus();
+  if (!region || !to || !active || active === to || !region.contains(active) || stays.includes(active.dataset.action ?? "")) return;
+  to.focus({ preventScroll: true });
 }
 
 /** Whether the screen is a phone's (NARROW); false where the browser cannot say. */

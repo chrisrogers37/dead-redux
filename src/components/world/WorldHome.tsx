@@ -12,7 +12,7 @@ import { keyBelongsToControl, lettersActive, setSingleKey, singleKeyOn, subscrib
 import { useEventListener } from "@/components/player/useEventListener";
 import { worldData } from "./data";
 import { firstPersonOn, setFirstPerson, subscribeView } from "./view";
-import { cardPlace, choose, matchShelvesCookie, narrowNow, placeNow, placeOf, refocusStrip, storedShelves, subscribeNarrow, subscribeShelves, type Place, type Shelf } from "./shelves";
+import { cardPlace, choose, matchShelvesCookie, narrowNow, placeNow, placeOf, refocusFolded, storedShelves, subscribeNarrow, subscribeShelves, type Place, type Shelf } from "./shelves";
 import { NoRecording } from "./NoRecording";
 import { soundLabel } from "@/lib/sound";
 import { createRide, eachSecond, idleMs, RIDE_NAME, sleepLabel, sleepLeft, sleepUnitMs, type Ride } from "./ride";
@@ -228,10 +228,15 @@ export function WorldHome({ show, featuredDate, today, renderedAt, pastPick, bes
   const actionsPlace = placeOf(stored, "actions", narrow, actionsKeep);
   const playerPlace = placeOf(stored, "player", narrow);
   const card = cardPlace(stored, narrow, fallback);
-  /* Where a phone folds the card, focus on a control the fold hides moves to the strip's own control (shelves.ts refocusStrip). */
+  /* Where a part folds away with focus on a control it hides, focus moves to the part's own control: a shelf's to its tab, the card's
+     to the strip's control, which the play disc keeps beside it (shelves.ts refocusFolded). The shelves go first: with the player's
+     shelf away, the strip's control is hidden too. */
   useLayoutEffect(() => {
-    if (card === "in") refocusStrip(CARD_ID);
-  }, [card]);
+    for (const [shelf, place] of [["title", titlePlace], ["actions", actionsPlace], ["player", playerPlace]] as const) {
+      if (place === "in") refocusFolded(shelfId(shelf), `[data-shelf-tab="${shelf}"]`);
+    }
+    if (card === "in") refocusFolded(CARD_ID, '[data-action="card"]', ["play"]);
+  }, [titlePlace, actionsPlace, playerPlace, card]);
   const [stats, setStats] = useState<string | null>(null);
 
   /* Load the world once. A plain script element keeps the module out of the bundler. If the script errors,

@@ -267,6 +267,14 @@ describe("the tabs and the card's control, pressed", () => {
     expect(stand.stored.get("dead-redux:shelves")).toBe("");
   });
 
+  it("put the player away on a phone by its tab beside the open card as a choice, and forget it once it is brought back", () => {
+    page("card:out").press("player");
+    expect(stand.stored.get("dead-redux:shelves")).toBe("player,card:out");
+    expect(page().shelves).toEqual(["in", "in", "in"]);
+    page().press("player");
+    expect(stand.stored.get("dead-redux:shelves")).toBe("card:out");
+  });
+
   it("put the title away under the new day's chip as a choice, and forget it once it is brought back", () => {
     stand.next = { kind: "day", href: "/", line: "A new show is up for January 1.", carryOver: () => {} };
     page("");
@@ -319,27 +327,73 @@ describe("where storage refuses a write", () => {
   });
 });
 
-describe("focus, as the card folds", () => {
-  // The plate and what has focus: a control the fold hides, and the strip's own control.
-  const control = { dataset: { action: "card" }, focus: vi.fn() };
-  const hidden = { dataset: { action: "next" }, focus: vi.fn() };
-  const plate = { contains: (el: unknown) => el === control || el === hidden, querySelector: () => control };
-  const run = (at: ReturnType<typeof page>) => {
-    control.focus.mockClear();
-    vi.stubGlobal("document", { getElementById: (id: string) => (id === CARD_ID ? plate : null), activeElement: hidden });
+describe("focus, as a part folds away", () => {
+  // The parts as the page has them, each with what is on it: the shelves' bodies with a control each, the plate with the play disc,
+  // the strip's control and a control the fold hides; the tabs; and the control with focus. The strip's control is on the player's
+  // shelf, so its body holds it too.
+  type El = { name: string; dataset: Record<string, string>; focus: () => void };
+  const focused: string[] = [];
+  let active: El | null = null;
+  const el = (name: string, action = ""): El => {
+    const made: El = { name, dataset: action ? { action } : {}, focus: () => {
+      focused.push(name);
+      active = made;
+    } };
+    return made;
+  };
+  const controls = {
+    share: el("share", "share"), title: el("venue"), next: el("next", "next"), play: el("play", "play"), card: el("card", "card"),
+    titleTab: el("title tab", "shelf"), actionsTab: el("actions tab", "shelf"), playerTab: el("player tab", "shelf"),
+  };
+  const regions: Record<string, El[]> = {
+    "shelf-title": [controls.title], "shelf-actions": [controls.share], "shelf-player": [controls.next, controls.play, controls.card], [CARD_ID]: [controls.next, controls.play, controls.card],
+  };
+  const tabs: Record<string, El> = { '[data-shelf-tab="title"]': controls.titleTab, '[data-shelf-tab="actions"]': controls.actionsTab, '[data-shelf-tab="player"]': controls.playerTab, '[data-action="card"]': controls.card };
+  // Runs the page's layout effects with focus on `from`, and says where focus went.
+  const run = (at: ReturnType<typeof page>, from: El) => {
+    focused.length = 0;
+    active = from;
+    vi.stubGlobal("document", {
+      getElementById: (id: string) => (regions[id] ? { contains: (child: unknown) => regions[id].includes(child as El) } : null),
+      querySelector: (selector: string) => tabs[selector] ?? null,
+      get activeElement() {
+        return active;
+      },
+    });
     for (const effect of at.layout) effect.run();
-    return control.focus.mock.calls.length;
+    return [...focused];
   };
 
-  it("moves to the strip's control where the card stands folded, and again each time it folds", () => {
-    const at = page("");
-    expect(at.layout.map((effect) => effect.deps)).toEqual([["in"]]);
-    expect(run(at)).toBe(1);
+  it("runs as any part's place changes", () => {
+    expect(page("").layout.map((effect) => effect.deps)).toEqual([["in", "in", "out", "in"]]);
+    stand.narrow = false;
+    expect(page("").layout.map((effect) => effect.deps)).toEqual([["out", "out", "out", "out"]]);
   });
 
-  it("stays where it is while the card is whole", () => {
-    expect(run(page("card:out"))).toBe(0);
+  it("moves from a control on the card that the fold hides to the strip's control, and stays on the play disc", () => {
+    expect(run(page(""), controls.next)).toEqual(["card"]);
+    expect(run(page(""), controls.play)).toEqual([]);
+    expect(run(page("card:out"), controls.next)).toEqual([]);
+  });
+
+  it("moves from a control on a shelf put away to the shelf's tab, as a phone turned upright puts away the title and the buttons", () => {
+    expect(run(page(""), controls.title)).toEqual(["title tab"]);
+    expect(run(page(""), controls.share)).toEqual(["actions tab"]);
+    // A desktop has them out, and a phone the visitor brought them out on: focus stays.
+    expect(run(page("title:out,actions:out"), controls.share)).toEqual([]);
     stand.narrow = false;
-    expect(run(page(""))).toBe(0);
+    expect(run(page(""), controls.title)).toEqual([]);
+  });
+
+  it("moves to the buttons' tab as a ride ends on a phone and the buttons fold, and stays while the ride keeps them out", () => {
+    stand.ride = { riding: true, settled: false, sleepEndsAt: null };
+    expect(run(page(""), controls.share)).toEqual([]);
+    stand.ride = { riding: false, settled: false, sleepEndsAt: null };
+    expect(run(page(""), controls.share)).toEqual(["actions tab"]);
+  });
+
+  it("moves from the player's shelf put away to its tab, and not to the strip's control, which is hidden with it", () => {
+    expect(run(page("player"), controls.card)).toEqual(["player tab"]);
+    expect(run(page("player"), controls.next)).toEqual(["player tab"]);
   });
 });

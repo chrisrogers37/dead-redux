@@ -4,7 +4,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
-  cardPlace, choiceOf, choose, matchShelvesCookie, NARROW, NARROW_AWAY, narrowNow, parseShelves, PARTS, placeNow, placeOf, refocusStrip, setChoice, SHELVES, SHELVES_COOKIE,
+  cardPlace, choiceOf, choose, matchShelvesCookie, NARROW, NARROW_AWAY, narrowNow, parseShelves, PARTS, placeNow, placeOf, refocusFolded, setChoice, SHELVES, SHELVES_COOKIE,
   shelvesFromCookie, storedShelves, subscribeNarrow, subscribeShelves, withChoice,
 } from "../../components/world/shelves";
 import { WorldHome } from "../../components/world/WorldHome";
@@ -417,37 +417,46 @@ describe("the stored choices", () => {
   });
 });
 
-describe("refocusStrip", () => {
-  // A stand-in for the now-plate and what has focus: the strip's control, the play disc, a control the fold hides, and one off the plate.
+describe("refocusFolded", () => {
+  // A stand-in for a part that has folded, the now-plate, and what may have focus: its own control (the strip's), the play disc the
+  // fold leaves beside it, a control the fold hides, and one off the plate.
   const control = { dataset: { action: "card" }, focus: vi.fn() };
   const play = { dataset: { action: "play" }, focus: vi.fn() };
   const hidden = { dataset: { action: "next" }, focus: vi.fn() };
+  const bare = { dataset: {}, focus: vi.fn() };
   const outside = { dataset: { action: "share" }, focus: vi.fn() };
-  const plate = { contains: (el: unknown) => el === control || el === play || el === hidden, querySelector: (selector: string) => (selector === "[data-action='card']" ? control : null) };
-  const focusOn = (active: unknown, found: unknown = plate) => {
+  const plate = { contains: (el: unknown) => el === control || el === play || el === hidden || el === bare };
+  const focusOn = (active: unknown, { region = plate as unknown, to = control as unknown, stays = ["play"] } = {}) => {
     control.focus.mockClear();
-    vi.stubGlobal("document", { getElementById: (id: string) => (id === "now-plate" ? found : null), activeElement: active });
-    refocusStrip("now-plate");
-    return control.focus.mock.calls.length;
+    vi.stubGlobal("document", {
+      getElementById: (id: string) => (id === "now-plate" ? region : null),
+      querySelector: (selector: string) => (selector === "[data-action='card']" ? to : null),
+      activeElement: active,
+    });
+    refocusFolded("now-plate", "[data-action='card']", stays);
+    return control.focus.mock.calls;
   };
   afterEach(() => {
     vi.unstubAllGlobals();
   });
 
-  it("moves focus from a control the fold hides to the strip's own control", () => {
-    expect(focusOn(hidden)).toBe(1);
+  it("moves focus from a control the fold hides to the part's own control, without scrolling to it", () => {
+    expect(focusOn(hidden)).toEqual([[{ preventScroll: true }]]);
+    expect(focusOn(bare)).toHaveLength(1);
   });
 
-  it("leaves focus on the play disc, on the strip's control, off the plate, or where there is none", () => {
-    expect(focusOn(play)).toBe(0);
-    expect(focusOn(control)).toBe(0);
-    expect(focusOn(outside)).toBe(0);
-    expect(focusOn(null)).toBe(0);
+  it("leaves focus on a control the fold leaves on the screen, on the part's own control, off the part, or where there is none", () => {
+    expect(focusOn(play)).toEqual([]);
+    expect(focusOn(control)).toEqual([]);
+    expect(focusOn(outside)).toEqual([]);
+    expect(focusOn(null)).toEqual([]);
+    // With nothing named to stay, the play disc is a control the fold hides like any other.
+    expect(focusOn(play, { stays: [] })).toHaveLength(1);
   });
 
-  it("does nothing where there is no plate, or no strip's control on it", () => {
-    expect(focusOn(hidden, null)).toBe(0);
-    expect(focusOn(hidden, { ...plate, querySelector: () => null })).toBe(0);
+  it("does nothing where there is no part, or no control of its own on the page", () => {
+    expect(focusOn(hidden, { region: null })).toEqual([]);
+    expect(focusOn(hidden, { to: null })).toEqual([]);
   });
 });
 
