@@ -7,7 +7,7 @@ import { corsAfterError, stateAfterError } from "@/lib/fallback";
 import { nextIndex, prevIndex, setName } from "@/lib/queue";
 import { Transport } from "./Transport";
 import { cueQueue } from "./cue";
-import { joinMoves } from "./join";
+import { claimJoin, joinMoves, notAllowed, refusalOf, showRefused, type JoinView } from "./join";
 import { keyBelongsToControl, lettersActive } from "./keys";
 import { useEventListener } from "./useEventListener";
 import { useFirstMove } from "./useFirstMove";
@@ -159,20 +159,32 @@ export function Player({ tracks, sets, featuredDate, showDate, venue, archiveUrl
     if (seconds > 0 || el.currentTime !== 0) el.currentTime = seconds;
   }
 
+  /** The view as a refused play() sets it (join.ts). */
+  const joinView: JoinView = {
+    setState,
+    setJoined,
+    clearNote: () => {
+      window.clearTimeout(eng.current.noteTimer);
+      setNote(null);
+    },
+  };
+
   /** A refusal without user activation shows as paused; an interrupted or unplayable play is followed by an element event that says what happened. */
   function refused(err: unknown) {
-    if (err instanceof DOMException && err.name === "NotAllowedError") {
-      eng.current.wantPlay = false;
-      setState("paused");
-    }
+    if (notAllowed(err)) showRefused(eng.current, joinView);
+  }
+
+  /** Plays the active element, and hands back play()'s promise for the caller to catch, never to await. */
+  function playActive() {
+    const el = activeEl();
+    if (!el) return;
+    eng.current.wantPlay = true;
+    return el.play();
   }
 
   /** Plays the active element. Its promise is caught, never awaited. */
   function play() {
-    const el = activeEl();
-    if (!el) return;
-    eng.current.wantPlay = true;
-    el.play().catch(refused);
+    playActive()?.catch(refused);
   }
 
   function pause() {
@@ -251,12 +263,11 @@ export function Player({ tracks, sets, featuredDate, showDate, venue, archiveUrl
 
   /**
    * Starts the show, synchronously inside the activating event's handler. Its first moves are joinMoves', in the order a phone's audio
-   * needs. Nothing here awaits.
+   * needs. Nothing here awaits. A refused play() undoes a join the first move made, and leaves any other paused (refusalOf).
    */
-  function join() {
+  function join(byFirstMove = false) {
     const g = eng.current;
-    if (g.joined) return;
-    g.joined = true;
+    if (!claimJoin(g)) return;
     /* A source that failed before the join loads again, with its retries to come. A working one keeps any position set before the
        join (the seek slider, J or L). */
     const failed = !!activeEl()?.error;
@@ -264,7 +275,7 @@ export function Player({ tracks, sets, featuredDate, showDate, venue, archiveUrl
     playbackSession();
     const at = startAt && fits(startAt, tracks.length) ? startAt : null;
     const from = at ?? readResume(featuredDate, tracks.length);
-    joinMoves(from, failed, { goTo, recue: () => cue(g.active, g.index, 0), play });
+    joinMoves(from, failed, { goTo, recue: () => cue(g.active, g.index, 0), play: playActive, refused: refusalOf(byFirstMove, g, joinView) });
     if (TWO_ELEMENTS) unlockIdle();
     setJoined(true);
     setState("loading");
@@ -538,7 +549,8 @@ export function Player({ tracks, sets, featuredDate, showDate, venue, archiveUrl
     if (Number.isInteger(e.detail?.index)) goTo(e.detail.index);
   });
 
-  /* Another control can start the show: a player:join dispatched synchronously inside its own activating handler joins, as the first move does. */
+  /* Another control can start the show: a player:join dispatched synchronously inside its own activating handler joins, as the play
+     button does. It is no first move, so a refused play() shows paused and the show stays joined (refusalOf). */
   useEventListener("document", "player:join", () => join());
 
   /* The ride's sleep timer stops the show. */
@@ -573,7 +585,8 @@ export function Player({ tracks, sets, featuredDate, showDate, venue, archiveUrl
     };
   }, []);
 
-  useFirstMove(() => join(), !joined);
+  /* The first move's join, the only one a refused play() undoes (refusalOf). */
+  useFirstMove(() => join(true), !joined);
   const playing = state === "playing";
   useWakeLock(playing || state === "stalled");
   useResume(featuredDate, playing, () => {

@@ -63,24 +63,35 @@ class FakeContext {
     upZ: param(),
   };
 
+  /* The ids of the elements routed into this context, one entry for each source made. */
+  routed: string[] = [];
+
   constructor() {
     made.push(this);
   }
 
+  /* Refused while `refusals` lasts, as a browser refuses a resume without user activation; else the context runs. */
   resume() {
+    if (refusals > 0) {
+      refusals -= 1;
+      return Promise.reject(new DOMException("resume() needs user activation", "NotAllowedError"));
+    }
     this.state = "running";
     return Promise.resolve();
   }
 
   addEventListener() {}
 
-  createMediaElementSource() {
+  createMediaElementSource(el: { id: string }) {
+    this.routed.push(el.id);
     return new FakeNode();
   }
 }
 
 /* Every context the page has made, in order. */
 let made: FakeContext[];
+/* How many resumes the next contexts refuse. */
+let refusals: number;
 
 /* The player's two audio elements, as the page mounts them before the world loads: with crossOrigin, and no metadata yet. */
 const element = (id: string) => ({ id, crossOrigin: "anonymous", readyState: 0, addEventListener() {} });
@@ -90,6 +101,7 @@ let main: { dataset: { joined?: string } };
 
 function stubPage() {
   made = [];
+  refusals = 0;
   main = { dataset: {} };
   const elements = new Map(["show-audio-a", "show-audio-b"].map((id) => [id, element(id)] as const));
   const listeners = new Map<string, Array<(e: Event) => void>>();
@@ -143,6 +155,25 @@ describe("startSound", () => {
     expect(made[0].state).toBe("running");
     document.dispatchEvent(new Event("player:start"));
     expect(made).toHaveLength(1);
+  });
+
+  it("makes one context and routes each element once however often the show starts, as a join the browser refused starts it again", async () => {
+    for (const id of ["show-audio-a", "show-audio-b"]) (document.getElementById(id) as unknown as { readyState: number }).readyState = 1;
+    refusals = 1;
+    const audio = await load();
+    audio.startSound(stage, false);
+    // The refused join's player:start: the context is made, its resume refused, and nothing routes while it does not run.
+    document.dispatchEvent(new Event("player:start"));
+    expect(made).toHaveLength(1);
+    expect(made[0].state).toBe("suspended");
+    expect(made[0].routed).toEqual([]);
+    // The next join's, and any after: the same context runs, and each element is routed into it once.
+    document.dispatchEvent(new Event("player:start"));
+    document.dispatchEvent(new Event("player:start"));
+    expect(made).toHaveLength(1);
+    expect(made[0].state).toBe("running");
+    expect(made[0].routed).toEqual(["show-audio-a", "show-audio-b"]);
+    expect(audio.soundStats().routed).toBe(2);
   });
 });
 
