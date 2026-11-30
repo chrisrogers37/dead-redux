@@ -164,7 +164,9 @@ describe("the recordings of the ride", () => {
 
   it("keep a ride that is not about settling awake through its recording six times over, and wait for nothing once its button is pressed", () => {
     for (const [device, name, path] of [["desktop", "ride", "/2026-10-20?idle=60"], ["desktop", "ride-straight", "/2026-10-20?at=3&t=42&idle=60"], ["phone", "ride", "/2026-10-20?idle=60"]]) {
-      expect(of(device, name), `${device}-${name}`).toEqual({ device, name, path, click: ONCE_READY, waitFor: PRESSED });
+      // A phone's button is on the shelf it keeps away at rest, which the shoot brings out first (hud.mjs).
+      const reach = device === "phone" ? { reach: "actions" } : {};
+      expect(of(device, name), `${device}-${name}`).toEqual({ device, name, path, ...reach, click: ONCE_READY, waitFor: PRESSED });
     }
     // Ten seconds of recording under a wait of a minute.
     expect(RECORD_MS * 6).toBe(60_000);

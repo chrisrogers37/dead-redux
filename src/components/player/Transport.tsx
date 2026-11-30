@@ -27,14 +27,25 @@ interface Props {
   /** Whether Details is open, which the player keeps: a ride that settles takes the controls away, and waking brings them back as they were. */
   detailsOpen: boolean;
   onDetails: (open: boolean) => void;
+  /**
+   * Whether the card is open, where a phone folds it into its strip (WorldHome.tsx marks the plate, and the stylesheet folds it): its
+   * control opens it and folds it again. Null, or left out, where the card never folds, as in the still.
+   */
+  cardOpen?: boolean | null;
+  onCard?: (open: boolean) => void;
   /** What Details holds. */
   children?: ReactNode;
 }
+
+/** The now-plate's id, which the card's control names as what it opens and folds. */
+export const CARD_ID = "now-plate";
 
 const PREVIOUS = "M6 5h2v14H6zM20 5v14L9 12z";
 const PLAY = "M8 5v14l11-7z";
 const PAUSE = "M6 5h4v14H6zM14 5h4v14h-4z";
 const NEXT = "M16 5h2v14h-2zM4 5v14l11-7z";
+/** The card's control: a chevron that points up, the way the card opens; the stylesheet turns it down once it is open. */
+const CHEVRON = "M6 15l6-6 6 6";
 
 /** A time on the now-plate: formatDuration's m:ss, and 0:00 where it gives nothing. */
 const clock = (s: number) => formatDuration(s) || "0:00";
@@ -81,11 +92,15 @@ export function Transport({
   onRetry,
   detailsOpen,
   onDetails,
+  cardOpen = null,
+  onCard,
   children,
 }: Props) {
   const max = Math.max(1, Math.round(duration));
   const value = Math.min(Math.max(0, Math.floor(position)), max);
   const line = status ?? <>{set && `${set} · `}{index + 1} of {count} · <span data-mask="time">{clock(position)} / {clock(duration)}</span></>;
+  // The strip has room for the sentence's head alone, up to its first " · ": "Show over", without the show's date after it.
+  const strip = status?.split(" · ")[0] ?? (failed ? "Could not play" : <span data-mask="time">{clock(position)} / {clock(duration)}</span>);
   /* The fill reaches the position, --p. At 0 the stylesheet's own 0% holds, so the first render writes no style attribute, which the
      Content-Security-Policy refuses; a later position goes through the element's style object, which it allows. */
   const seek = (
@@ -131,12 +146,12 @@ export function Transport({
   return (
     <>
       <Fragment key="awake">
-      <p className="t-tag text-muted">{line}</p>
-      <p className="t-now text-ink mt-1" aria-live="polite">
+      <p className="card-line t-tag text-muted">{line}</p>
+      <p className="card-title t-now text-ink mt-1" aria-live="polite">
         {liveTitle}
       </p>
       {failed && (
-        <div className="mt-2">
+        <div className="card-failed mt-2">
           <p className="t-row text-ink">Could not play this track.</p>
           <div className="flex items-center gap-4">
             <button type="button" data-action="retry" onClick={onRetry} className="t-row text-ink underline hover:text-accent inline-flex items-center min-h-11">
@@ -148,7 +163,11 @@ export function Transport({
           </div>
         </div>
       )}
-      <div className="mt-3 flex items-center gap-3">
+      {/* The controls' row. Where a phone folds the card, the stylesheet keeps of it only the play disc, the strip's time and the card's
+          control, on one line with the title: play, the song, the time, and the chevron that opens the rest. The strip's time is the
+          position, or the head of the sentence that stands in for it, and shows nowhere else. Open on a phone, the row closes up its
+          gaps for the card's control, so that at 360 px every button keeps its 44. */}
+      <div className={`card-row mt-3 flex items-center gap-3${cardOpen !== null ? " max-sm:gap-2" : ""}`}>
         <button
           type="button"
           data-action="prev"
@@ -186,6 +205,24 @@ export function Transport({
           <summary data-action="details" className="t-row text-muted cursor-pointer py-3">Details</summary>
           {children}
         </details>
+        {cardOpen !== null && (
+          <>
+            <p className="strip-time t-row text-muted whitespace-nowrap">{strip}</p>
+            <button
+              type="button"
+              data-action="card"
+              aria-expanded={cardOpen}
+              aria-controls={CARD_ID}
+              aria-label="The player's controls"
+              onClick={() => onCard?.(!cardOpen)}
+              className="card-toggle sm:hidden ml-auto w-11 h-11 shrink-0 text-muted hover:text-ink flex items-center justify-center"
+            >
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d={CHEVRON} />
+              </svg>
+            </button>
+          </>
+        )}
       </div>
       </Fragment>
       {seek}
