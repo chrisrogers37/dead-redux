@@ -1,12 +1,29 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { joinMoves, type JoinMoves } from "../../components/player/join";
+import {
+  claimJoin,
+  joinMoves,
+  refusalOf,
+  showRefused,
+  unjoin,
+  type JoinMoves,
+  type JoinState,
+  type JoinView,
+} from "../../components/player/join";
 import { listenForFirstMove } from "../../components/player/useFirstMove";
 
 // A reordered or awaited play() is silent on a phone while a desktop browser still plays, so the order of the join's moves is checked
 // here, not by listening. Its moves are the player's own, played by recorders, and the player:start event it dispatches on document,
 // which node does not have, played by a stand-in. All of them note themselves on one list, which is then the order they were made in;
-// every test reads it right after a call that is not awaited.
-type Call = ["goTo", number, number] | ["recue"] | ["play"] | ["undo"] | ["event", string];
+// every test reads it right after a call that is not awaited. The player's view, as a refusal sets it, notes itself there too.
+type Call =
+  | ["goTo", number, number]
+  | ["recue"]
+  | ["play"]
+  | ["refused"]
+  | ["event", string]
+  | ["setState", string]
+  | ["setJoined", boolean]
+  | ["clearNote"];
 
 let calls: Call[];
 
@@ -37,11 +54,24 @@ function recorders(play: () => Promise<void> | undefined = () => undefined): Joi
       calls.push(["play"]);
       return play();
     },
-    undo: () => {
-      calls.push(["undo"]);
+    refused: () => {
+      calls.push(["refused"]);
     },
   };
 }
+
+// The player's view (Player.tsx), played by recorders.
+const view: JoinView = {
+  setState: (state) => {
+    calls.push(["setState", state]);
+  },
+  setJoined: (joined) => {
+    calls.push(["setJoined", joined]);
+  },
+  clearNote: () => {
+    calls.push(["clearNote"]);
+  },
+};
 
 // What a browser's play() hands back when it refuses to play for want of user activation, and when it is interrupted.
 const refusal = () => Promise.reject(new DOMException("play() needs user activation", "NotAllowedError"));
@@ -76,14 +106,14 @@ describe("joinMoves", () => {
     expect(returned).toBeUndefined();
   });
 
-  it("undoes the join once the browser refuses its play() for want of user activation, after player:start, so the next event can join", async () => {
+  it("hands a play() the browser refuses for want of user activation to `refused`, after player:start and before the next event", async () => {
     joinMoves(null, false, recorders(refusal));
     expect(calls).toEqual([["play"], ["event", "player:start"]]);
     await settle();
-    expect(calls).toEqual([["play"], ["event", "player:start"], ["undo"]]);
+    expect(calls).toEqual([["play"], ["event", "player:start"], ["refused"]]);
   });
 
-  it("keeps the join through any other refusal, which an element event follows, and once play() starts", async () => {
+  it("hands `refused` no other refusal, which an element event follows, and no play() that starts", async () => {
     joinMoves(null, false, recorders(interruption));
     joinMoves(null, false, recorders(() => Promise.resolve()));
     await settle();
@@ -137,25 +167,122 @@ describe("listenForFirstMove", () => {
   });
 
   it("stays to hear the next touch when the browser refuses the first's play(): a walk refused at its start joins at its lift, once", async () => {
-    // The player's join (Player.tsx): it starts the show once, through joinMoves, and the undo lets it start again. This browser
-    // refuses the touch's start, as Chrome does, and lets in its lift.
-    let joined = false, refuse = true;
-    const join = () => {
-      if (joined) return;
-      joined = true;
-      joinMoves(null, false, { ...recorders(() => (refuse ? refusal() : new Promise<void>(() => {}))), undo: () => (joined = false) });
-    };
-    const stop = listenForFirstMove(join);
+    // The player's join, its guard and its refusal as Player.tsx's are (playerJoin). This browser refuses the touch's start, as Chrome
+    // does, and lets in its lift.
+    let refuse = true;
+    const g: JoinState = { joined: false, wantPlay: false };
+    const join = playerJoin(g, () => (refuse ? refusal() : new Promise<void>(() => {})));
+    const stop = listenForFirstMove(() => join(true));
     send("touchstart", stick);
     await settle();
-    expect(joined).toBe(false);
+    expect(g).toEqual({ joined: false, wantPlay: false });
+    expect(calls).toEqual([
+      ["play"], ["event", "player:start"],
+      ["clearNote"], ["setJoined", false], ["setState", "idle"], ["event", "player:refused"],
+    ]);
+    calls = [];
     refuse = false;
     send("pointerup", stick, { pointerType: "touch" });
     send("touchend", stick);
     await settle();
-    expect(joined).toBe(true);
-    expect(calls).toEqual([["play"], ["event", "player:start"], ["play"], ["event", "player:start"]]);
+    expect(g).toEqual({ joined: true, wantPlay: true });
+    expect(calls).toEqual([["play"], ["event", "player:start"]]);
     stop();
+  });
+
+});
+
+
+// The player's join (Player.tsx join) as these tests make it: the real guard (claimJoin), the real moves (joinMoves) and the real
+// refusal (refusalOf), in the order join() calls them. join() itself closes over the player's React state, and these tests run in
+// node with no renderer, so they compose its parts. Its play() wants playback, as the player's playActive does.
+function playerJoin(g: JoinState, play: () => Promise<void> | undefined) {
+  return (byFirstMove = false) => {
+    if (!claimJoin(g)) return;
+    joinMoves(null, false, {
+      ...recorders(() => {
+        g.wantPlay = true;
+        return play();
+      }),
+      refused: refusalOf(byFirstMove, g, view),
+    });
+  };
+}
+
+describe("claimJoin", () => {
+  it("takes the join once: true the first time, which joins the show, then false", () => {
+    const g: JoinState = { joined: false, wantPlay: false };
+    expect(claimJoin(g)).toBe(true);
+    expect(g.joined).toBe(true);
+    expect(claimJoin(g)).toBe(false);
+    expect(g.joined).toBe(true);
   });
 });
 
+describe("showRefused", () => {
+  it("shows paused and wants no playback, and keeps the show joined, the note and the hint", () => {
+    const g: JoinState = { joined: true, wantPlay: true };
+    showRefused(g, view);
+    expect(g).toEqual({ joined: true, wantPlay: false });
+    expect(calls).toEqual([["setState", "paused"]]);
+  });
+});
+
+describe("unjoin", () => {
+  it("leaves the show not joined and wanting no playback, takes down the note, shows idle, and sends player:refused", () => {
+    const g: JoinState = { joined: true, wantPlay: true };
+    unjoin(g, view);
+    expect(g).toEqual({ joined: false, wantPlay: false });
+    expect(calls).toEqual([["clearNote"], ["setJoined", false], ["setState", "idle"], ["event", "player:refused"]]);
+  });
+});
+
+describe("refusalOf", () => {
+  it("undoes a join the first move made", () => {
+    const g: JoinState = { joined: true, wantPlay: true };
+    refusalOf(true, g, view)();
+    expect(g).toEqual({ joined: false, wantPlay: false });
+    expect(calls).toContainEqual(["event", "player:refused"]);
+  });
+
+  it("shows any other join paused, and keeps it joined", () => {
+    const g: JoinState = { joined: true, wantPlay: true };
+    refusalOf(false, g, view)();
+    expect(g).toEqual({ joined: true, wantPlay: false });
+    expect(calls).toEqual([["setState", "paused"]]);
+  });
+});
+
+describe("a refused join", () => {
+  it("made by the first move is undone, so the first move listens on and the next activating event joins", async () => {
+    let refuse = true;
+    const g: JoinState = { joined: false, wantPlay: false };
+    const join = playerJoin(g, () => (refuse ? refusal() : Promise.resolve()));
+    join(true);
+    await settle();
+    expect(g).toEqual({ joined: false, wantPlay: false });
+    expect(calls.slice(2)).toEqual([["clearNote"], ["setJoined", false], ["setState", "idle"], ["event", "player:refused"]]);
+    calls = [];
+    refuse = false;
+    join(true);
+    await settle();
+    expect(g).toEqual({ joined: true, wantPlay: true });
+    expect(calls).toEqual([["play"], ["event", "player:start"]]);
+  });
+
+  it("made by any other caller, the carry's player:join on arrival among them, stays joined and shows paused, as on main", async () => {
+    // NextShow's arrival dispatches player:join, whose listener in the player calls join() with no argument, as the play button, a
+    // key, the ride and the lock screen do (by way of toggle): none is the first move.
+    const g: JoinState = { joined: false, wantPlay: false };
+    const join = playerJoin(g, refusal);
+    join();
+    await settle();
+    expect(g).toEqual({ joined: true, wantPlay: false });
+    expect(calls).toEqual([["play"], ["event", "player:start"], ["setState", "paused"]]);
+    // Joined, the show does not join again: the next press of play plays (toggle), and the first move has stopped listening.
+    calls = [];
+    join();
+    join(true);
+    expect(calls).toEqual([]);
+  });
+});

@@ -7,7 +7,7 @@ import { corsAfterError, stateAfterError } from "@/lib/fallback";
 import { nextIndex, prevIndex, setName } from "@/lib/queue";
 import { Transport } from "./Transport";
 import { cueQueue } from "./cue";
-import { joinMoves, notAllowed } from "./join";
+import { claimJoin, joinMoves, notAllowed, refusalOf, showRefused, type JoinView } from "./join";
 import { keyBelongsToControl, lettersActive } from "./keys";
 import { useEventListener } from "./useEventListener";
 import { useFirstMove } from "./useFirstMove";
@@ -156,12 +156,19 @@ export function Player({ tracks, sets, featuredDate, showDate, venue, archiveUrl
     if (seconds > 0 || el.currentTime !== 0) el.currentTime = seconds;
   }
 
+  /** The view as a refused play() sets it (join.ts). */
+  const joinView: JoinView = {
+    setState,
+    setJoined,
+    clearNote: () => {
+      window.clearTimeout(eng.current.noteTimer);
+      setNote(null);
+    },
+  };
+
   /** A refusal without user activation shows as paused; an interrupted or unplayable play is followed by an element event that says what happened. */
   function refused(err: unknown) {
-    if (notAllowed(err)) {
-      eng.current.wantPlay = false;
-      setState("paused");
-    }
+    if (notAllowed(err)) showRefused(eng.current, joinView);
   }
 
   /** Plays the active element, and hands back play()'s promise for the caller to catch, never to await. */
@@ -253,12 +260,11 @@ export function Player({ tracks, sets, featuredDate, showDate, venue, archiveUrl
 
   /**
    * Starts the show, synchronously inside the activating event's handler. Its first moves are joinMoves', in the order a phone's audio
-   * needs. Nothing here awaits.
+   * needs. Nothing here awaits. A refused play() undoes a join the first move made, and leaves any other paused (refusalOf).
    */
-  function join() {
+  function join(byFirstMove = false) {
     const g = eng.current;
-    if (g.joined) return;
-    g.joined = true;
+    if (!claimJoin(g)) return;
     /* A source that failed before the join loads again, with its retries to come. A working one keeps any position set before the
        join (the seek slider, J or L). */
     const failed = !!activeEl()?.error;
@@ -266,26 +272,11 @@ export function Player({ tracks, sets, featuredDate, showDate, venue, archiveUrl
     playbackSession();
     const at = startAt && fits(startAt, tracks.length) ? startAt : null;
     const from = at ?? readResume(featuredDate, tracks.length);
-    joinMoves(from, failed, { goTo, recue: () => cue(g.active, g.index, 0), play: playActive, undo: unjoin });
+    joinMoves(from, failed, { goTo, recue: () => cue(g.active, g.index, 0), play: playActive, refused: refusalOf(byFirstMove, g, joinView) });
     if (TWO_ELEMENTS) unlockIdle();
     setJoined(true);
     setState("loading");
     if (!at && from) showNote(`Resumed at ${from.index + 1} of ${tracks.length}`);
-  }
-
-  /**
-   * Undoes a join whose play() the browser refused for want of user activation (joinMoves): the show has not started, so the player is
-   * idle again and the first move listens on, for the next activating event to join. player:refused tells the page.
-   */
-  function unjoin() {
-    const g = eng.current;
-    g.joined = false;
-    g.wantPlay = false;
-    window.clearTimeout(g.noteTimer);
-    setNote(null);
-    setJoined(false);
-    setState("idle");
-    document.dispatchEvent(new Event("player:refused"));
   }
 
   /** A failed track loads again from where it stopped, with its reloads to come: Try again, and the play button after an error. */
@@ -590,7 +581,7 @@ export function Player({ tracks, sets, featuredDate, showDate, venue, archiveUrl
     };
   }, []);
 
-  useFirstMove(() => join(), !joined);
+  useFirstMove(() => join(true), !joined);
   const playing = state === "playing";
   useWakeLock(playing || state === "stalled");
   useResume(featuredDate, playing, () => {
