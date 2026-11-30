@@ -1,3 +1,5 @@
+import { readFileSync } from "fs";
+import { join } from "path";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CARD_ID, focusWorldOnRelease, Transport } from "../../components/player/Transport";
@@ -30,6 +32,8 @@ describe("Transport", () => {
     expect(failed).toContain('data-action="retry"');
     expect(failed).toContain(">Try again<");
     expect(failed).toContain(`href="${archiveUrl}"`);
+    // The sentence and both links are one part of the card, which a phone's strip hides (globals.css .card-failed).
+    expect(failed).toMatch(/<div class="card-failed( [^"]*)?"><p[^>]*>Could not play this track\.<\/p><div[^>]*><button[^>]* data-action="retry"[^]*Open on archive\.org ↗<\/a><\/div><\/div>/);
 
     const playing = renderToStaticMarkup(<Transport {...props} failed={false} />);
     expect(playing).not.toContain("Could not play this track.");
@@ -113,6 +117,18 @@ describe("the card's strip", () => {
     // The slider is still the second of two children, so a ride that settles and wakes keeps its focus.
     const children = (Transport({ ...props, cardOpen: false }) as { props: { children: { type: unknown; key: string | null }[] } }).props.children;
     expect(children.map((child) => ({ input: child.type === "input", key: child.key }))).toEqual([{ input: false, key: "awake" }, { input: true, key: null }]);
+  });
+});
+
+describe("the player", () => {
+  const player = readFileSync(join(__dirname, "../../components/player/Player.tsx"), "utf8");
+
+  it("hands Transport what the page says of the card, and the page what a press on its control says, as they come", () => {
+    expect(player).toMatch(/export function Player\(\{[^}]*\bcardOpen, onCard\b[^}]*\}: Props\)/);
+    const transport = player.slice(player.indexOf("<Transport\n"), player.indexOf("</Transport>"));
+    expect(transport).toMatch(/\n\s+cardOpen=\{cardOpen\}\n/);
+    expect(transport).toMatch(/\n\s+onCard=\{onCard\}\n/);
+    expect(player.split("<Transport\n")).toHaveLength(2);
   });
 });
 
