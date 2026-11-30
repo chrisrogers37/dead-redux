@@ -225,13 +225,14 @@ export function WorldHome({ show, featuredDate, today, renderedAt, pastPick, bes
     return () => { window.clearTimeout(timer); script.removeEventListener("error", giveUp); };
   }, []);
 
-  /* The player reports its state and the first move. */
+  /* The player reports its state and the first move, and a first move the browser refused, which leaves the show to start. */
   useEventListener<CustomEvent<{ state: PlayerState; routing: Routing; over: boolean }>>("document", "player:state", (e) => {
     setPlayerState(e.detail.state);
     setRouting(e.detail.routing);
     setOver(e.detail.over);
   });
   useEventListener("document", "player:start", () => setJoined(true));
+  useEventListener("document", "player:refused", () => setJoined(false));
 
   useEffect(() => {
     if (!showStats) return;

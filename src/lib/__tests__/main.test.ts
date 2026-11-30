@@ -717,9 +717,12 @@ async function startWorld({ playing = false, routing = "webaudio", search = "", 
     run(seconds, { each });
     key("keyup", code);
   };
-  // Holds the stick pushed (dx, dy) px from its centre through `seconds` of frames, then lets go.
+  // Holds the stick pushed (dx, dy) px from its centre through `seconds` of frames, then lets go. Each event goes from the stick on to the
+  // window, as a browser's does.
   const push = (dx: number, dy: number, seconds: number) => {
-    const at = (type: string) => stick.dispatchEvent(Object.assign(new Event(type), { pointerId: 1, clientX: 56 + dx, clientY: 56 + dy }));
+    const at = (type: string) => {
+      for (const target of [stick, window]) target.dispatchEvent(Object.assign(new Event(type), { pointerId: 1, clientX: 56 + dx, clientY: 56 + dy }));
+    };
     at("pointerdown");
     run(seconds);
     at("pointerup");
