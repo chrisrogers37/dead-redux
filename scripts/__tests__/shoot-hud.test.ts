@@ -13,9 +13,11 @@ type Place = "in" | "out";
 type Hud = { title: Place; actions: Place; player: Place; card: Place | null };
 
 const DETAILS = "[data-action='details']", RIDE = "[data-action='ride']", PLAY = "[data-action='play']";
+// The ride's button as a recording waits for it, once the world is ready (recordings.mjs).
+const ONCE_READY = `#world[data-world='ready'] ~ div ${RIDE}`;
 const UNREAD = "[data-shelf='narrow-in'], [data-card='narrow-in']";
 
-function standIn(hud: Hud, { deaf = false } = {}) {
+function standIn(hud: Hud, { deaf = false, ready = true } = {}) {
   const calls: string[] = [];
   const matches = (selector: string): boolean => {
     for (const shelf of ["title", "actions", "player"] as const) {
@@ -26,6 +28,7 @@ function standIn(hud: Hud, { deaf = false } = {}) {
     if (selector === PARTS.card.open) return hud.card === "out";
     if (selector === CARD || selector === DETAILS || selector === PLAY) return hud.card !== null;
     if (selector === RIDE) return true;
+    if (selector === ONCE_READY) return ready;
     throw new Error(`the stand-in has no ${selector}`);
   };
   const visible = (selector: string): boolean => {
@@ -34,7 +37,7 @@ function standIn(hud: Hud, { deaf = false } = {}) {
     if (selector === shelfTab("title") || selector === shelfTab("actions")) return true;
     if (selector === CARD || selector === PLAY) return hud.player === "out";
     if (selector === DETAILS) return hud.player === "out" && hud.card === "out";
-    if (selector === RIDE) return hud.actions === "out";
+    if (selector === RIDE || selector === ONCE_READY) return hud.actions === "out";
     return true;
   };
   const page = {
@@ -88,6 +91,12 @@ describe("the shoot's reach into a phone's folded HUD", () => {
       expect(await reach(page, part, control, 50), control).toEqual({ opened: false, failure: null });
       expect(clicks(page), control).toEqual([]);
     }
+  });
+
+  it("presses nothing for a control not drawn yet on a part already out: a recording's ride button before the world is ready", async () => {
+    const hud = { ...phoneAtRest(), actions: "out" as const }, page = standIn(hud, { ready: false });
+    expect(await reach(page, "actions", ONCE_READY, 50)).toEqual({ opened: false, failure: null });
+    expect([clicks(page), hud.actions]).toEqual([[], "out"]);
   });
 
   it("presses nothing where the part's own control is off the screen: the card's, with the player away", async () => {
@@ -159,7 +168,8 @@ describe("the HUD as the shoot reads it", () => {
 
   it("is what the shoot's steps, its recordings and its pages shot whole go by", () => {
     // A step reaches before its press, and before the check of the ride's look as the press is made.
-    const reached = shoot.indexOf("const reached = await reach(page, step.reach, selector);");
+    const reached = shoot.indexOf("if (step.reach) {\n          const reached = await reach(page, step.reach, selector);\n          if (reached.opened) opened.add(step.reach);\n          if (reached.failure) perFile.fail(`${device}-${step.shot}.png`, reached.failure);");
+    expect(reached).toBeGreaterThanOrEqual(0);
     expect(reached).toBeGreaterThan(shoot.indexOf("${selector} absent, so the still was not taken"));
     expect(reached).toBeLessThan(shoot.indexOf("const pressedWrong = step.from ? await pressFailure(page, step.from) : null;"));
     // It folds back once its stills are taken, the later one too, and the page's steps fold back what is left.
@@ -171,6 +181,7 @@ describe("the HUD as the shoot reads it", () => {
     expect(shoot.indexOf("const opened = new Set();")).toBeGreaterThan(shoot.indexOf("const page = await context.newPage();"));
     expect(shoot.indexOf("const opened = new Set();")).toBeLessThan(shoot.indexOf("for (const [k, { path, shots, steps"));
     // A recording reaches before its press.
+    expect(shoot).toContain("if (click && part) {\n      const { failure } = await reach(page, part, click);\n      if (failure) failures.push(`${file}: ${failure}`);");
     expect(shoot.indexOf("const { failure } = await reach(page, part, click);")).toBeLessThan(shoot.indexOf("const pressed = await press(page, click, waitFor, file);"));
     // Pages shot whole reach the player's tab through the card, and hand back the HUD as the run found them.
     expect(shoot).toContain('const { failure } = await reach(page, "card", shelfTab(shelf));');
