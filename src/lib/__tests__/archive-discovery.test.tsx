@@ -1,4 +1,4 @@
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -44,7 +44,7 @@ describe("archive discovery", () => {
       .toBe("/archive/discover?song=C.C.+Rider&era=1980&page=2");
   });
 
-  it("projects valid titles and handles missing, malformed and mismatched maps", async () => {
+  it("projects valid titles and skips malformed and mismatched maps", async () => {
     const directory = await mkdtemp(join(tmpdir(), "dead-redux-discovery-"));
     try {
       const file = "1986-07-04.json";
@@ -62,11 +62,40 @@ describe("archive discovery", () => {
       expect([...index]).toEqual([
         ["1986-07-04", [{ title: "Lovelight", searchName: "lovelight" }]],
       ]);
-      const empty = await loadMapIndex(join(directory, "missing"));
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
+  });
+
+  it("keeps catalog search available and retries a failed production index load", async () => {
+    vi.resetModules();
+    const { getMapIndex } = await import("@/app/archive/discover/map-index");
+    const directory = await mkdtemp(join(tmpdir(), "dead-redux-index-recovery-"));
+    const cwd = vi.spyOn(process, "cwd").mockReturnValue(directory);
+    const warning = vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.stubEnv("NODE_ENV", "production");
+    try {
+      const initial = getMapIndex();
+      expect(getMapIndex()).toBe(initial);
+      const empty = await initial;
       const filters = discoveryFilters({ venue: "Rich Stadium", era: "1980" }, eras);
       expect(discoverPicks(picks, filters, empty).total).toBeGreaterThan(0);
       expect(discoverPicks(picks, { ...filters, song: "Lovelight" }, empty).total).toBe(0);
+      expect(warning).toHaveBeenCalledOnce();
+
+      const maps = join(directory, "public", "maps");
+      await mkdir(maps, { recursive: true });
+      await writeFile(join(maps, "1986-07-04.json"), JSON.stringify({
+        v: 1, show: "1986-07-04", playing: "source", tracks: [{ title: "Lovelight", playingDuration: 272 }],
+      }));
+      const recovered = getMapIndex();
+      expect(recovered).not.toBe(initial);
+      expect((await recovered).get("1986-07-04")).toEqual([{ title: "Lovelight", searchName: "lovelight" }]);
+      expect(getMapIndex()).toBe(recovered);
     } finally {
+      vi.unstubAllEnvs();
+      warning.mockRestore();
+      cwd.mockRestore();
       await rm(directory, { recursive: true, force: true });
     }
   });

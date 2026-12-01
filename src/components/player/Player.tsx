@@ -68,6 +68,8 @@ interface Engine {
   restartAt: number;
   /** A moment seek survives media failures until the active element has reached it. */
   pendingMoment: number | null;
+  /** A playing event arrived before the active seek completed. */
+  deferredPlaying: boolean;
   /** The element each slot was set up with, so a re-mount of one leaves the other alone. */
   els: [HTMLAudioElement | null, HTMLAudioElement | null];
   /** Removes each element's listeners. */
@@ -120,6 +122,7 @@ export function Player({ tracks, sets, featuredDate, showDate, venue, archiveUrl
     over: false,
     restartAt: 0,
     pendingMoment: null,
+    deferredPlaying: false,
     els: [null, null],
     off: [null, null],
     retries: 0,
@@ -250,6 +253,7 @@ export function Player({ tracks, sets, featuredDate, showDate, venue, archiveUrl
     const g = eng.current;
     if (momentStart && !g.joined) return;
     g.pendingMoment = pendingMoment;
+    g.deferredPlaying = false;
     const i = Math.min(Math.max(0, index), tracks.length - 1);
     clearRetry();
     g.retries = 0;
@@ -271,6 +275,7 @@ export function Player({ tracks, sets, featuredDate, showDate, venue, archiveUrl
     g.wantPlay = false;
     activeEl()?.pause();
     g.pendingMoment = null;
+    g.deferredPlaying = false;
     clearResume(resumeKey);
     setOver(true);
     setState("idle");
@@ -340,6 +345,7 @@ export function Player({ tracks, sets, featuredDate, showDate, venue, archiveUrl
     const g = eng.current;
     if (momentStart && !g.joined) return;
     g.pendingMoment = null;
+    g.deferredPlaying = false;
     const s = Math.min(Math.max(0, seconds), durationOf(el));
     el.currentTime = s;
     setView((v) => ({ ...v, position: s }));
@@ -392,6 +398,7 @@ export function Player({ tracks, sets, featuredDate, showDate, venue, archiveUrl
       return;
     }
     g.endedAt = performance.now();
+    g.deferredPlaying = false;
     const slot = idleSlot();
     if (TWO_ELEMENTS && slotEl(slot) && g.held[slot] === next) g.active = slot;
     else cue(g.active, next, 0);
@@ -418,6 +425,7 @@ export function Player({ tracks, sets, featuredDate, showDate, venue, archiveUrl
    */
   function retry(el: HTMLAudioElement) {
     const g = eng.current;
+    g.deferredPlaying = false;
     clearStall();
     setState(stateAfterError(g.joined, g.retries, RETRIES));
     if (g.retries >= RETRIES) return;
@@ -447,6 +455,7 @@ export function Player({ tracks, sets, featuredDate, showDate, venue, archiveUrl
     /* The stats name the error that sent the element to plain stereo. */
     (window.__hill ??= {}).corsFallback = { element: el?.id ?? null, code: el?.error?.code ?? null, message: el?.error?.message ?? "" };
     if (slot === g.active) {
+      g.deferredPlaying = false;
       g.restartAt = g.pendingMoment ?? activeEl()?.currentTime ?? 0;
       clearStall();
       clearRetry();
@@ -457,9 +466,8 @@ export function Player({ tracks, sets, featuredDate, showDate, venue, archiveUrl
 
   function restartUnreachableMoment(el: HTMLAudioElement) {
     eng.current.pendingMoment = null;
-    el.currentTime = 0;
+    if (el.currentTime !== 0) el.currentTime = 0;
     setView((v) => ({ ...v, position: 0 }));
-    if (!el.paused) setState("playing");
     showNote("The linked time is unavailable. Playing from the start of this track.");
   }
 
@@ -470,10 +478,23 @@ export function Player({ tracks, sets, featuredDate, showDate, venue, archiveUrl
     if (!g.metadata[g.active] || el.seeking || el.readyState < HTMLMediaElement.HAVE_METADATA) return false;
     if (Math.abs(el.currentTime - g.pendingMoment) > 0.15) {
       restartUnreachableMoment(el);
-      return false;
+      return !el.seeking && el.currentTime === 0;
     }
     g.pendingMoment = null;
     return true;
+  }
+
+  function startedPlaying(el: HTMLAudioElement) {
+    const g = eng.current;
+    g.deferredPlaying = false;
+    clearStall();
+    g.retries = 0;
+    if (g.endedAt) {
+      (window.__hill ??= {}).lastGapMs = Math.round(performance.now() - g.endedAt);
+      g.endedAt = 0;
+    }
+    announce(el);
+    setState("playing");
   }
 
   const onMedia = useEffectEvent((slot: Slot, ev: Event) => {
@@ -497,18 +518,16 @@ export function Player({ tracks, sets, featuredDate, showDate, venue, archiveUrl
         if (isActive) setView((v) => ({ ...v, duration: finiteOr(el.duration, v.duration) }));
         break;
       case "playing":
-        if (!isActive || !reachedMoment(el)) return;
-        clearStall();
-        g.retries = 0;
-        if (g.endedAt) {
-          (window.__hill ??= {}).lastGapMs = Math.round(performance.now() - g.endedAt);
-          g.endedAt = 0;
+        if (!isActive || el.paused) return;
+        if (el.seeking || !reachedMoment(el)) {
+          g.deferredPlaying = true;
+          return;
         }
-        announce(el);
-        setState("playing");
+        startedPlaying(el);
         break;
       case "pause":
         if (!isActive || el.ended || g.over) return;
+        g.deferredPlaying = false;
         if (g.pendingMoment !== null) {
           if (!g.wantPlay) setState("paused");
           return;
@@ -529,18 +548,15 @@ export function Player({ tracks, sets, featuredDate, showDate, venue, archiveUrl
         prepareNext(el);
         break;
       }
-      case "seeked": {
-        const pending = g.pendingMoment !== null;
+      case "seeked":
         if (isActive && reachedMoment(el)) {
-          if (pending && !el.paused) {
-            clearStall();
-            g.retries = 0;
-            setState("playing");
+          if (g.deferredPlaying && !el.seeking && !el.paused && el.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA) {
+            startedPlaying(el);
+          } else {
+            announce(el);
           }
-          announce(el);
         }
         break;
-      }
       case "ended":
         if (isActive && g.pendingMoment === null) advance();
         break;

@@ -24,10 +24,10 @@ const SCENES = new Map([
     groves: (x, z) => x + z > 25 ? 0.75 : 0.96,
   }],
   ["arena-arrival-v1", {
-    low: 0x575e67,
-    high: 0x737a84,
-    summit: 0x828991,
-    accent: 0x9b9fa3,
+    low: 0x596069,
+    high: 0x757c86,
+    summit: 0x848b93,
+    accent: 0x9da1a5,
     pattern: (x, z) => {
       const along = z + x * 0.55, across = x - z * 0.55;
       const edge = toLine(across + 4, 28);

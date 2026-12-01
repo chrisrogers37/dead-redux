@@ -78,11 +78,14 @@ export const placedOf = new Map([crowd, phone, hills[1], hills[2]].map((c, k) =>
 export const MAPS = new URL("../../../public/maps/", import.meta.url), FIXED = "1986-07-04";
 // The landmarks are raised from `from`'s map: the show's own, or, for a day whose show has none, the one the site takes (the
 // nearest show's of its era).
-export function crowdOf(date: string, small = false, count = small ? 150 : 350, seed = 0, from = date): typeof crowd {
+export function crowdOf(date: string, small = false, count = small ? 150 : 350, seed = 0, from = date,
+  tier?: { grid: number; phone: boolean; set2Start: number | null }): typeof crowd {
   const map = JSON.parse(readFileSync(new URL(`${from}.json`, MAPS), "utf8")) as { tracks: { title: string; playingDuration: number }[] };
   const tracks = map.tracks.map((t) => ({ title: t.title, duration: t.playingDuration }));
-  const raised = placeLandmarks(new THREE.Scene(), path, tracks, true, makeBuilders(small), layout(tracks, from === FIXED ? 7 : Math.floor(tracks.length * 0.45), path), line, surfaceOf(small ? 52 : 80));
-  const c = buildCrowd(new THREE.Scene(), { count, path, line, landmarks: raised, plain: small, date, seed });
+  const surface = surfaceOf(tier?.grid ?? (small ? 52 : 80));
+  const set2Start = tier ? tier.set2Start : from === FIXED ? 7 : Math.floor(tracks.length * 0.45);
+  const raised = placeLandmarks(new THREE.Scene(), path, tracks, true, makeBuilders(tier?.phone ?? small), layout(tracks, set2Start, path), line, surface);
+  const c = buildCrowd(new THREE.Scene(), { count, path, line, landmarks: raised, plain: small, date, seed, surface: tier ? surface : undefined });
   placedOf.set(c, kept.placed[kept.placed.length - 1]);
   dateOf.set(c, date);
   return c;
@@ -402,12 +405,12 @@ export const onLand = (L: Light, g: number[], n: number[], at: number[], share: 
   return lumOf3(g.map((q, j) => q * (((L.ground[j] + (L.sky[j] - L.ground[j]) * up) * L.hemi + L.key[j] * L.keyGain * Math.max(dot3(n, L.to), 0) + stageLight[j] * stageOn) / Math.PI + L.pool[j] * pool)));
 };
 // What the eye sees past a figure, from `eye` through `through`: the land, fresh and worn, where the line first meets it, or none.
-export const past = (eye: number[], through: number[]) => {
+export const past = (eye: number[], through: number[], recipe?: Parameters<typeof landColour>[5]) => {
   const way = unit3(through.map((q, j) => q - eye[j])), from = Math.hypot(...through.map((q, j) => q - eye[j])) + 1;
   for (let t = from; t < from + 400; t += 0.25) {
     const x = eye[0] + t * way[0], y = eye[1] + t * way[1], z = eye[2] + t * way[2];
     if (y > height(x, z)) continue;
-    const e = 0.25, n = unit3([height(x - e, z) - height(x + e, z), 2 * e, height(x, z - e) - height(x, z + e)]), land = landColour(x, height(x, z), z, n[1], new THREE.Color());
+    const e = 0.25, n = unit3([height(x - e, z) - height(x + e, z), 2 * e, height(x, z - e) - height(x, z + e)]), land = landColour(x, height(x, z), z, n[1], new THREE.Color(), recipe);
     const worn = land.clone().lerp(new THREE.Color(WORN), WEAR);
     return { at: [x, height(x, z), z], n, colours: [[land.r, land.g, land.b], [worn.r, worn.g, worn.b]] };
   }
@@ -469,7 +472,7 @@ export const depth = (p: number[], tris: Tri[], reach = 0.08) => {
 export type Seen = { by: number; i: number; view: string; hour: number; pixels: number; tenths: number[]; back: number[]; shares: number[] };
 // Or, given `eyesOf`, from the eyes it gives each figure, by its middle, named `drawn 0` on; and with no hours, only its shares.
 // Each figure is drawn `n` pixels across its widest, and without the parts `without` names; and only those `only` names, if it does.
-export function seenApart(c: typeof crowd, views: (keyof typeof EYES)[], hours: number[], eyesOf?: (f: Figure, middle: number[]) => number[][], { without = 0, n = SEEN_N, only = null as number[] | null } = {}) {
+export function seenApart(c: typeof crowd, views: (keyof typeof EYES)[], hours: number[], eyesOf?: (f: Figure, middle: number[]) => number[][], { without = 0, n = SEEN_N, only = null as number[] | null, recipe = undefined as Parameters<typeof landColour>[5] } = {}) {
   const kit = kitOf(c), lights = hours.map((hour) => lightAt(lookAt(hour, newLook()))), least: Record<string, Seen> = {}, each: Seen[] = [];
   for (const f of figuresOf(c)) {
     if (only && !only.includes(f.i)) continue;
@@ -531,7 +534,7 @@ export function seenApart(c: typeof crowd, views: (keyof typeof EYES)[], hours: 
           if (d < depth[y * N + x]) { depth[y * N + x] = d; which[y * N + x] = m; }
         }
       });
-      const seen = [...which].filter((m) => m >= 0), shown = [...new Set(seen)], behind = hours.length ? past(eye, middle) : null, shares = SOURCES.map(() => 0);
+      const seen = [...which].filter((m) => m >= 0), shown = [...new Set(seen)], behind = hours.length ? past(eye, middle, recipe) : null, shares = SOURCES.map(() => 0);
       const many = new Map<number, number>(), lumFor = facesFrom(middle, eye);
       for (const m of seen) { shares[facing[m].whose] += 1 / seen.length; many.set(m, (many.get(m) ?? 0) + 1); }
       // The lightness the k-th of the seen pixels has, sorted by it: of the faces seen, sorted, the one whose pixels pass k.

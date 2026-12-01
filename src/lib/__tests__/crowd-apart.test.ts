@@ -1,6 +1,11 @@
 // What stands apart from what is seen past it, in every era's clothes, at every hour. The crowds these build, and the helpers they share, are in crowd-shared.ts, which
 // every file here imports first: it holds the mock of seats.js that records what buildCrowd hands it.
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
+import { worldData } from "../../components/world/data";
+import { CONCERT_EDITIONS } from "../concert-editions";
+import { getDailyShow } from "../daily-show";
+import { budgetFor } from "../../../public/world/quality.js";
+import { worldScene } from "../../../public/world/scenes.js";
 import { Chosen, ERA_SHOWS, FIXED, GIVES, HOURS, Palette, SEEDED, SEPARATE, SEVENTIES, SHOWS, Seen, crowdOf, dressedApart, figureNumbers, figuresOf, keepDay, peopleOf, placedOf, redress, seenApart } from "./crowd-shared";
 import { dressOn, DRESS, PATTERN, ENDS, wholeOf } from "../../../public/world/crowd.js";
 
@@ -21,6 +26,29 @@ describe("the crowd's shader", () => {
     }
     expect(Object.keys(least).length).toBe(shows.length * 2 * 2 * HOURS.length);
     for (const [key, { by, i }] of Object.entries(least)) expect([key, i, by >= SEPARATE]).toEqual([key, i, true]);
+  }, 120000);
+
+  it.each(CONCERT_EDITIONS)("stands the featured day's crowd apart on $scene across tiers and hours", (edition) => {
+    vi.stubGlobal("window", { devicePixelRatio: 1 });
+    onTestFinished(() => { vi.unstubAllGlobals(); });
+    const { featuredDate, showDate } = edition;
+    // The Quadrangle is a single set. The stadium and arena maps both start set two at track index 7.
+    const set2Start = edition.scene === "quadrangle-v1" ? null : 7;
+    const data = worldData(featuredDate, getDailyShow(featuredDate), null, [], { set2Start, encoreStart: null });
+    expect(data.scene).toBe(edition.scene);
+    const recipe = worldScene(data.scene);
+    expect(recipe).toBeDefined();
+    const least: Record<string, Seen> = {};
+    for (const tier of ["desktop", "phone", "tv"] as const) {
+      const { crowd: count, grid } = budgetFor(tier);
+      const c = crowdOf(showDate, tier !== "desktop", count, data.seed, showDate, { grid, phone: tier === "phone", set2Start });
+      for (const [key, one] of Object.entries(seenApart(c, ["hill", "stage"], HOURS, undefined, { recipe }).least)) least[`${tier} ${key}`] = one;
+      placedOf.delete(c);
+    }
+    expect(Object.keys(least)).toHaveLength(3 * 2 * HOURS.length);
+    for (const [key, { by, i }] of Object.entries(least)) {
+      expect(by, `${featuredDate} seed ${data.seed}, ${key}, figure ${i}`).toBeGreaterThanOrEqual(SEPARATE);
+    }
   }, 120000);
 
   it("stands every figure apart from what is seen past it on other days' gatherings too, each in every era's clothes, as a desktop draws them: the days that came nearest", () => {

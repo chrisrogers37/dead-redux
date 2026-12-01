@@ -25,7 +25,7 @@ function mapTracks(json: unknown, show: string): MappedTrack[] {
 
 export async function loadMapIndex(directory: string): Promise<MapIndex> {
   const index = new Map<string, MappedTrack[]>();
-  const files = await readdir(directory).catch(() => []);
+  const files = await readdir(directory);
   for (const file of files) {
     if (!/^\d{4}-\d{2}-\d{2}\.json$/.test(file)) continue;
     try {
@@ -41,9 +41,17 @@ export async function loadMapIndex(directory: string): Promise<MapIndex> {
 
 let productionIndex: Promise<MapIndex> | undefined;
 
+function unavailableIndex(error: unknown): MapIndex {
+  console.warn("Could not load archive song index", error);
+  return new Map();
+}
+
 /** Loaded by the discover server route only when it receives a song query. */
 export function getMapIndex(): Promise<MapIndex> {
   const directory = join(process.cwd(), "public", "maps");
-  if (process.env.NODE_ENV !== "production") return loadMapIndex(directory);
-  return productionIndex ??= loadMapIndex(directory);
+  if (process.env.NODE_ENV !== "production") return loadMapIndex(directory).catch(unavailableIndex);
+  return productionIndex ??= loadMapIndex(directory).catch((error: unknown) => {
+    productionIndex = undefined;
+    return unavailableIndex(error);
+  });
 }
