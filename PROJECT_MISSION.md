@@ -1,36 +1,28 @@
 # Dead Redux: Mission
 
-**Dead Redux is an immersive world, and no two days in it are the same: each brings a different set, a different setting and a different cast of characters.**
+**Make the Grateful Dead’s live history a place you can step into, one concert a day. Come back to a night you love, share the moment that stayed with you, and follow a song across years of the band’s life.**
 
-That is the target, however far off, and every idea and feature lines up under it. The way there starts from what the site already is: one Grateful Dead show a day, played in a 3D world built from that show's setlist.
+Today, Dead Redux features one Grateful Dead show a day. Its setlist becomes a path through an island, the show's era shapes the stage and crowd, and the recording carries the world from dusk toward dawn. The next step is to give nights a stronger sense of place and connect them so that hearing one show gives you a reason to seek out another.
 
-## How the world behaves
+## What we’re building toward
 
-- **Every day is somewhere new.** Whoever comes back tomorrow finds a different setting and different characters, not just a different show.
-- **The show drives it.** The day's setlist and its sound shape everything in the world: its land, its light and its characters.
-- **Rich, not basic.** Every setting has the detail, the light and the life to be worth stepping into.
-- **Its characters are at the show too.** Whoever the day brings, on stage or off, moves to the music and takes notice of the visitor.
-- **The visitor is in it, not watching it.** They move through the world as one of its characters, free to join the others or to lean back and take it all in.
+- **Each night has a sense of place.** The set, the sound, and the era shape where you stand and what changes around you. The characters respond to the music and to your presence. You can walk through the crowd, ride with the bears, or settle in and listen.
+- **The archive lets you follow your ears.** Start with today's show, then follow a song, a segue, a venue, or an era to another night. A show you found by chance can become one you know how to find again.
+- **Moments are worth keeping and sharing.** Return to the passage you remember and bring someone else straight to it, with enough context to hear why it matters.
 
-## Who it's for
+## Guiding principles
 
-- **Anyone who comes for the day's show.** Everyone who comes that day finds the same set, the same setting and the same characters.
-- **The next day brings them back:** a different show to hear and a different place to be.
-- **On whatever they come with.** Every device gets the world, scaled to it, and a visitor who asks for reduced motion, or whose browser can't draw 3D, still gets the day's show.
+- **One shared daily pick.** Everyone arrives at the same featured concert. Its date remains a dependable way back to that show.
+- **The recording leads.** The world interprets the concert through its music. Keep the venue and setlist clear, credit the recording and the people who preserved it where those details are known, and let the Live Music Archive serve the audio.
+- **The music and its context are easy to reach.** Let people listen, follow the set, and browse the archive with reduced motion, without 3D, or simply when they want to leave the world in the background.
 
 ## The test
 
-Ask three questions of any idea or feature:
+Can a first-time listener tell what makes tonight distinct, find their way back to a passage they loved, and use it to discover another show? Can they do it with the player and setlist alone?
 
-1. Does it make the world more immersive, or its days more different from one another?
-2. Does it keep the day's show at the center?
-3. Does everyone who comes for the show still get it?
+## Original direction
 
-It fits when all three answers are yes.
-
-## Source
-
-The north star is written from the words of the site's owner, Chris Rogers:
+Chris Rogers described the original direction in his own words.
 
 > the north should be an immersive world where each day is a different set and different setting, characters, etc
 

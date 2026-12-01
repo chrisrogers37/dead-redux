@@ -44,6 +44,14 @@ describe("Transport", () => {
     expect(renderToStaticMarkup(<Transport {...props} failed={false} />)).not.toContain("style=");
     expect(renderToStaticMarkup(<Transport {...props} position={90} failed={false} />)).toContain('style="--p:25%"');
   });
+
+  it("shows a linked position without a CSP-blocked inline style and keeps its cue until Play", () => {
+    const html = renderToStaticMarkup(<Transport {...props} position={90} waitingForMoment failed={false} />);
+    expect(html).not.toContain("style=");
+    expect(html).toMatch(/data-action="seek"[^>]+aria-valuetext="1:30 of 6:00"[^>]+disabled/);
+    for (const action of ["prev", "next"]) expect(html).toMatch(new RegExp(`data-action="${action}"[^>]+disabled`));
+    expect(html.match(/data-action="play"[^>]+>/)?.[0]).not.toContain("disabled");
+  });
 });
 
 describe("the card's strip", () => {

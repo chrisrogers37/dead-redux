@@ -5,6 +5,7 @@ import { DEAD, REACH } from "../../../public/world/input.js";
 import { BEAR_GAP, DESCENT_S } from "../../../public/world/modes.js";
 import { DEEP, HOUR_RATE, lookAt, newLook } from "../../../public/world/night.js";
 import { CRANE, cranePose, DESCENT_FROM, postPose, ridePose, RIG_EASE_S } from "../../../public/world/pose.js";
+import { worldScene } from "../../../public/world/scenes.js";
 import { WINDOW } from "../../../public/world/quality.js";
 
 // public/world/main.js runs here as a page runs it, frame by frame, with the modules it imports: what keeps a walk in bounds (confine,
@@ -93,11 +94,12 @@ const fake = vi.hoisted(() => {
     // the island was given to ask of the trunks, and each time the placing was asked whether a tree stands near a place, as [x, z, r];
     // each time the trees were asked for the trunks near a place, the same; and every property of the built trees main.js has read.
     treeSpots: [] as Point[],
-    treesAsked: [] as { count: number; loop: unknown[]; line: number[][]; landmarks: { x: number; z: number; rot: number; poly: unknown }[]; eyes: unknown; views: unknown }[],
+    treesAsked: [] as { count: number; loop: unknown[]; line: number[][]; landmarks: { x: number; z: number; rot: number; poly: unknown }[]; eyes: unknown; views: unknown; groves?: unknown }[],
     waysAsked: [] as { line: unknown; height: unknown; phone: boolean; bears: number[]; marks: unknown[] }[],
     treesBuilt: [] as { spots: Point[]; lit: unknown; phone: boolean }[],
     made: [] as string[],
     trunks: undefined as unknown,
+    recipe: undefined as unknown,
     // The lit bands (path.js bandMask, island.js): the mask the path's stand-in hands back, which a test sets (null for a show none
     // of whose songs runs into the next), each time it was asked for one and with what, and what the island was given to wear.
     mask: null as object | null,
@@ -265,12 +267,13 @@ const fake = vi.hoisted(() => {
     island: {
       BAND_GLOW,
       surfaceOf: (grid: number) => Object.assign(() => 0, { grid }),
-      buildIsland: (_scene: unknown, grid: number, _phone: boolean, _loop: unknown, trunks: unknown, bands: typeof world.bands, crowd: unknown) => {
+      buildIsland: (_scene: unknown, grid: number, _phone: boolean, _loop: unknown, trunks: unknown, bands: typeof world.bands, crowd: unknown, recipe: unknown) => {
         world.made.push("island");
         world.islandGrid = grid;
         world.trunks = trunks;
         world.bands = bands;
         world.islandCrowd = crowd;
+        world.recipe = recipe;
         return { caves: [], shade: (_look: unknown, time: number, calm: number) => { world.tide = time; world.calm = calm; }, flora: { thin: (half: boolean) => { world.thinned = half; }, sparse: () => { world.sparse = true; } }, lit: LIT };
       },
     },
@@ -601,7 +604,7 @@ type Hud = { plate?: number | null; away?: boolean; stick?: number | null; hint?
 // stand-in hands back as the mask of the show's lit bands (null, as for a show with none). `ride` is what the page says of the ride
 // as the world loads ("awake" or "settled", as a visitor carried over from the day before arrives). A page with a map waits until
 // the world has read it.
-async function startWorld({ playing = false, routing = "webaudio", search = "", hooks = true, reduced = false, map = null as object | null, title = TRACK.title, songs = 1, landmarks = [] as { position: Point3; rotation: { y: number } }[], trees = [] as Point[], view = "third", recording = true, screen = DESKTOP, hud = {} as Hud, segues = [] as number[], mask = null as object | null, ride = null as "awake" | "settled" | null } = {}) {
+async function startWorld({ playing = false, routing = "webaudio", search = "", hooks = true, reduced = false, map = null as object | null, title = TRACK.title, songs = 1, landmarks = [] as { position: Point3; rotation: { y: number } }[], trees = [] as Point[], view = "third", recording = true, screen = DESKTOP, hud = {} as Hud, segues = [] as number[], mask = null as object | null, ride = null as "awake" | "settled" | null, sceneId = undefined as string | undefined } = {}) {
   let now = 0;
   let queued: FrameRequestCallback | null = null;
   const container = Object.assign(new EventTarget(), {
@@ -632,7 +635,7 @@ async function startWorld({ playing = false, routing = "webaudio", search = "", 
   const play = plate && { closest: (selector: string) => (selector === ".plate" ? plate : null) };
   const hint = hintTop === null ? null : { getBoundingClientRect: () => ({ top: hintTop, height: 52 }) };
   const found: Record<string, unknown> = { main, "[data-stick]": stick, "[data-action='play']": play, "[data-hint]": hint };
-  const data = { showDate: SHOW, identifier: recording ? RECORDING : null, tracks: recording ? Array.from({ length: songs }, (_, k) => ({ ...TRACK, title: k ? `${title} ${k + 1}` : title, ...(segues.includes(k) ? { segueOut: true } : {}) })) : [], seed: 7 };
+  const data = { showDate: SHOW, scene: sceneId, identifier: recording ? RECORDING : null, tracks: recording ? Array.from({ length: songs }, (_, k) => ({ ...TRACK, title: k ? `${title} ${k + 1}` : title, ...(segues.includes(k) ? { segueOut: true } : {}) })) : [], seed: 7 };
   const byId: Record<string, unknown> = { world: container, "world-data": { textContent: JSON.stringify(data) } };
   const media = (query: string) => ({ matches: query === "(max-width: 639px)" ? screen.width < 640 : reduced && query === "(prefers-reduced-motion: reduce)" });
   const asked: string[] = [];
@@ -882,6 +885,18 @@ describe("main.js's frames", () => {
     await startWorld({ search: "?pose=sweep" });
     expect(fake.world.sparse).toBe(true);
   });
+
+  it.each(["quadrangle-v1", "summer-stadium-v1", "arena-arrival-v1", "unknown"])(
+    "gives the island and tree placement the same allowlisted edition %s under reduced motion",
+    async (sceneId) => {
+      await startWorld({ reduced: true, sceneId });
+      const recipe = worldScene(sceneId);
+      const received = fake.world.recipe as ReturnType<typeof worldScene>;
+      expect(received?.low).toBe(recipe?.low);
+      expect(received?.pattern(2, 4)).toBe(recipe?.pattern(2, 4));
+      expect(fake.world.treesAsked[0].groves).toBe(received?.groves);
+    },
+  );
 
   describe("the trees", () => {
     // A point `a` m along the bears' line and `c` m to one side of it.

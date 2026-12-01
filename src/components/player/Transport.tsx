@@ -18,6 +18,7 @@ interface Props {
   archiveUrl: string;
   /** The button shows Pause. */
   playing: boolean;
+  waitingForMoment?: boolean;
   onPrevious: () => void;
   onPlay: () => void;
   onNext: () => void;
@@ -85,6 +86,7 @@ export function Transport({
   failed,
   archiveUrl,
   playing,
+  waitingForMoment = false,
   onPrevious,
   onPlay,
   onNext,
@@ -101,10 +103,11 @@ export function Transport({
   const line = status ?? <>{set && `${set} · `}{index + 1} of {count} · <span data-mask="time">{clock(position)} / {clock(duration)}</span></>;
   // The strip has room for the sentence's head alone, up to its first " · ": "Show over", without the show's date after it.
   const strip = status?.split(" · ")[0] ?? (failed ? "Could not play" : <span data-mask="time">{clock(position)} / {clock(duration)}</span>);
-  /* The fill reaches the position, --p. At 0 the stylesheet's own 0% holds, so the first render writes no style attribute, which the
-     Content-Security-Policy refuses; a later position goes through the element's style object, which it allows. */
+  // A linked initial position reaches the fill through the element's style object, which the page's CSP allows.
+  const fill = `${(value / max) * 100}%`;
   const seek = (
     <input
+      ref={waitingForMoment ? (el) => { el?.style.setProperty("--p", fill); } : undefined}
       type="range"
       data-action="seek"
       aria-label="Seek"
@@ -113,10 +116,11 @@ export function Transport({
       max={max}
       step={1}
       value={value}
+      disabled={waitingForMoment}
       onChange={(e) => onSeek(Number(e.currentTarget.value))}
       onPointerDown={settled ? undefined : focusWorldOnRelease}
       className="seek w-full"
-      style={value ? ({ "--p": `${(value / max) * 100}%` } as CSSProperties) : undefined}
+      style={value && !waitingForMoment ? ({ "--p": fill } as CSSProperties) : undefined}
     />
   );
   const liveTitle = (
@@ -172,6 +176,7 @@ export function Transport({
           type="button"
           data-action="prev"
           aria-label="Previous track"
+          disabled={waitingForMoment}
           onClick={onPrevious}
           className="w-11 h-11 text-ink flex items-center justify-center"
         >
@@ -194,6 +199,7 @@ export function Transport({
           type="button"
           data-action="next"
           aria-label="Next track"
+          disabled={waitingForMoment}
           onClick={onNext}
           className="w-11 h-11 text-ink flex items-center justify-center"
         >

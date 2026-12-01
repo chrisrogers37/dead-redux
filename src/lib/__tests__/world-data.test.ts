@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { worldData } from "../../components/world/data";
+import { CONCERT_EDITIONS } from "../concert-editions";
 import type { DerivedSets, ShowSummary, Source } from "../types";
 
 // The best source's archive identifier, its id and its uuid are three different values, so a field read in place of the identifier shows.
@@ -41,6 +42,13 @@ const NO_SETS: DerivedSets = { set2Start: null, encoreStart: null };
 describe("worldData", () => {
   it("names the show's map by the best source's archive identifier, not by its id or uuid", () => {
     expect(worldData(FEATURED, show, source, [], NO_SETS).identifier).toBe(IDENTIFIER);
+  });
+
+  it.each(CONCERT_EDITIONS)("includes $scene only for its exact featured and show dates", (edition) => {
+    const concert = { ...show, date: edition.showDate };
+    expect(worldData(edition.featuredDate, concert, null, [], NO_SETS).scene).toBe(edition.scene);
+    expect(worldData(edition.featuredDate, show, null, [], NO_SETS)).not.toHaveProperty("scene");
+    expect(worldData(FEATURED, concert, null, [], NO_SETS)).not.toHaveProperty("scene");
   });
 
   it("has no identifier, null, for a show with no recording", () => {
