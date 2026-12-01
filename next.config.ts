@@ -24,6 +24,9 @@ const PERMISSIONS_POLICY = [
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  outputFileTracingIncludes: {
+    "/archive/discover": ["./public/maps/*.json"],
+  },
   // Every response's headers. The Content-Security-Policy is a page's own, from src/proxy.ts, since its nonce is new on every request.
   async headers() {
     return [

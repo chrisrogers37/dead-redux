@@ -20,6 +20,7 @@ import { crowdPlan, isBetweenSongs, isDrums, isSpace } from "./seats.js";
 import { budgetFor, frameSampler, pickTier, stepDown } from "./quality.js";
 import { followHour, lookAt, newLook, nightPlan } from "./night.js";
 import { buildTrees, cameraWays, placeTrees, TARGET, TREE_REACH, TRUNK_ROOM } from "./trees.js";
+import { worldScene } from "./scenes.js";
 
 /* The island is the mark: a hill with two caves, a ring road and a lightning path, under a sky of liquid light.
    The setlist is the path; each song is a landmark; five bears walk it ahead of the listener. */
@@ -29,6 +30,7 @@ const main = document.querySelector("main");
 /* The test hooks' query, on preview deployments only: there the server marks <main data-test-hooks="1">. */
 const hooks = main.dataset.testHooks === "1" ? new URLSearchParams(location.search) : null;
 const data = JSON.parse(document.getElementById("world-data").textContent);
+const recipe = worldScene(data.scene);
 const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 const tier = pickTier();
 const budget = budgetFor(tier);
@@ -156,6 +158,7 @@ function start(gl) {
     count: TARGET[tier], loop,
     line: Array.from({ length: Math.ceil(line.length) }, (_, d) => { const p = line.at(d); return [p.x, p.z]; }),
     landmarks: marks,
+    groves: recipe?.groves,
     ...cameraWays({ line, height, phone, bears: bearCounts, marks }),
   });
   /* How long the trees took to place, the cameras' ways among it; the stats report it beside the landmarks'. */
@@ -172,7 +175,7 @@ function start(gl) {
   const crowd = buildCrowd(scene, { count: budget.crowd, path, line, landmarks, plain: tier !== "desktop", seed: data.seed, surface, date: data.showDate });
 
   /* Nothing grows or lies within TRUNK_ROOM of a trunk. */
-  const { caves, shade, flora, lit } = buildIsland(scene, budget.grid, phone, loop, (x, z) => placed.near(x, z, TRUNK_ROOM), bands, crowd.ground);
+  const { caves, shade, flora, lit } = buildIsland(scene, budget.grid, phone, loop, (x, z) => placed.near(x, z, TRUNK_ROOM), bands, crowd.ground, recipe);
   const trees = buildTrees(scene, placed.spots, { lit, phone });
 
   /* ---------- the bears ---------- */

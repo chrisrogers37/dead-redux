@@ -4,7 +4,8 @@ import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { randomPastPick } from "@/lib/archive";
 import { describeDay, getDailyShow, isValidDateStr } from "@/lib/daily-show";
-import { lookUpShow, pickBestSource } from "@/lib/relisten";
+import { selectMomentSource } from "@/lib/moments";
+import { lookUpShow } from "@/lib/relisten";
 import { alternatesFor } from "@/lib/site";
 import { readSiteDay } from "@/lib/site-day";
 import { forcedLookup, testHooksEnabled } from "@/lib/test-hooks";
@@ -31,9 +32,10 @@ export default async function DailyShowPage({ params, searchParams }: PageProps)
 
   const show = getDailyShow(date);
   // A show Relisten has no record of renders without a recording; one it fails to answer for says so. A preview may force either.
-  const lookup = forcedLookup((await searchParams).lookup) ?? (await lookUpShow(show.date));
+  const query = await searchParams;
+  const lookup = forcedLookup(query.lookup) ?? (await lookUpShow(show.date));
   const details = lookup.kind === "found" ? lookup.details : null;
-  const bestSource = details ? pickBestSource(details.sources) : null;
+  const { bestSource, momentStart, momentUnavailable, alternateSource } = selectMomentSource(details?.sources ?? [], query.moment);
   const { day: today, at: renderedAt } = readSiteDay();
   const pastPick = randomPastPick(today, date);
   // The shelves the visitor put away, from their cookie, so the HTML has each where they left it.
@@ -47,6 +49,9 @@ export default async function DailyShowPage({ params, searchParams }: PageProps)
       renderedAt={renderedAt}
       pastPick={pastPick ? { featuredDate: pastPick.featuredDate, showDate: pastPick.show.date, venue: pastPick.show.venue } : null}
       bestSource={bestSource}
+      momentStart={momentStart}
+      momentUnavailable={momentUnavailable}
+      recordingResumeKey={alternateSource ? `${date}:recording:${alternateSource}` : undefined}
       isToday={date === today}
       tourName={details?.tour?.name ?? null}
       testHooks={testHooksEnabled()}

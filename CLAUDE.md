@@ -4,7 +4,7 @@ Dead Redux features one Grateful Dead show a day and plays it in a three.js worl
 
 ## Checks
 
-CI's three required checks (`.github/workflows/ci.yml`):
+Run the three local checks that CI runs on pull requests and pushes to `main` (`.github/workflows/ci.yml`). CI also runs the required Maps scope check on pull requests.
 
 ```sh
 npm run lint        # Lint
@@ -16,12 +16,12 @@ CI runs the unit tests in four shards at once (`npm run test:run -- --shard=N/4`
 
 ## Where things are
 
-- `src/app/`: the pages, the `/api/playing/<date>` route, the sitemap, `robots.txt` and the feed (`sitemap.ts`, `robots.ts`, `feed.xml/route.ts`), the icons and the share cards.
+- `src/app/` holds the pages, the sitemap, `robots.txt`, the feed, the icons and the share cards. `/<date>` takes a date in the site's daily schedule. `/api/playing/<show-date>` takes the original concert date and returns the source and tracks used by Maps.
 - `src/components/world/WorldHome.tsx`: the page around the world, its HUD, and the script tag that loads the world.
 - `src/components/player/`: the audio player.
 - `src/lib/`: the daily pick, the Relisten look-up, the site's address (`site.ts`), the sitemap's and the feed's entries (`feeds.ts`), the policy and the import map.
 - `public/world/*.js`: the world, as plain ES modules outside the bundle. They import only each other and three.js. `trees.js` is the groves.
-- `public/maps/<show date>.json`: one map per show.
+- `public/maps/<show date>.json` holds optional recording analysis. The world checks the Archive identifier and each track's title, order and duration before using a map (`public/world/maps.js`).
 - `data/shows.json`: the catalog. `data/pick-schedule.json`: every date's show.
 - `scripts/`: the catalog refresh and the Maps workflow's scripts.
 - `scripts/flash/`: the flash counter (`README.md` there).
@@ -30,7 +30,7 @@ CI runs the unit tests in four shards at once (`npm run test:run -- --shard=N/4`
 
 ## How a change lands
 
-- Through a pull request off `main`. The repo's "Protect main" ruleset requires one, with Lint, Type-check and Unit tests passing and one approving review, and refuses force pushes and deletion.
+- Changes land through a pull request off `main`. The "Protect main" ruleset requires Lint, Type-check, Unit tests, Maps scope and one approving review. It also protects `main` from force pushes and deletion.
 - Small PRs, each with a code review and a review of its screenshots (#121).
 - Every push to a PR's branch gets a Vercel preview, and the Screenshots workflow shoots it (`screenshots.yml`). It runs on the pull request, waits for the Preview status on the PR's head commit (`preview.yml`) and shoots the URL that status names; a pull request from a fork is not shot. The shoot is three jobs side by side, one for each shard: `desktop-acts`, the desktop's pages that click, press or play; `desktop-looks`, its pages that are only loaded and shot; and `rest`, every other device, the recordings and the generated images (`.github/screenshots/shards.mjs`; `scripts/__tests__/shoot-shards.test.ts`). Each job uploads an artifact named for its shard, and `gh run download <run>` makes a folder of each. The screenshot review reads the three folders together: every still and recording is in exactly one of them. A job fails when a still or a recording its plan names was not saved, as when a step is skipped because its control is absent, or when it saved a file the plan does not name (`planFailures`). A job that fails fails the run, and still uploads what it took.
 - A device's pages share one browser, so a still can depend on the pages before it: a play step whose page names no `?at=` resumes where the day's show last played. The desktop's pages that act are shot together, in the list's order, so each finds what it does in a whole shoot. A page with only shots and near steps is shot apart from them, in a browser no page has acted in: a still that needs what an earlier page left belongs to a page that acts (`onlyLooks` in `shards.mjs`).
@@ -38,18 +38,18 @@ CI runs the unit tests in four shards at once (`npm run test:run -- --shard=N/4`
 
 ## three.js is pinned, by version and by hash
 
-- three 0.185.0 loads from jsDelivr through the import map in `src/lib/import-map.ts`, which gives each file a sha384 digest. `import-map.test.ts` holds the map to exactly the files the world imports, at the version `package.json` installs for the tests (`devDependencies`).
+- three 0.185.0 loads from jsDelivr through the import map in `src/lib/import-map.ts`, which gives each file a SHA-384 digest. The browser enforces the hashes when it supports import-map integrity. `import-map.test.ts` holds the map to exactly the files the world imports, at the version `package.json` installs for the tests (`devDependencies`).
 - The Screenshots workflow fetches each pinned file, in each of its jobs, and fails when the CDN's copy doesn't match its digest.
 - An upgrade changes the version in both places and every digest, in one PR.
 
 ## The Content-Security-Policy
 
-- Each page gets a policy with a fresh nonce (`src/proxy.ts`, `src/lib/csp.ts`): scripts only from the site, the nonce and the pinned three.js files; media only from archive.org; connections only to the site. `security-headers.test.ts` pins the policy and the other headers (`next.config.ts`).
-- The roadmap's arcs are "built in code, with no files from outside the site and no change to the security policy" (#121).
+- Outside development, page responses get a fresh nonce. The policy permits same-origin scripts and assets, nonce-bearing scripts, the pinned three.js URLs, media from archive.org and its subdomains, and same-origin client fetches. Relisten lookups run on the server. See `src/proxy.ts`, `src/lib/csp.ts` and `security-headers.test.ts`.
+- The original crowd and dusk-to-dawn arcs used procedural assets under the existing policy (#121).
 
 ## Draw calls and the quality tiers
 
-- Each tier has a draw-call budget a frame: desktop 70, phone 45, TV 60 (`CALL_BUDGET` in `.github/screenshots/assets.mjs`; `scripts/__tests__/screenshot-assets.test.ts`). The shoot fails when a shot's frame goes over, or the peak of its walk across the island (`?pose=sweep`) does.
+- The draw-call budgets are 70 per frame on desktop, 45 on phone and 60 on TV (`CALL_BUDGET` in `.github/screenshots/assets.mjs`). The shoot checks sampled frames and the peak over the configured walk's sweep poses (`shoot.mjs`, `screenshot-assets.test.ts`).
 - What repeats draws as one instanced or merged mesh: the crowd, the bears' legs, the rig's beams, the still landmarks, the trees, all of a kind as one, and the band's limbs and its still parts (`crowd.js`, `bears.js`, `rig.js`, `landmarks.js`, `trees.js`, `band.js`). A phone's trees add under 5,000 triangles to a frame (`trees.test.ts`). The band is eight draws at the most on every tier, for every line-up (`band.test.ts`, `band-lineups.test.ts`).
 - The tier, desktop, phone or TV, is picked once at load (`pickTier` in `public/world/quality.js`), or by `?tier=`. It sets the render scale, the ground's grid, the sky's octaves, the bears, the field of view, shadows and the crowd (`BUDGETS`). A phone's and a TV's crowd is of plainer figures, 2,263 triangles each to a desktop's 3,534, every form of every part counted (`figureGeometry` in `crowd.js`; `crowd-build.test.ts`, `main.test.ts`).
 - When the median of a 60-frame window is over 34 ms, the world steps down one rung, and never back up: the render scale down to half, then shadows, the sky's octaves, half the crowd, the bears, the stage light, the rig (`stepDown`; `quality.test.ts`). Windows drawn while the world loads don't count.
@@ -96,7 +96,7 @@ CI runs the unit tests in four shards at once (`npm run test:run -- --shard=N/4`
 ## Motion and flashes
 
 - Under `prefers-reduced-motion` the world holds still. It draws a frame only for an input or a change of state, or while a control is held, always at full quality (`main.js`; `main.test.ts`). The shoot takes two reduced-motion stills of the home page and two of `?pose=crowd`, and fails when a pair differs (`compare.mjs`).
-- The light show's bar is WCAG 2.3.1's general and red flash thresholds: no more than 3 general flashes and 3 red flashes in any second in any 10° field, at every place it can stand. A field's flashes count where the pixels that change together cover a quarter of it or more, or where a quarter of it or more is pixels that each change more than 6 times in the same second, as under a sweeping beam; the worse of the two is the count. The count reads the bar the cautious way: a second is 61 frames, and 7 changes in it fail, so a flicker of exactly 3 a second does. A general flash is a rise and a fall of 0.1 or more in relative luminance, the darker state under 0.8; a red flash is a pair of changes of more than 20 in (R − G − B) × 320 to or from a saturated red, R/(R + G + B) of 0.8 or more. The field is a third of the viewport's width by a third of its height, the share of the screen that WCAG's 341 × 256 px is of a 1024 × 768 one, since the world fills whatever viewport it has (`scripts/flash/wcag.mjs`, and its README, which cites WCAG and says where the count departs from it; `flash-wcag.test.ts`). No CI job counts flashes. `npm run flash` counts them by render, on a machine with a GPU. A count is owed for a change to a light: the beams, the panel, the stage light, the sky, or anything that glows. A change to shapes or motion owes none. The PR text holds the counts.
+- The light show uses a render counter based on the general and red flash thresholds in WCAG 2.3.1. For each type, the counter fails at seven transitions in a 61-frame window. It compares simultaneous changes across at least a quarter of a field with per-pixel changes across the same area. It uses fields one third of viewport width and height and the older red-flash formula, as explained in the [flash counter guide](scripts/flash/README.md). Changes to lights or anything that glows require a GPU run with `npm run flash` and counts in the PR. The required pass samples configured views and passages with figures stilled and HUD pixels masked. This is a manual render check outside CI (`scripts/flash/wcag.mjs`, `flash-wcag.test.ts`).
 - That bar replaced, on Chris's word on 2026-11-27, one of at most 6 swings of 10 % a second at any 2×2-pixel block. #128, #140, #169, #184 and the PRs before this rule hold counts by that old bar, and `npm run flash -- --blocks` still counts it beside the new one. The three rules below were set for the old bar. Each still holds, with its tests, but a later PR may loosen one with frames to show it, and owes no count.
 - The trees do not move: each tree's form is set once, as it is built, and nothing hands them a time (`trees.js`; `trees.test.ts`, `main.test.ts`). Under the old bar a crown that swayed an eighth of a metre swung a block 6 times in a second where its edge crossed the bright sky at daybreak.
 - The crowd dances slowly on purpose, for the old bar, under which a thin limb that passes over lit ground or the stage swings each block on its way twice as it goes and twice as it comes back. No arm goes out and back more than once in two beats, whatever it holds, a drummer's hands among them; a clap is before the chest, where the figure's own body covers it; only the bob's knees and the nod keep every beat, but that every figure's knees do as the build-up before a peak lifts the crowd; and no figure that sits raises an arm, but the one that holds a finger up, which stays up and does not move of itself. `crowd-motion.test.ts` holds each rule for every thing a figure may carry with every way of moving, dancing, seated, rising and held still (`crowd.js`).
@@ -115,7 +115,9 @@ CI runs the unit tests in four shards at once (`npm run test:run -- --shard=N/4`
 
 ## Test hooks
 
-The test hooks, `?at=`, `?t=`, `?stats=1`, `?day=`, `?sleep=`, `?idle=`, `?lookup=`, `?pose=`, `?as=`, `?drive=`, `?still=`, `?rung=` and `?hold=`, answer only on Vercel previews. The server reads the switch, never a `NEXT_PUBLIC_` variable (`src/lib/test-hooks.ts`; `test-hooks.test.ts`). `?tier=` works anywhere.
+The server gates `?at=`, `?t=`, `?stats=1`, `?day=`, `?sleep=`, `?idle=`, `?lookup=`, `?pose=`, `?as=`, `?drive=`, `?still=`, `?rung=` and `?hold=` on `VERCEL_ENV=preview`. Vercel sets it on previews, and local flash runs can set it explicitly (`src/lib/test-hooks.ts`, `test-hooks.test.ts`). `?tier=` works anywhere.
+
+Dated pages accept public `?moment=` links through `src/lib/moments.ts`. The server resolves the Archive item and exact file against the concert's source list. The player waits for a playback gesture, and an alternate source has its own resume key.
 
 `?pose=near-K` stands the visitor on the path beside song K's landmark, facing it (`nearStand` in `public/world/path.js`), and `?as=K:Title` builds song K's landmark as a song of that title would have it. With them the shoot takes a still of every landmark of the fixed day, then of every other kind of landmark, then of the eight kinds of standing stone, on a desktop and a phone (`.github/screenshots/near.mjs`). `scripts/__tests__/near-landmarks.test.ts` holds those titles to the builders' table and to the stones' kinds, so a new kind of landmark gets a still there. Those pages ask for `?hold=1`, which holds the landmarks' moving parts as they were built and nothing else: a ball that pulsed or a wheel that turned would be shot at another moment on every run (`public/world/main.js`; `main.test.ts`).
 
@@ -124,20 +126,20 @@ The test hooks, `?at=`, `?t=`, `?stats=1`, `?day=`, `?sleep=`, `?idle=`, `?looku
 ## The daily pick
 
 - The site's day turns at midnight `America/New_York` (`src/lib/site-day.ts`; `site-day.test.ts`).
-- A date keeps its show. `pick-schedule.test.ts` pins the opening picks and the rotation by sha256. A refresh adds new shows just before the rotation's first repeat (`addToRotation`), which moves no date before it: it changes the whole rotation's pin and `firstRepeatIndex`, never the others.
-- Every show in the rotation has a recording. A show without one goes in `skipped`, with its reason (`pick-schedule.test.ts`).
+- A featured date keeps its show. `pick-schedule.test.ts` pins the opening picks and rotation by SHA-256. `addToRotation` can move future dates beginning at the first repeat. Once that date arrives, it refuses automatic additions. The schedule pins the concert date. Relisten's source and track list, and the world drawn by the site, can change.
+- The rotation's catalog entries have a positive source count. The schedule keeps exclusions and their reasons in `skipped`. Actual playback depends on Relisten's answer and the availability of the selected recording (`pick-schedule.test.ts`, `src/lib/relisten.ts`).
 
 ## The site's address
 
-- `SITE_URL` (`src/lib/site.ts`) is the base of every absolute link the site gives: `metadataBase`, the share link, the sitemap, `robots.txt` and the feed's links.
+- `SITE_URL` (`src/lib/site.ts`) is the base for the site's own canonical, share, feed and sitemap links and the sitemap URL in `robots.txt`.
 - A feed item's ID never changes with the site's address. It is a tag URI written out in `itemId` (`src/lib/feeds.ts`), never built from `SITE_URL` (`feeds.test.ts`).
 
 ## The maps job
 
-- The Maps workflow (`.github/workflows/maps.yml`) runs daily at 06:20 UTC. Its `analyse` job can only read the repo. Its `publish` job checks the maps with `scripts/check-maps.mjs` and commits them to the `maps` branch, or to the branch a manual run names, never to `main`. Only the map is kept, never the audio (`scripts/analyse-show.mjs`).
+- The Maps workflow (`.github/workflows/maps.yml`) runs daily at 06:20 UTC. It looks ahead 14 featured days and selects up to two shows with full concert dates whose maps are missing or name a different recording. Its read-only `analyse` job streams audio through ffmpeg and keeps only map JSON. Its `publish` job validates each map with `scripts/check-maps.mjs` and commits to `maps` or a branch named by a manual run. Maps reach `main` by pull request.
 - Vercel builds no deployment of `maps` (`vercel.json`).
-- Maps reach `main` through a PR from a branch off `main` that merges `maps` with a merge commit and changes only `public/maps/*.json` (#117, #120).
-- Each commit a PR brings from `maps`, known by ancestry and not by its author, has one parent and only adds or changes plain files named `public/maps/<show date>.json`. CI's Maps scope job checks it on every PR with `scripts/maps-scope.sh` as the PR's base has it (`ci.yml`; `scripts/__tests__/maps-scope.test.ts`).
+- The usual maps-only PR brings the `maps` branch into `main` and changes only `public/maps/*.json` (#117, #120, #242).
+- CI's Maps scope job runs the base branch's `scripts/maps-scope.sh` on each pull request. It checks commits shared by the PR head and `maps` that are absent from the base. Each must have one parent and only add or change regular `public/maps/<show date>.json` files. The script treats an unresolved `maps` ref as an absent branch (`ci.yml`, `scripts/__tests__/maps-scope.test.ts`, #221).
 
 ## Kept on purpose
 

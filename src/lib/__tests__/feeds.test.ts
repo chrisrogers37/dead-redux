@@ -15,9 +15,13 @@ describe("sitemapEntries", () => {
   });
 
   it("lists each month at its own page but the newest, which is /archive's", () => {
-    const months = urls(TODAY).filter((url) => url.startsWith(`${SITE}/archive/`));
+    const months = urls(TODAY).filter((url) => /\/archive\/\d{4}-\d{2}$/.test(url));
     const keys = ["2026-09", "2026-08", "2026-07", "2026-06", "2026-05", "2026-04", "2026-03", "2026-02"];
     expect(months).toEqual(keys.map((key) => `${SITE}/archive/${key}`));
+  });
+
+  it("lists both archive discovery routes by their canonical paths", () => {
+    expect(urls(TODAY).slice(2, 4)).toEqual([`${SITE}/archive/discover`, `${SITE}/archive/lovelight`]);
   });
 
   it("lists each featured day's page from launch through today", () => {
@@ -30,7 +34,7 @@ describe("sitemapEntries", () => {
 
   it("lists every page once, and nothing else", () => {
     const all = urls(TODAY);
-    expect(all).toHaveLength(1 + 1 + 8 + 247);
+    expect(all).toHaveLength(1 + 1 + 2 + 8 + 247);
     expect(new Set(all).size).toBe(all.length);
   });
 
@@ -44,7 +48,9 @@ describe("sitemapEntries", () => {
   });
 
   it("lists the archive on launch day, before it has a month", () => {
-    expect(urls(getLaunchDate())).toEqual([`${SITE}/`, `${SITE}/archive`, `${SITE}/${getLaunchDate()}`]);
+    expect(urls(getLaunchDate())).toEqual([
+      `${SITE}/`, `${SITE}/archive`, `${SITE}/archive/discover`, `${SITE}/archive/lovelight`, `${SITE}/${getLaunchDate()}`,
+    ]);
   });
 });
 

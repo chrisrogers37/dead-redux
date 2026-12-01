@@ -1,5 +1,6 @@
 import type { MetadataRoute } from "next";
 import { archiveMonths, getArchivePicks, getDailyPicksRange, getLaunchDate, monthPath } from "./archive";
+import { DISCOVERY_PATH, LOVELIGHT_PATH } from "./archive-discovery";
 import { describeDay } from "./daily-show";
 import { FEED_PATH, SITE_DESCRIPTION, SITE_URL } from "./site";
 import { dayStart } from "./site-day";
@@ -27,7 +28,7 @@ function escapeXml(text: string): string {
  */
 export function sitemapEntries(today: string): MetadataRoute.Sitemap {
   const months = archiveMonths(getArchivePicks(today));
-  const archive = new Set(["/archive", ...months.map((month) => monthPath(months, month.key))]);
+  const archive = new Set(["/archive", DISCOVERY_PATH, LOVELIGHT_PATH, ...months.map((month) => monthPath(months, month.key))]);
   const days = getDailyPicksRange(getLaunchDate(), today).map((pick) => `/${pick.featuredDate}`);
   return ["/", ...archive, ...days].map((path) => ({ url: `${SITE_URL}${path}` }));
 }

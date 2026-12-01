@@ -1,8 +1,10 @@
 "use client";
 
-import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import type { DerivedSets, ShowSummary, Source, Track } from "@/lib/types";
+import { concertEdition, type ConcertEdition } from "@/lib/concert-editions";
 import { formatDate, formatDuration, formatRating } from "@/lib/format";
+import { momentPath } from "@/lib/moments";
 import { flatten } from "@/lib/queue";
 import { deriveSets } from "@/lib/sets";
 import { ShareButtons } from "@/components/ShareButtons";
@@ -10,6 +12,7 @@ import { Player, type PlayerState, type Routing } from "@/components/player/Play
 import { CARD_ID } from "@/components/player/Transport";
 import { keyBelongsToControl, lettersActive, setSingleKey, singleKeyOn, subscribeSingleKey } from "@/components/player/keys";
 import { useEventListener } from "@/components/player/useEventListener";
+import type { ResumePoint } from "@/components/player/useResume";
 import { worldData } from "./data";
 import { firstPersonOn, setFirstPerson, subscribeView } from "./view";
 import { cardPlace, choose, heldShelves, letGo, matchShelvesCookie, narrowNow, placeNow, placeOf, refocusFolded, storedShelves, subscribeNarrow, subscribeShelves, type Place, type Shelf } from "./shelves";
@@ -18,7 +21,22 @@ import { soundLabel } from "@/lib/sound";
 import { createRide, eachSecond, idleMs, RIDE_NAME, sleepLabel, sleepLeft, sleepUnitMs, type Ride } from "./ride";
 import { NextChip, useNextShow, type PastPick } from "./NextShow";
 
-interface Props { show: ShowSummary; featuredDate: string; today: string; renderedAt: number; pastPick: PastPick | null; bestSource: Source | null; isToday: boolean; tourName: string | null; testHooks: boolean; lookupFailed: boolean; shelves: string; }
+interface Props {
+  show: ShowSummary;
+  featuredDate: string;
+  today: string;
+  renderedAt: number;
+  pastPick: PastPick | null;
+  bestSource: Source | null;
+  isToday: boolean;
+  tourName: string | null;
+  testHooks: boolean;
+  lookupFailed: boolean;
+  shelves: string;
+  momentStart?: ResumePoint | null;
+  momentUnavailable?: boolean;
+  recordingResumeKey?: string;
+}
 
 /* A value read once, not watched. */
 function subscribe() { return () => {}; }
@@ -47,14 +65,44 @@ function subscribeWorld(onChange: () => void) {
 const worldState = () => document.getElementById("world")?.dataset.world ?? "loading";
 const worldTier = () => document.getElementById("world")?.dataset.tier ?? null;
 
-interface DetailsProps { source: Source; show: ShowSummary; tracks: Track[]; tourName: string | null; routing: Routing; world: string; archiveUrl: string; singleKey: boolean; first: boolean; }
+const GUIDE_LINK = "t-row text-ink underline hover:text-accent flex w-fit items-center min-h-11";
+
+function ConcertGuide({ edition, playable }: { edition: ConcertEdition; playable: boolean }) {
+  return (
+    <section aria-label="Listening guide" className="space-y-1">
+      <h2 className="t-body text-ink">{edition.heading}</h2>
+      <p className="t-row text-muted">{edition.description}</p>
+      {playable && (
+        <a href={momentPath(edition.featuredDate, edition.moment)} className={GUIDE_LINK}>
+          Listen to the opening of Lovelight
+        </a>
+      )}
+      {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- leaving the world unloads its audio and event listeners */}
+      <a href="/archive/lovelight" className={GUIDE_LINK}>Explore the Lovelight trail</a>
+    </section>
+  );
+}
+
+interface DetailsProps {
+  source: Source;
+  show: ShowSummary;
+  tracks: Track[];
+  tourName: string | null;
+  routing: Routing;
+  world: string;
+  archiveUrl: string;
+  singleKey: boolean;
+  first: boolean;
+  edition: ConcertEdition | undefined;
+  children: ReactNode;
+}
 
 /**
  * What Details holds: the source, the recording's facts, how the sound plays, the single-key and view switches and the archive links.
  * It opens as a panel above the now-plate's stack (it is positioned against the stack, the shelf's body, so it hangs from the plate's
  * edge and not from the shelf's tab beside it), so the plate keeps its size and the bears stay in view while it is shut.
  */
-function DetailsPanel({ source, show, tracks, tourName, routing, world, archiveUrl, singleKey, first }: DetailsProps) {
+function DetailsPanel({ source, show, tracks, tourName, routing, world, archiveUrl, singleKey, first, edition, children }: DetailsProps) {
   /* The panel fits between the now-plate's stack and the top plates above it, at every width, so it never slides under them. Only the
      plates it would run into count: on a phone both, on a wider screen the top-right row. A plate's tab counts with it, wherever it
      hangs, and of a plate put away on its shelf only the tab is left to count. The top plates change size too, as when a ride adds
@@ -92,6 +140,8 @@ function DetailsPanel({ source, show, tracks, tourName, routing, world, archiveU
   ];
   return (
     <div ref={ref} className="plate absolute right-0 bottom-full mb-2 w-[420px] max-sm:left-0 max-sm:w-auto overflow-y-auto space-y-3">
+      {edition && <ConcertGuide edition={edition} playable />}
+      {children}
       <dl className="grid grid-cols-[8rem_1fr] gap-x-4 gap-y-1 t-row">
         {facts.filter(([, value]) => value).map(([label, value]) => (
           <Fragment key={label}>
@@ -167,10 +217,11 @@ function RideRow({ ride, sleepEndsAt, unit, settled }: { ride: Ride; sleepEndsAt
 }
 
 /* The page: the world's container, the HUD on plates, the hooks, the show as JSON for the world, and the module loader. */
-export function WorldHome({ show, featuredDate, today, renderedAt, pastPick, bestSource, isToday, tourName, testHooks, lookupFailed, shelves }: Props) {
+export function WorldHome({ show, featuredDate, today, renderedAt, pastPick, bestSource, isToday, tourName, testHooks, lookupFailed, shelves, momentStart, momentUnavailable, recordingResumeKey }: Props) {
   const tracks = useMemo(() => flatten(bestSource), [bestSource]);
   const sets = useMemo(() => (bestSource ? deriveSets(bestSource) : NO_SETS), [bestSource]);
   const data = useMemo(() => JSON.stringify(worldData(featuredDate, show, bestSource, tracks, sets)), [featuredDate, show, bestSource, tracks, sets]);
+  const edition = concertEdition(featuredDate, show.date);
 
   /* The ride (ride.ts): whether the visitor rides with the bears, whether the page has settled since they last touched it, and when
      the ride's sleep timer ends. */
@@ -369,15 +420,33 @@ export function WorldHome({ show, featuredDate, today, renderedAt, pastPick, bes
         )}
         {/* The past pick above the now-plate; once the ride has settled, the new day too, above the title. */}
         {next && (next.kind === "past" || settled) && <NextChip next={next} settled={settled} />}
+        {momentUnavailable && !joined && !settled && (
+          <p role="status" className="plate t-row text-ink max-w-[360px]">
+            {playable ? "This listening moment is unavailable. You can play the featured recording below." : "This listening moment is unavailable."}
+          </p>
+        )}
         {/* The plate marks where its card stands (shelves.ts cardPlace), and the stylesheet folds it into its strip. */}
         <div id={playable ? CARD_ID : undefined} data-card={playable && !settled ? card : undefined} className={settled ? "plate" : "plate w-[360px] max-sm:w-auto"}>
           {playable ? (
             <Player tracks={tracks} sets={sets} featuredDate={featuredDate} showDate={show.date} venue={show.venue} archiveUrl={archiveUrl} settled={settled} startAt={startAt}
+              momentStart={momentStart} recordingResumeKey={recordingResumeKey} sourceIdentifier={bestSource.upstreamIdentifier}
               cardOpen={fallback ? null : card === "out"} onCard={(open) => choose("card", open ? "out" : "in", cardPlace("", narrow, fallback))}>
-              <DetailsPanel source={bestSource} show={show} tracks={tracks} tourName={tourName} routing={routing} world={worldStatus} archiveUrl={archiveUrl} singleKey={singleKey} first={first} />
+              {(momentActions: ReactNode) => (
+                <DetailsPanel source={bestSource} show={show} tracks={tracks} tourName={tourName} routing={routing} world={worldStatus} archiveUrl={archiveUrl} singleKey={singleKey} first={first} edition={edition}>
+                  {momentActions}
+                </DetailsPanel>
+              )}
             </Player>
           ) : (
-            <NoRecording failed={lookupFailed} relisten={relisten} />
+            <>
+              <NoRecording failed={lookupFailed} relisten={relisten} />
+              {edition && !settled && (
+                <details className="mt-2">
+                  <summary className="t-row text-ink cursor-pointer py-3">Listening guide</summary>
+                  <ConcertGuide edition={edition} playable={false} />
+                </details>
+              )}
+            </>
           )}
         </div>
         </div>

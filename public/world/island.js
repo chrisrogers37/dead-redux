@@ -508,9 +508,11 @@ export function surfaceOf(grid) {
 /* A soft field 0 to 1 over the island, the same on every tier: three sines that never line up. */
 const field = (x, z, k) => 0.5 + 0.25 * Math.sin(x * 0.071 * k + 1.3) * Math.cos(z * 0.063 * k - 0.4) + 0.25 * Math.sin((x + z) * 0.043 * k + 2.1);
 const other = new THREE.Color(), tone = new THREE.Color();
-export function landColour(x, y, z, ny, out) {
-  out.setHex(0x55663f).lerp(other.setHex(0x6d7748), field(x, z, 1));
-  out.lerp(other.setHex(0x8a8148), 0.75 * ease(14, 30, y) * field(x, z, 2.3));
+/** @param {ReturnType<typeof import("./scenes.js").worldScene> | null} [recipe] */
+export function landColour(x, y, z, ny, out, recipe = null) {
+  out.setHex(recipe?.low ?? 0x55663f).lerp(other.setHex(recipe?.high ?? 0x6d7748), field(x, z, 1));
+  out.lerp(other.setHex(recipe?.summit ?? 0x8a8148), 0.75 * ease(14, 30, y) * field(x, z, 2.3));
+  if (recipe) out.lerp(other.setHex(recipe.accent), recipe.pattern(x, z));
   out.lerp(other.setHex(0x8e8a82).lerp(tone.setHex(0x6f6a63), field(z, x, 3.1)), 1 - ease(STONE_FROM, TURF_TO, ny));
   out.lerp(other.setHex(0xa39672).lerp(tone.setHex(0x6b6350), 1 - ease(0.2, 1.6, y)), ease(SHORE - 3, SHORE + 1.5, Math.hypot(x, z)));
   let cave = Infinity;
@@ -529,7 +531,8 @@ export function landColour(x, y, z, ny, out) {
    the ground does, or as a thing that stands on it does (takesPool), and `shade`, which draws a look of the night on the island
    at a time: the water's colour, the light lying on it and its swell, the stage's glow on the ground (buildSea, takesPool), the
    wind in the tufts, and the fireflies. */
-export function buildIsland(scene, grid, phone, loop = [], trunks = () => false, bands = null, crowd = null) {
+/** @param {ReturnType<typeof import("./scenes.js").worldScene> | null} [recipe] */
+export function buildIsland(scene, grid, phone, loop = [], trunks = () => false, bands = null, crowd = null, recipe = null) {
   const ground = new THREE.PlaneGeometry(260, 260, grid, grid);
   ground.rotateX(-Math.PI / 2);
   const pos = ground.attributes.position;
@@ -537,7 +540,7 @@ export function buildIsland(scene, grid, phone, loop = [], trunks = () => false,
   ground.computeVertexNormals();
   /* The ground's colours, by vertex (landColour); the shader's grain (grained) breaks up what is left of the facets. */
   const normal = ground.attributes.normal, colors = new Float32Array(pos.count * 3), color = new THREE.Color();
-  for (let i = 0; i < pos.count; i++) landColour(pos.getX(i), pos.getY(i), pos.getZ(i), normal.getY(i), color).toArray(colors, i * 3);
+  for (let i = 0; i < pos.count; i++) landColour(pos.getX(i), pos.getY(i), pos.getZ(i), normal.getY(i), color, recipe).toArray(colors, i * 3);
   ground.setAttribute("color", new THREE.BufferAttribute(colors, 3));
   const uPool = { value: new THREE.Color(0x000000) };
   const uPixel = { value: PIXEL }, drawn = new THREE.Vector2();
@@ -573,7 +576,7 @@ export function buildIsland(scene, grid, phone, loop = [], trunks = () => false,
   const lit = (material, stands = null) => takesPool(material, uPool, stands);
   const flora = buildFlora(scene, { tufts: Math.round(grid * grid * thick), stones: Math.round(grid * (phone ? 2.5 : 4)), flies: Math.round(grid * (phone ? 8 : 14)),
     extent: RING - 1, beach: [SHORE + 0.8, SHORE + 3.6], surface: surfaceOf(grid),
-    colour: landColour, lit,
+    colour: (x, y, z, ny, out) => landColour(x, y, z, ny, out, recipe), lit,
     clear: (x, z) => offTracks(x, z, FEATHER + 0.4) && offLoop(x, z) && !trunks(x, z), trodden: (x, z) => onCrowdGround(x, z, CROWD_ROOM) });
 
   /* The caves light for Drums (left) and Space (right): a pool on each floor and, but on a phone, a light inside. */
