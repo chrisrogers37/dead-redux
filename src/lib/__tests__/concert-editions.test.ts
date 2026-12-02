@@ -6,7 +6,7 @@ import { buildAvatar, eyeRoom, HEAD } from "../../../public/world/avatar.js";
 import { collegeHall } from "../../../public/world/college-hall.js";
 import { outside } from "../../../public/world/collide.js";
 import { BOUND, FACING, height } from "../../../public/world/ground.js";
-import { buildIsland } from "../../../public/world/island.js";
+import { buildIsland, surfaceOf } from "../../../public/world/island.js";
 import { stadiumStands } from "../../../public/world/stands.js";
 import { worldScene } from "../../../public/world/scenes.js";
 import { placeTrees, TARGET } from "../../../public/world/trees.js";
@@ -73,7 +73,7 @@ describe("concert editions", () => {
     const hall = collegeHall();
     const masonry = hall.children[0].geometry.attributes.position;
     const protectedAt = (point: { x: number; y: number; z: number }) =>
-      Math.hypot(point.x, point.z) > BOUND + 3.5 &&
+      (Math.hypot(point.x, point.z) > BOUND + 3.5 || point.y < height(point.x, point.z)) &&
       hall.userData.cameraColumns.some((c: { top: number; poly: number[][] }) =>
         point.y <= c.top + 0.001 && outside(c.poly, point.x, point.z) < 0.001);
     // The roof faces span several clearance steps. Their corners alone miss gaps between steps.
@@ -84,6 +84,20 @@ describe("concert editions", () => {
         point.copy(a).multiplyScalar((steps - u - v) / steps).addScaledVector(b, u / steps).addScaledVector(c, v / steps);
         if (!protectedAt(point)) throw new Error(`Masonry outside the hall clearance at ${point.toArray()}`);
       }
+    }
+  });
+
+  it("joins the full front of the college hall to dry lawn on each terrain grid", () => {
+    const hall = collegeHall();
+    hall.updateMatrixWorld(true);
+    const ground = [52, 64, 80].map(surfaceOf);
+    const ray = new THREE.Raycaster();
+    ray.ray.direction.set(0, -1, 0);
+    for (let x = -22; x <= 22; x++) for (let z = 5.5; z <= 10.5; z += 0.5) {
+      const p = hall.localToWorld(new THREE.Vector3(x, 22, z));
+      if (ground.every(at => at(p.x, p.z) > 0)) continue;
+      ray.ray.origin.copy(p);
+      expect(ray.intersectObject(hall)[0]?.point.y).toBeGreaterThan(0);
     }
   });
 

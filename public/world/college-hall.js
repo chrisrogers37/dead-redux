@@ -42,6 +42,10 @@ export function collegeHall() {
 
   // The granite skirt runs below the sloping bank. The ridge runs along the wings,
   // with a cross gable facing the concert lawn.
+  // The wings stand on the shore. A low stone terrace runs from dry lawn to
+  // the far wall so water never shows between the grass and the building.
+  const terrace = new THREE.MeshLambertMaterial({ color: 0x968575 });
+  box(0, -5.3, 1, 47, 11.5, 19, terrace);
   box(0, 0, 0, 41, 22, 10, stone);
   profile([[-5.3, 0], [5.3, 0], [0, 4.4]], 41.4, slate, -20.7, 11, 0, Math.PI / 2);
   box(0, 0, 1, 12, 28, 11, stone);
@@ -75,6 +79,7 @@ export function collegeHall() {
     const centre = hall.localToWorld(new THREE.Vector3((left + right) / 2, 0, (back + front) / 2));
     columns.push(prism(centre.x, centre.z, hull(corners), top));
   }
+  column(-23.5, 23.5, -8.5, 10.5, 0.45);
   for (let step = 0; step < 4; step++) {
     const fraction = 1 - step / 4;
     column(-20.7, 20.7, -5.3 * fraction, 5.4 * fraction, 11 + 4.4 * (step + 1) / 4);
