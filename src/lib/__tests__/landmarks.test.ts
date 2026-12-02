@@ -2600,8 +2600,8 @@ describe("the road sign, the trestle, the kite, the lantern pier and the bandsta
     // than that a broad landmark's foot may go: a hand, under 0.6 m.
     const FALLS: Record<string, number> = { [ROAD]: 6.95, [BAND]: 8.42 }, HAND = 0.6;
     // What stands in the ground, of each, and how many: the sign's post; the trestle's posts, two to a bent; the kite's post;
-    // the pier's plinth; and the bandstand's plinth and its two steps.
-    const FOOTED: Record<string, [number[], number, number]> = { [SIGN]: [[TIMBER], 1, 1], [ROAD]: [[POST], 10, 6], [KITE]: [[TIMBER], 1, 1], [PIER]: [[PIER_PLINTH], 1, 1], [BAND]: [[STONE, PALE_STONE], 3, 3] };
+    // the pier's plinth; and the bandstand's four piers and its two steps.
+    const FOOTED: Record<string, [number[], number, number]> = { [SIGN]: [[TIMBER], 1, 1], [ROAD]: [[POST], 10, 6], [KITE]: [[TIMBER], 1, 1], [PIER]: [[PIER_PLINTH], 1, 1], [BAND]: [[CREAM, PALE_STONE], 6, 6] };
     tiers((b, title, phone, where) => {
       const [tones, desktop, phones] = FOOTED[title], grounded = b.pieces.filter((piece) => piece.low < 0), feet = of(b, ...tones).filter((piece) => piece.low < 0);
       expect(feet, where).toHaveLength(phone ? phones : desktop);
@@ -2635,8 +2635,8 @@ describe("the road sign, the trestle, the kite, the lantern pier and the bandsta
 
   it("cost what they are said to: at most 2,000 triangles each on a desktop and 1,300 on a phone, a phone's fewer than a desktop's, and under 3,300 and 2,100 between them", () => {
     // Each one's triangles on a desktop and on a phone, the pier's with its ball's 80. The trestle's handrails are 264 of its
-    // on a desktop and 216 on a phone: with them the five cost 3,204 and 2,060 between them.
-    const COST: Record<string, [number, number]> = { [SIGN]: [192, 144], [ROAD]: [1072, 656], [KITE]: [212, 156], [PIER]: [468, 428], [BAND]: [1260, 676] };
+    // on a desktop and 216 on a phone: with them the five cost 3,260 and 2,088 between them.
+    const COST: Record<string, [number, number]> = { [SIGN]: [192, 144], [ROAD]: [1072, 656], [KITE]: [212, 156], [PIER]: [468, 428], [BAND]: [1316, 704] };
     for (const title of FIVE) {
       const [desktop, phone] = COST[title];
       expect([triangles(built(title).parts), triangles(built(title, true).parts)], title).toEqual([desktop, phone]);
@@ -3267,17 +3267,23 @@ describe("the road sign, the trestle, the kite, the lantern pier and the bandsta
   it("builds the bandstand whole: a deck on its plinth, steps up to it, eight posts from the floor into the eave, a rail in every bay but the steps', and a roof whose courses join corner for corner under its cupola", () => {
     for (const phone of [false, true]) {
       const band = built(BAND, phone), { position, color } = band, where = phone ? "on a phone" : "on a desktop";
-      const [base] = of(band, STONE), steps = of(band, PALE_STONE).sort((p, q) => q.high - p.high), cream = of(band, CREAM), posts = cream.filter((piece) => tall(piece) > 2.5), rails = cream.filter((piece) => tall(piece) < 1 && piece.high < 2);
+      const [base] = of(band, STONE), steps = of(band, PALE_STONE).sort((p, q) => q.high - p.high), cream = of(band, CREAM), posts = cream.filter((piece) => piece.low > 0 && tall(piece) > 2.5), rails = cream.filter((piece) => tall(piece) < 1 && piece.high < 2);
       const from = (i: number) => Math.hypot(position.getX(i), position.getZ(i)), round = (piece: Piece) => { const [x, , z] = midst(piece); return ((Math.atan2(x, z) / (2 * Math.PI)) * 8 + 8) % 8; };
-      // The plinth and the deck on it are one piece, from the stand's depth under the ground to the floor, 0.8 m up as the plain floor
-      // was: the plinth is stone, as broad as the plain floor, 4 m to its corners, and the deck timber, from 0.45 m up.
-      expect([base.low, base.high], where).toEqual([expect.closeTo(-SUNK[BAND], 5), expect.closeTo(0.8, 5)]);
+      // The level deck rests on a shallow stone apron and four piers, directly under alternate roof posts.
+      expect([base.low, base.high], where).toEqual([expect.closeTo(0.03, 5), expect.closeTo(0.8, 5)]);
+      const piers = cream.filter((piece) => piece.low < 0);
+      expect(piers.map(round).map(Math.round).sort(), where).toEqual([1, 3, 5, 7]);
+      for (const pier of piers) {
+        const [x, , z] = midst(pier);
+        expect(pier.high, where).toBeGreaterThan(base.low);
+        expect(Math.hypot(x, z), where).toBeCloseTo(3.55, 2);
+      }
       const deck = base.corners.filter((i) => isTone(color, i, TIMBER)), plinth = base.corners.filter((i) => isTone(color, i, STONE));
       expect(Math.min(...deck.map((i) => position.getY(i))), where).toBeCloseTo(Math.max(...plinth.map((i) => position.getY(i))), 5);
       expect(Math.max(...plinth.map((i) => position.getY(i))), where).toBeCloseTo(0.45, 5);
       expect([Math.max(...plinth.map(from)), Math.max(...deck.map(from))], where).toEqual([expect.closeTo(4, 5), expect.closeTo(3.88, 5)]);
-      // The steps: two, of stone, each a third of the floor's height over the one under it, going down as far as the plinth
-      // but a centimetre, so that their feet and the plinth's are not in one plane where they lap.
+      // The steps: two, of stone, each a third of the floor's height over the one under it, going down as far as the
+      // piers but a centimetre, so their downhill faces reach the ground.
       // The upper lies against the plinth's side and the lower against the upper, on the side that looks to the walker's
       // right: steps round the back, or off the plinth, lead nowhere.
       expect(steps.map((step) => [step.low, step.high]), where).toEqual([[expect.closeTo(0.01 - SUNK[BAND], 5), expect.closeTo(1.6 / 3, 5)], [expect.closeTo(0.01 - SUNK[BAND], 5), expect.closeTo(0.8 / 3, 5)]]);
@@ -3327,17 +3333,20 @@ describe("the road sign, the trestle, the kite, the lantern pier and the bandsta
       expect(roofs, where).toHaveLength(1);
       const [roof] = roofs;
       expect([roof.low, roof.high], where).toEqual([expect.closeTo(3.64, 5), expect.closeTo(5.44, 5)]);
-      expect(roof.corners.length / 3, where).toBe(32 + 3 * 16 + 16);
+      expect(roof.corners.length / 3, where).toBe(56 + 3 * 16 + 16);
       // Its eave is the plain roof's, corner for corner, 4.6 m out and 3.8 m up, and from there every ring is narrower than the
       // one under it.
       const rings = [...new Map(roof.corners.map((i) => [position.getY(i).toFixed(3), [position.getY(i), from(i)]])).values()].sort((p, q) => p[0] - q[0]);
       const widest = (y: number) => Math.max(...roof.corners.filter((i) => Math.abs(position.getY(i) - y) < 1e-4).map(from));
       expect(widest(3.8), where).toBeCloseTo(4.6, 5);
-      expect(rings.map(([y]) => Math.round(y * 100) / 100), where).toEqual([3.64, 3.8, 4.4, 4.9, 5.28, 5.44]);
-      for (let k = 2; k < rings.length; k++) expect(widest(rings[k][0]), where).toBeLessThanOrEqual(widest(rings[k - 1][0]));
-      // The soffit closes the roof from under: it has faces that look down, out to the eave. And the posts' heads are in it.
+      expect(rings.map(([y]) => Math.round(y * 100) / 100), where).toEqual([3.64, 3.8, 4.4, 4.9, 5.18, 5.28, 5.36, 5.44]);
+      const outer = [3.8, 4.4, 4.9, 5.28, 5.44];
+      for (let k = 1; k < outer.length; k++) expect(widest(outer[k]), where).toBeLessThanOrEqual(widest(outer[k - 1]));
+      // The posts meet a ledge under the eave. Inward of that ledge the vaulted ceiling rises to the cupola.
       const down = roof.corners.filter((i) => Math.abs(position.getY(i) - 3.64) < 1e-4);
-      expect(Math.min(...down.map(from)), where).toBeLessThan(1e-6);
+      expect(Math.min(...down.map(from)), where).toBeCloseTo(3.2, 5);
+      const centre = roof.corners.filter((i) => from(i) < 1e-6);
+      expect(Math.min(...centre.map((i) => position.getY(i))), where).toBeCloseTo(5.36, 5);
       expect(Math.max(...down.map(from)), where).toBeCloseTo(4.6, 5);
       // The cupola's cap sits on the drum and overhangs it, with an edge of its own, and the brass ball sits in its tip,
       // under the plain roof's point.
