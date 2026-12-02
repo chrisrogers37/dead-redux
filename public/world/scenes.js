@@ -5,6 +5,7 @@ const toLine = (position, period) => Math.abs(position - period * Math.round(pos
 
 const SCENES = new Map([
   ["quadrangle-v1", {
+    hall: true,
     low: 0x436446,
     high: 0x698354,
     summit: 0x7b885e,

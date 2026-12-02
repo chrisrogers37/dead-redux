@@ -17,7 +17,7 @@ export const CONCERT_EDITIONS: readonly ConcertEdition[] = [
     scene: "quadrangle-v1",
     venue: "The Quadrangle, Washington U.",
     heading: "The Quadrangle",
-    description: "Pale walks cross a green lawn in this interpretation of the campus quadrangle. Listen from the opening of the long Lovelight that follows St. Stephen.",
+    description: "Across the lawn, a red-stone college hall with pointed windows looks onto the stage. Listen from the opening of the long Lovelight that follows St. Stephen.",
     moment: {
       source: "gd1969-04-17.156586.sbd.bear.latvala.eaton.miller.flac16",
       index: 8,
