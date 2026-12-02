@@ -38,7 +38,8 @@ export function gardenArena() {
 
   // The plaza meets dry paving across its full width on the coarsest terrain grid.
   // The drum's foundation and the plaza skirt both extend below the waterline.
-  box(0, 16, -9, 0.6, 58, 42, 0, concrete);
+  // The inland edge stays outside the walk radius, where the camera can approach its prism.
+  box(0, 14.75, -9, 0.4, 58, 39.5, 0, concrete);
   drum(27.4, 27.4, -9, 1.3, concrete);
   drum(23.8, 23.8, 0.9, 7.2, windows);
   drum(26.2, 24.0, 6.6, 8.4, limestone);
@@ -67,10 +68,10 @@ export function gardenArena() {
   // mullions and a shallow step separate the entrance from its shaded recess at walk height.
   box(0, 22.1, 1.3, 4.9, 18, 4.2, 0, windows, false);
   for (const y of [2.35, 4.05]) box(0, 24.27, y, y + 0.14, 18, 0.16, 0, limestone, false);
-  for (let x = -9; x <= 9; x += 2.25) box(x, 24.27, 1.3, 4.9, 0.16, 0.16, 0, metal, false);
-  box(0, 25.7, 0.6, 0.95, 18.5, 4.8, 0, concrete);
+  for (let x = -9; x <= 9; x += 2.25) box(x, 24.30, 1.3, 4.9, 0.16, 0.16, 0, metal, false);
+  box(0, 25.7, 0.4, 0.95, 18.5, 4.8, 0, concrete);
   for (const x of [-9.6, -3.2, 3.2, 9.6]) {
-    box(x, 26.8, 0.6, 5, 0.7, 0.7, 0, metal);
+    box(x, 26.8, 0.4, 5, 0.7, 0.7, 0, metal);
   }
   mergeStill(arena);
   arena.userData.cameraColumns = columns;

@@ -84,25 +84,50 @@ describe("concert editions", () => {
     const arena = gardenArena();
     arena.updateMatrixWorld(true);
     const surfaces = [52, 64, 80].map(surfaceOf);
+    const lowest = (x: number, z: number) => Math.min(...surfaces.map(at => at(x, z)));
     const points = arena.children[0].geometry.attributes.position;
     for (let i = 0; i < points.count; i++) {
       const p = arena.localToWorld(new THREE.Vector3().fromBufferAttribute(points, i));
       if (Math.hypot(p.x, p.z) < BOUND + 3.5) {
-        expect(Math.min(...surfaces.map(at => at(p.x, p.z)))).toBeGreaterThan(p.y);
+        expect(lowest(p.x, p.z)).toBeGreaterThan(p.y);
       }
       expect(arena.userData.cameraColumns.some((c: Column) =>
         p.y <= c.top + 0.001 && (c.poly ? outside(c.poly, p.x, p.z) < 0.001 : Math.hypot(p.x - c.x, p.z - c.z) < c.r + 0.001))).toBe(true);
     }
     const ray = new THREE.Raycaster();
     ray.ray.direction.set(0, -1, 0);
-    for (let x = -28; x <= 28; x += 2) {
-      const edge = arena.localToWorld(new THREE.Vector3(x, 22, 37));
-      expect(Math.min(...surfaces.map(at => at(edge.x, edge.z)))).toBeGreaterThan(0.6);
-      for (let z = 0; z < 37; z++) {
-        ray.ray.origin.copy(arena.localToWorld(new THREE.Vector3(x, 22, z)));
-        expect(ray.intersectObject(arena)[0]?.point.y).toBeGreaterThan(0);
+    function checkPlaza(x: number, z: number) {
+      const p = arena.localToWorld(new THREE.Vector3(x, 22, z));
+      ray.ray.origin.copy(p);
+      const top = ray.intersectObject(arena)[0]?.point.y;
+      expect(top).toBeGreaterThan(0);
+      if (Math.hypot(p.x, p.z) < BOUND + 3.5) expect(top).toBeLessThan(lowest(p.x, p.z));
+    }
+    // The lowest ground inside the walk clearance can lie between slab vertices.
+    checkPlaza(18.9, 33);
+    for (let x = -29; x <= 29; x++) {
+      const edge = arena.localToWorld(new THREE.Vector3(x, 22, 34.5));
+      expect(lowest(edge.x, edge.z)).toBeGreaterThan(0.4);
+      for (let z = 0; z <= 34.5; z += 0.5) {
+        // Sample just inside the mesh perimeter to avoid round-off at a triangle edge.
+        checkPlaza(x * 0.9999, z * 0.9999);
       }
     }
+  });
+
+  it("keeps the low phone camera above the Garden plaza at the walk boundary", () => {
+    const arena = gardenArena(), scene = new THREE.Scene();
+    scene.add(arena);
+    scene.updateMatrixWorld(true);
+    const avatar = buildAvatar(scene, [], { phone: true, reduced: true });
+    const camera = new THREE.PerspectiveCamera(75, 390 / 844, 0.5, 900);
+    const walker = { x: 85.58067, z: -79.78063, heading: 1.921134, pitch: 0.8 };
+    const head = new THREE.Vector3(walker.x, height(walker.x, walker.z) + HEAD, walker.z);
+    avatar.step(walker.x, walker.z, walker.heading, 0);
+    avatar.boom(camera, walker, 0, true);
+    const direction = camera.position.clone().sub(head);
+    const far = direction.length() + eyeRoom(camera);
+    expect(new THREE.Raycaster(head, direction.normalize(), 0, far).intersectObject(arena)).toHaveLength(0);
   });
 
   it("keeps the college hall beyond the walk and inside its camera clearance", () => {
