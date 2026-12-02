@@ -3,6 +3,8 @@ import { describe, expect, it } from "vitest";
 // @ts-expect-error -- three ships no types
 import * as THREE from "three";
 import { buildAvatar, eyeRoom, HEAD } from "../../../public/world/avatar.js";
+import { collegeHall } from "../../../public/world/college-hall.js";
+import { outside } from "../../../public/world/collide.js";
 import { BOUND, FACING, height } from "../../../public/world/ground.js";
 import { buildIsland } from "../../../public/world/island.js";
 import { stadiumStands } from "../../../public/world/stands.js";
@@ -29,7 +31,7 @@ describe("concert editions", () => {
     expect(moment.seconds).toBe(0);
   });
 
-  it.each([52, 80])("draws distinct ground colours and reserves a single seating mesh for Rich Stadium on a %i grid", (grid) => {
+  it.each([52, 80])("draws distinct ground colours and gives each venue its own scenery on a %i grid", (grid) => {
     const scenes = [undefined, ...CONCERT_EDITIONS.map(({ scene }) => worldScene(scene))].map((recipe) => {
       const scene = new THREE.Scene();
       buildIsland(scene, grid, grid === 52, [], undefined, null, null, recipe);
@@ -44,7 +46,15 @@ describe("concert editions", () => {
       const stadium = CONCERT_EDITIONS[i].scene === "summer-stadium-v1";
       const stands = scene.getObjectByName("stadium-stands");
       expect(Boolean(stands)).toBe(stadium);
-      expect(scene.children.length).toBe(neutral.children.length + Number(stadium));
+      const campus = CONCERT_EDITIONS[i].scene === "quadrangle-v1";
+      const hall = scene.getObjectByName("college-hall");
+      expect(Boolean(hall)).toBe(campus);
+      if (campus) {
+        expect(hall.children).toHaveLength(1);
+        expect(hall.children[0].isMesh).toBe(true);
+        expect(hall.children[0].geometry.groups).toHaveLength(0);
+      }
+      expect(scene.children.length).toBe(neutral.children.length + Number(stadium || campus));
       if (stadium) {
         expect(stands.isMesh).toBe(true);
         expect(stands.material.vertexColors).toBe(true);
@@ -56,6 +66,18 @@ describe("concert editions", () => {
     const colors = scenes.map((scene) => scene.children[0].geometry.attributes.color.array);
     for (const [i, a] of colors.entries()) {
       for (const b of colors.slice(i + 1)) expect(distance(a, b)).toBeGreaterThan(0.015);
+    }
+  });
+
+  it("keeps the college hall beyond the walk and inside its camera clearance", () => {
+    const hall = collegeHall();
+    const masonry = hall.children[0].geometry.attributes.position;
+    const point = new THREE.Vector3();
+    for (let i = 0; i < masonry.count; i++) {
+      hall.localToWorld(point.fromBufferAttribute(masonry, i));
+      expect(Math.hypot(point.x, point.z)).toBeGreaterThan(BOUND + 3.5);
+      expect(hall.userData.cameraColumns.some((c: { top: number; poly: number[][] }) =>
+        point.y <= c.top + 0.001 && outside(c.poly, point.x, point.z) < 0.001)).toBe(true);
     }
   });
 

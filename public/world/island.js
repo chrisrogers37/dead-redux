@@ -1,5 +1,6 @@
 /* eslint-disable */
 import * as THREE from "three";
+import { collegeHall } from "./college-hall.js";
 import { stadiumStands } from "./stands.js";
 import { buildFlora } from "./flora.js";
 import { CAVES, G, height, SHELF_Y, STAGE } from "./ground.js";
@@ -551,6 +552,7 @@ export function buildIsland(scene, grid, phone, loop = [], trunks = () => false,
   land.onBeforeRender = (renderer, _scene, camera) => { uPixel.value = pixelAngle(camera, renderer.getDrawingBufferSize(drawn).y); };
   scene.add(land);
   if (recipe?.stands) scene.add(stadiumStands());
+  if (recipe?.hall) scene.add(collegeHall());
   const sea = buildSea(scene, uPool);
 
   /* What grows and lies on the land (flora.js): as many tufts and stones as the tier's ground is fine, thickest on a desktop's (a
