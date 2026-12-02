@@ -161,14 +161,13 @@ function parseTrack(t: RelistenTrack): Track {
 }
 
 /**
- * Pick the best available source for a show.
+ * Pick the best available source with at least one track.
  * Prefers: song titles > soundboard > highest weighted rating > most reviews. A source whose
  * titles are mostly placeholders comes after every labeled one, so the page can show a setlist.
  */
 export function pickBestSource(sources: Source[]): Source | null {
-  if (sources.length === 0) return null;
-
-  const sorted = [...sources].sort((a, b) => {
+  const recorded = sources.filter((source) => source.sets.some((set) => set.tracks.length > 0));
+  const sorted = recorded.sort((a, b) => {
     if (a.unlabeled !== b.unlabeled) return a.unlabeled ? 1 : -1;
     if (a.isSoundboard !== b.isSoundboard) return a.isSoundboard ? -1 : 1;
     if (a.avgRatingWeighted !== b.avgRatingWeighted)
@@ -176,5 +175,5 @@ export function pickBestSource(sources: Source[]): Source | null {
     return b.numReviews - a.numReviews;
   });
 
-  return sorted[0];
+  return sorted[0] ?? null;
 }
