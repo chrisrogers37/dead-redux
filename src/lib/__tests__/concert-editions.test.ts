@@ -72,12 +72,18 @@ describe("concert editions", () => {
   it("keeps the college hall beyond the walk and inside its camera clearance", () => {
     const hall = collegeHall();
     const masonry = hall.children[0].geometry.attributes.position;
-    const point = new THREE.Vector3();
-    for (let i = 0; i < masonry.count; i++) {
-      hall.localToWorld(point.fromBufferAttribute(masonry, i));
-      expect(Math.hypot(point.x, point.z)).toBeGreaterThan(BOUND + 3.5);
-      expect(hall.userData.cameraColumns.some((c: { top: number; poly: number[][] }) =>
-        point.y <= c.top + 0.001 && outside(c.poly, point.x, point.z) < 0.001)).toBe(true);
+    const protectedAt = (point: { x: number; y: number; z: number }) =>
+      Math.hypot(point.x, point.z) > BOUND + 3.5 &&
+      hall.userData.cameraColumns.some((c: { top: number; poly: number[][] }) =>
+        point.y <= c.top + 0.001 && outside(c.poly, point.x, point.z) < 0.001);
+    // The roof faces span several clearance steps. Their corners alone miss gaps between steps.
+    const point = new THREE.Vector3(), steps = 7;
+    for (let i = 0; i < masonry.count; i += 3) {
+      const [a, b, c] = [i, i + 1, i + 2].map(j => hall.localToWorld(new THREE.Vector3().fromBufferAttribute(masonry, j)));
+      for (let u = 0; u <= steps; u++) for (let v = 0; v <= steps - u; v++) {
+        point.copy(a).multiplyScalar((steps - u - v) / steps).addScaledVector(b, u / steps).addScaledVector(c, v / steps);
+        if (!protectedAt(point)) throw new Error(`Masonry outside the hall clearance at ${point.toArray()}`);
+      }
     }
   });
 
