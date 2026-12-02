@@ -5,6 +5,7 @@ import * as THREE from "three";
 import { buildAvatar, eyeRoom, HEAD } from "../../../public/world/avatar.js";
 import { collegeHall } from "../../../public/world/college-hall.js";
 import { outside } from "../../../public/world/collide.js";
+import { gardenArena } from "../../../public/world/garden.js";
 import { BOUND, FACING, height } from "../../../public/world/ground.js";
 import { buildIsland, surfaceOf } from "../../../public/world/island.js";
 import { stadiumStands } from "../../../public/world/stands.js";
@@ -12,6 +13,8 @@ import { worldScene } from "../../../public/world/scenes.js";
 import { placeTrees, TARGET } from "../../../public/world/trees.js";
 import { getDailyShow } from "../daily-show";
 import { CONCERT_EDITIONS, concertEdition } from "../concert-editions";
+
+type Column = { x: number; z: number; r: number; top: number; poly?: number[][] };
 
 describe("concert editions", () => {
   it("keeps three distinct editions in concert order", () => {
@@ -54,7 +57,15 @@ describe("concert editions", () => {
         expect(hall.children[0].isMesh).toBe(true);
         expect(hall.children[0].geometry.groups).toHaveLength(0);
       }
-      expect(scene.children.length).toBe(neutral.children.length + Number(stadium || campus));
+      const garden = CONCERT_EDITIONS[i].scene === "arena-arrival-v1";
+      const arena = scene.getObjectByName("garden-arena");
+      expect(Boolean(arena)).toBe(garden);
+      if (garden) {
+        expect(arena.children).toHaveLength(1);
+        expect(arena.children[0].material.vertexColors).toBe(true);
+        expect(arena.children[0].geometry.groups).toHaveLength(0);
+      }
+      expect(scene.children.length).toBe(neutral.children.length + 1);
       if (stadium) {
         expect(stands.isMesh).toBe(true);
         expect(stands.material.vertexColors).toBe(true);
@@ -66,6 +77,31 @@ describe("concert editions", () => {
     const colors = scenes.map((scene) => scene.children[0].geometry.attributes.color.array);
     for (const [i, a] of colors.entries()) {
       for (const b of colors.slice(i + 1)) expect(distance(a, b)).toBeGreaterThan(0.015);
+    }
+  });
+
+  it("keeps the Garden outside the walk and connects its plaza to dry paving on every tier", () => {
+    const arena = gardenArena();
+    arena.updateMatrixWorld(true);
+    const surfaces = [52, 64, 80].map(surfaceOf);
+    const points = arena.children[0].geometry.attributes.position;
+    for (let i = 0; i < points.count; i++) {
+      const p = arena.localToWorld(new THREE.Vector3().fromBufferAttribute(points, i));
+      if (Math.hypot(p.x, p.z) < BOUND + 3.5) {
+        expect(Math.min(...surfaces.map(at => at(p.x, p.z)))).toBeGreaterThan(p.y);
+      }
+      expect(arena.userData.cameraColumns.some((c: Column) =>
+        p.y <= c.top + 0.001 && (c.poly ? outside(c.poly, p.x, p.z) < 0.001 : Math.hypot(p.x - c.x, p.z - c.z) < c.r + 0.001))).toBe(true);
+    }
+    const ray = new THREE.Raycaster();
+    ray.ray.direction.set(0, -1, 0);
+    for (let x = -28; x <= 28; x += 2) {
+      const edge = arena.localToWorld(new THREE.Vector3(x, 22, 37));
+      expect(Math.min(...surfaces.map(at => at(edge.x, edge.z)))).toBeGreaterThan(0.6);
+      for (let z = 0; z < 37; z++) {
+        ray.ray.origin.copy(arena.localToWorld(new THREE.Vector3(x, 22, z)));
+        expect(ray.intersectObject(arena)[0]?.point.y).toBeGreaterThan(0);
+      }
     }
   });
 
