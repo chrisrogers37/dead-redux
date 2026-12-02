@@ -2,9 +2,10 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 // @ts-expect-error -- three ships no types
 import * as THREE from "three";
-import { buildAvatar } from "../../../public/world/avatar.js";
-import { BOUND, FACING } from "../../../public/world/ground.js";
+import { buildAvatar, eyeRoom, HEAD } from "../../../public/world/avatar.js";
+import { BOUND, FACING, height } from "../../../public/world/ground.js";
 import { buildIsland } from "../../../public/world/island.js";
+import { stadiumStands } from "../../../public/world/stands.js";
 import { worldScene } from "../../../public/world/scenes.js";
 import { placeTrees, TARGET } from "../../../public/world/trees.js";
 import { getDailyShow } from "../daily-show";
@@ -48,14 +49,6 @@ describe("concert editions", () => {
         expect(stands.isMesh).toBe(true);
         expect(stands.material.vertexColors).toBe(true);
         expect(stands.geometry.groups).toHaveLength(0);
-        // Back up to the walkable boundary with the camera trailing toward the stands.
-        const angle = FACING + Math.PI + 0.34;
-        const walker = { x: BOUND * Math.sin(angle), z: BOUND * Math.cos(angle), heading: angle, pitch: 0.35 };
-        const avatar = buildAvatar(scene, [], { phone: grid === 52, reduced: true });
-        avatar.step(walker.x, walker.z, walker.heading, 0);
-        const eye = new THREE.PerspectiveCamera(grid === 52 ? 75 : 60, grid === 52 ? 0.46 : 1.6, 0.5, 900);
-        avatar.boom(eye, walker, 0, true);
-        expect(Math.hypot(eye.position.x, eye.position.z)).toBeLessThan(122);
       }
       expect(edition.attributes.position.array).toEqual(ground.attributes.position.array);
       expect(edition.index.array).toEqual(ground.index.array);
@@ -64,6 +57,36 @@ describe("concert editions", () => {
     for (const [i, a] of colors.entries()) {
       for (const b of colors.slice(i + 1)) expect(distance(a, b)).toBeGreaterThan(0.015);
     }
+  });
+
+  it.each([false, true])("keeps the walk camera out of low seats and lets it look over them (phone %s)", (phone) => {
+    const seating = stadiumStands();
+    function eyeAt(stands: boolean, radius: number, offset: number, pitch: number) {
+      const scene = new THREE.Scene();
+      if (stands) scene.add(seating);
+      const avatar = buildAvatar(scene, [], { phone, reduced: true });
+      const eye = new THREE.PerspectiveCamera(phone ? 75 : 60, phone ? 0.46 : 1.6, 0.5, 900);
+      const heading = FACING + Math.PI + offset;
+      const walker = { x: radius * Math.sin(heading), z: radius * Math.cos(heading), heading, pitch };
+      avatar.step(walker.x, walker.z, heading, 0);
+      avatar.boom(eye, walker, 0, true);
+      return eye;
+    }
+    // Facing back toward the field, a level boom runs into the concrete at the boundary.
+    const heading = FACING + Math.PI + 0.34;
+    const x = BOUND * Math.sin(heading), z = BOUND * Math.cos(heading);
+    const head = new THREE.Vector3(x, height(x, z) + HEAD, z);
+    const hitsSeats = (withCollision: boolean) => {
+      const eye = eyeAt(withCollision, BOUND, 0.34, 0.35);
+      const direction = eye.position.clone().sub(head);
+      const far = direction.length() + eyeRoom(eye);
+      return new THREE.Raycaster(head, direction.normalize(), 0, far).intersectObject(seating).length > 0;
+    };
+    expect(hitsSeats(false)).toBe(true);
+    expect(hitsSeats(true)).toBe(false);
+    // These higher booms clear the drawn seats by over two metres along their whole length.
+    const radius = phone ? 114 : BOUND, pitch = phone ? -0.3 : 0;
+    expect(eyeAt(true, radius, 0.31, pitch).position.distanceTo(eyeAt(false, radius, 0.31, pitch).position)).toBeLessThan(0.001);
   });
 
   it.each(Object.values(TARGET))("changes the grove mix of %i trees while keeping their spatial envelopes", (count) => {
