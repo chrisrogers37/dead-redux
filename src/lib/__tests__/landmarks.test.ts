@@ -136,7 +136,10 @@ const standAt = (u: number, outline: number[][], rim?: Rim, phone = false): Stan
 };
 // How high the ground under a place of a landmark's own frame stands over the landmark's own ground: it stands level, turned
 // about the vertical.
-const groundAt = (stand: Stand, x: number, z: number) => height(stand.x + x * stand.cos + z * stand.sin, stand.z - x * stand.sin + z * stand.cos) - stand.own;
+const groundAt = (stand: Stand, x: number, z: number, drawn?: (x: number, z: number) => number) => {
+  const gx = stand.x + x * stand.cos + z * stand.sin, gz = stand.z - x * stand.sin + z * stand.cos;
+  return Math.min(height(gx, gz), drawn ? drawn(gx, gz) : Infinity) - stand.own;
+};
 // The feet of what stands in the ground go deep enough for any slope the path gives them, and no deeper than the slope asks.
 // `corners` are those of the pieces that stand in the ground; their feet are the corners `sunk` m under the landmark's own ground,
 // or within `slack` of that for a foot cut aslant, `least` of them or more. At each of `stands`, under every corner of a foot, the
@@ -144,10 +147,10 @@ const groundAt = (stand: Stand, x: number, z: number) => height(stand.x + x * st
 // least, it is under FOOT_SPARE: the depth is the slope's, not a guess. Gives that least, the shallowest a foot lies anywhere,
 // and how shallow the shallowest foot lies at each stand, in the stands' order.
 const FOOT_COVER = 0.2, FOOT_SPARE = 1.7;
-const shallowestFoot = (stands: Stand[], position: Corners, corners: number[], sunk: number, where: string, least: number, slack = 0) => {
+const shallowestFoot = (stands: Stand[], position: Corners, corners: number[], sunk: number, where: string, least: number, slack = 0, drawn?: (x: number, z: number) => number) => {
   const feet = footRing(position, corners, slack - sunk);
   expect(feet.length, where).toBeGreaterThanOrEqual(least);
-  const covers = stands.map((stand) => feet.reduce((cover, [x, z]) => Math.min(cover, groundAt(stand, x, z) + sunk), Infinity)), shallowest = Math.min(...covers);
+  const covers = stands.map((stand) => feet.reduce((cover, [x, z]) => Math.min(cover, groundAt(stand, x, z, drawn) + sunk), Infinity)), shallowest = Math.min(...covers);
   if (shallowest < FOOT_COVER) expect.fail(`${where}: a foot ${shallowest} m under the ground beneath it, at the path's steepest`);
   expect(shallowest, where).toBeLessThan(FOOT_SPARE);
   return { shallowest, covers };
@@ -2595,7 +2598,7 @@ describe("the road sign, the trestle, the kite, the lantern pier and the bandsta
   it("go into the ground as far as it can fall away under them: a post, a plinth and a step each goes on down to its landmark's depth, and no foot shows on any slope of the path", { timeout: 20000 }, () => {
     // How far the ground falls under a foot of the trestle and of the bandstand, at the most, in metres; and how much deeper
     // than that a broad landmark's foot may go: a hand, under 0.6 m.
-    const FALLS: Record<string, number> = { [ROAD]: 6.95, [BAND]: 3.89 }, HAND = 0.6;
+    const FALLS: Record<string, number> = { [ROAD]: 6.95, [BAND]: 8.42 }, HAND = 0.6;
     // What stands in the ground, of each, and how many: the sign's post; the trestle's posts, two to a bent; the kite's post;
     // the pier's plinth; and the bandstand's plinth and its two steps.
     const FOOTED: Record<string, [number[], number, number]> = { [SIGN]: [[TIMBER], 1, 1], [ROAD]: [[POST], 10, 6], [KITE]: [[TIMBER], 1, 1], [PIER]: [[PIER_PLINTH], 1, 1], [BAND]: [[STONE, PALE_STONE], 3, 3] };
@@ -2609,17 +2612,18 @@ describe("the road sign, the trestle, the kite, the lantern pier and the bandsta
       if (title !== ROAD) expect(grounded, where).toHaveLength(feet.length);
       // And that depth is enough anywhere on the path, under every corner of a foot, four corners of them or more, and no deeper
       // than the slope asks (shallowestFoot). A trestle's post's foot is cut aslant: its corners are within 3 cm of its depth.
-      const corners = feet.flatMap((piece) => piece.corners), { covers } = shallowestFoot(along(title, phone), b.position, corners, SUNK[title], where, 4, 0.03);
+      const drawn = title === BAND ? DRAWN[`${phone}`] : undefined;
+      const corners = feet.flatMap((piece) => piece.corners), { covers } = shallowestFoot(along(title, phone), b.position, corners, SUNK[title], where, 4, 0.03, drawn);
       // The sign, the kite and the pier go to the depth every slim landmark goes to, which is more than these three ask and
       // is not theirs to set. The two that are broad are sunk by a measure, which their builders' comments give: stood at every
       // quarter metre of the path, the lowest the ground lies under a corner of a foot, under the landmark's own ground. That
-      // sweep of the whole path, 2,280 stands of each, gave 6.952 m and 3.892 m. It is held here by a shorter one that gives
+      // sweep of the whole path, 2,280 stands of each, gave 6.952 m and 8.419 m. It is held here by a shorter one that gives
       // the same: at every quarter metre within 2 m of the eight places where the sweep above, at every second metre, found a
       // foot covered least. There too a foot must be covered, and by no more than a hand: a depth is its fall and that, so a
       // post a metre deeper than its slope asks fails as one too shallow does.
       if (!(title in FALLS)) return;
       const worst = covers.map((cover, k) => [cover, k * SWEEP]).sort((p, q) => p[0] - q[0]).slice(0, 8).map(([, place]) => place);
-      const { shallowest } = shallowestFoot(about(title, phone, worst, 0.25), b.position, corners, SUNK[title], where, 4, 0.03);
+      const { shallowest } = shallowestFoot(about(title, phone, worst, 0.25), b.position, corners, SUNK[title], where, 4, 0.03, drawn);
       expect(SUNK[title] - shallowest, where).toBeCloseTo(FALLS[title], 2);
       expect(shallowest, where).toBeLessThan(HAND);
     });
@@ -4657,8 +4661,6 @@ describe("every landmark, at every stand a map gives it and at every song's plac
     "Tennessee Jed": { "a map's": [[100, 2.16], [100, 2.16]], "any song's": [[100, 3.79], [100, 3.79]] },
     // Fixed by the follow-up PR: the bowl's footing; at any song's places its pale stone and the grey too. The lotus is clear.
     "I Need A Miracle": { "a map's": [[6, 0.16], [21.5, 0.16]], "any song's": [[31.6, 0.83], [42.9, 0.89]] },
-    // Fixed by the follow-up PR: the plinth, the steps and the floor.
-    "Uncle John's Band": { "a map's": [[100, 2.12], [100, 2.45]], "any song's": [[47.7, 4.5], [50.4, 4.5]] },
     // Fixed by the follow-up PR: the footing and its pale course. Re-held for the maps of 1967-10-22 and 1986-04-13, whose
     // places stand it on steeper ground; no code moved it.
     "Turn On Your Lovelight": { "a map's": [[37.5, 1.39], [45.9, 1.39]], "any song's": [[40.7, 1.44], [48, 1.44]] },

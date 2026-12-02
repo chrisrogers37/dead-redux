@@ -91,7 +91,7 @@ export const GREY = 0x7d7a74, PALE_STONE = 0xa9a59c, MOSS = 0x55663f, SNOW = 0xe
 /* The road sign's, the trestle's, the kite's, the pier's and the bandstand's own: how far the trestle's posts and the bandstand's
    plinth go down, which is as far as the ground falls under them on the path and a hand more (their builders say how far that
    is), and their tones. */
-export const TRESTLE_SUNK = 7.4, BAND_SUNK = 4.4;
+export const TRESTLE_SUNK = 7.4, BAND_SUNK = 8.75;
 /* The lighthouse's footing and the terrapin's legs, the same way (their builders say how far the ground falls under them). */
 export const LIGHT_SUNK = 2.4, TERRAPIN_SUNK = 2.4, RAIN_SUNK = 3.9, POOL_SUNK = 7.8;
 /* The wheel's footing and the dew's leaf, which stand higher where the ground rises over their rims (path.js rimLift), and which
@@ -1301,10 +1301,9 @@ export function makeBuilders(phone) {
      a rail, a top one and a bottom one with a cross of laths between, in every bay but the steps'; and the roof: an eave's
      board and soffit, three courses of copper green, the middle one the darker, that rise more gently as they go, a cupola
      under its own cap, and a brass ball on that. A phone's posts are four-sided and simpler, and its rail has no laths.
-     The stand is 9 m across and stands level. Stood at every quarter metre of the path, as the trestle is, the ground under a
-     corner of its plinth's foot or of a step's lies 3.89 m under the landmark's own ground at the lowest: so the plinth goes
-     BAND_SUNK down, 0.51 m into the ground there, and the steps a centimetre short of it. Its test holds the figure as the
-     trestle's does. */
+     On a slope the stand rises just enough to expose its plinth and both treads. Sampled every quarter metre of the path on
+     all three terrain grids, the ground under their downhill corners falls up to 8.42 m below that lifted origin.
+     BAND_SUNK keeps the masonry rooted there. The step bottoms sit a centimetre above the plinth bottom. */
   const BAND = { sides: 8, plinth: [4, 0.45], deck: 3.88, floor: 0.8, posts: 3.55, steps: 3, tread: 0.27, rail: [0.95, 0.2], soffit: 0.16 };
   /* The roof's courses, each ring [radius, height], from the eave up to the cupola's foot. */
   const BAND_ROOF = [[4.6, 3.8], [3.45, 4.4], [2.2, 4.9], [0.95, 5.28]];
@@ -1312,6 +1311,7 @@ export function makeBuilders(phone) {
     const { sides, floor } = BAND, [plinth, plinthTop] = BAND.plinth, [roof, eave] = BAND_ROOF[0], cream = tone(CREAM, true);
     /* Round the stand by its corners: corner k is at this turn, and the side after it looks out half a step further round. */
     const turn = (k) => (k / sides) * 2 * Math.PI, at = (r, k) => [r * Math.sin(turn(k)), r * Math.cos(turn(k))];
+    g.userData.rim = [[around(sides, plinth), plinthTop]];
     put(g, new THREE.CylinderGeometry(plinth, plinth, plinthTop + BAND_SUNK, sides), stone, 0, (plinthTop - BAND_SUNK) / 2, 0);
     put(g, new THREE.CylinderGeometry(BAND.deck, BAND.deck, floor - plinthTop, sides), tone(TIMBER, true), 0, (floor + plinthTop) / 2, 0);
     /* The steps, the upper one first: each a tread deep and a third of the floor's height over the one below, against the
@@ -1320,7 +1320,11 @@ export function makeBuilders(phone) {
     const out = turn(BAND.steps + 0.5), side = plinth * Math.cos(Math.PI / sides), LAP = 0.01;
     for (const n of [2, 1]) {
       const d = side + (2.5 - n) * BAND.tread - LAP / 2, high = (n * floor) / 3;
-      put(g, new THREE.BoxGeometry(1.8, high + BAND_SUNK - LAP, BAND.tread + LAP), tone(PALE_STONE, true), d * Math.sin(out), (high - BAND_SUNK + LAP) / 2, d * Math.cos(out), 0, out, 0);
+      const width = 1.8, depth = BAND.tread + LAP;
+      const tread = oblong(-width / 2, d - depth / 2, width / 2, d + depth / 2)
+        .map(([x, z]) => [x * Math.cos(out) + z * Math.sin(out), z * Math.cos(out) - x * Math.sin(out)]);
+      g.userData.rim.push([tread, high]);
+      put(g, new THREE.BoxGeometry(width, high + BAND_SUNK - LAP, depth), tone(PALE_STONE, true), d * Math.sin(out), (high - BAND_SUNK + LAP) / 2, d * Math.cos(out), 0, out, 0);
     }
     /* The posts, from the floor up into the eave's soffit. */
     const soffit = eave - BAND.soffit, tall = soffit - floor + 0.04;
