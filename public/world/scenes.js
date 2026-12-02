@@ -26,6 +26,7 @@ const SCENES = new Map([
     groves: (x, z) => x + z > 25 ? 0.75 : 0.96,
   }],
   ["arena-arrival-v1", {
+    arena: true,
     low: 0x596069,
     high: 0x757c86,
     summit: 0x848b93,

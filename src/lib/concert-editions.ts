@@ -49,7 +49,7 @@ export const CONCERT_EDITIONS: readonly ConcertEdition[] = [
     scene: "arena-arrival-v1",
     venue: "Madison Square Garden",
     heading: "Arrival at the Garden",
-    description: "Slate paving and rows of trees suggest an approach to Madison Square Garden. Listen for the change in feel as Standing On The Moon gives way to this Lovelight.",
+    description: "Across the slate plaza, a low entrance canopy sits beneath the Garden’s round, ribbed arena. Listen for the change in feel as Standing On The Moon gives way to this Lovelight.",
     moment: {
       source: "gd91-09-10.sbd.sacks.511.sbeok.shnf",
       index: 15,
