@@ -1,7 +1,7 @@
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { normalizeDiscoveryName, type MapIndex, type MappedTrack } from "@/lib/archive-discovery";
-import { isPlaceholderTitle, stripTrackNumber } from "@/lib/format";
+import { discoverySong, normalizeDiscoveryName, type MapIndex, type MappedTrack } from "@/lib/archive-discovery";
+import { stripTrackNumber } from "@/lib/format";
 
 function mapTracks(json: unknown, show: string): MappedTrack[] {
   if (!json || typeof json !== "object" || !("v" in json) || json.v !== 1
@@ -15,10 +15,8 @@ function mapTracks(json: unknown, show: string): MappedTrack[] {
     if (!track || typeof track !== "object" || !("title" in track) || typeof track.title !== "string"
       || !("playingDuration" in track) || typeof track.playingDuration !== "number"
       || !Number.isFinite(track.playingDuration) || track.playingDuration <= 0) continue;
-    const title = stripTrackNumber(track.title.trim()).replace(/\s*(?:[-=]*>|→)+\s*$/u, "").trim();
-    const searchName = normalizeDiscoveryName(title);
-    if (!searchName || isPlaceholderTitle(title)) continue;
-    tracks.push({ title, searchName });
+    const title = discoverySong(stripTrackNumber(track.title.trim()));
+    if (title) tracks.push({ title, searchName: normalizeDiscoveryName(title) });
   }
   return tracks;
 }
