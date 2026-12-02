@@ -181,18 +181,19 @@ describe("pickBestSource", () => {
     expect(bestOf(most, titled)?.upstreamIdentifier).toBe("titled");
   });
 
-  it("counts a source with no tracks as labeled, so it ranks ahead of placeholders whatever their ratings", () => {
-    const placeholders = source("placeholders", true, 9.9, 99, ["gd72-09-10t01.mp3", "gd72-09-10t02.mp3"]);
-    const empty = source("empty", false, 1, 0, []);
-    expect(bestOf(placeholders, empty)?.upstreamIdentifier).toBe("empty");
+  it("picks a recording with tracks even when a better-rated soundboard has empty sets", () => {
+    const empty = source("empty", true, 9.9, 99, []);
+    const recorded = source("recorded", false, 1, 0, []);
+    recorded.sets.push(source("recorded", false, 1, 0, ["Track 1"]).sets[0]);
+    expect(bestOf(empty, recorded)?.upstreamIdentifier).toBe("recorded");
+    expect(bestOf(empty, { ...empty, sets: [] })).toBeNull();
   });
 
-  it("counts a source of blank titles as labeled, and prints its titles blank", () => {
-    const placeholders = source("placeholders", true, 9.9, 99, ["gd72-09-10t01.mp3", "gd72-09-10t02.mp3"]);
-    const blank = source("blank", false, 1, 0, ["", ""]);
-    const best = bestOf(placeholders, blank);
-    expect(best?.upstreamIdentifier).toBe("blank");
-    expect(titlesOf(best)).toEqual(["", ""]);
+  it("numbers blank tracks and counts them as placeholders when ranking sources", () => {
+    const blank = source("blank", true, 9.9, 99, ["", "  ", "Deal"]);
+    const titled = source("titled", false, 1, 0, ["Bertha"]);
+    expect(bestOf(blank, titled)?.upstreamIdentifier).toBe("titled");
+    expect(titlesOf(bestOf(blank))).toEqual(["Track 1", "Track 2", "Deal"]);
   });
 
   it("counts the titles of every set, not only the first", () => {
