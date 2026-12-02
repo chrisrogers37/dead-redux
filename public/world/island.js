@@ -1,5 +1,6 @@
 /* eslint-disable */
 import * as THREE from "three";
+import { stadiumStands } from "./stands.js";
 import { buildFlora } from "./flora.js";
 import { CAVES, G, height, SHELF_Y, STAGE } from "./ground.js";
 import { MOON } from "./night.js";
@@ -549,6 +550,7 @@ export function buildIsland(scene, grid, phone, loop = [], trunks = () => false,
   /* The grain fades by what a pixel of this frame takes in of the ground, whatever the tier's view and the render scale. */
   land.onBeforeRender = (renderer, _scene, camera) => { uPixel.value = pixelAngle(camera, renderer.getDrawingBufferSize(drawn).y); };
   scene.add(land);
+  if (recipe?.stands) scene.add(stadiumStands());
   const sea = buildSea(scene, uPool);
 
   /* What grows and lies on the land (flora.js): as many tufts and stones as the tier's ground is fine, thickest on a desktop's (a

@@ -33,7 +33,7 @@ export const CONCERT_EDITIONS: readonly ConcertEdition[] = [
     scene: "summer-stadium-v1",
     venue: "Rich Stadium",
     heading: "Fourth of July at Rich Stadium",
-    description: "A field of summer grass and pine groves sets the scene for Rich Stadium. Hear the opening of the shorter Lovelight after Goin’ Down The Road Feeling Bad.",
+    description: "Two tiers of stands frame the stage across the summer grass at Rich Stadium. Hear the opening of the shorter Lovelight after Goin’ Down The Road Feeling Bad.",
     moment: {
       source: "gd1986-07-04.sbd.miller.118659.flac16",
       index: 17,

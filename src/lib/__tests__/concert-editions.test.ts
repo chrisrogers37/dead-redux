@@ -2,7 +2,10 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 // @ts-expect-error -- three ships no types
 import * as THREE from "three";
+import { buildAvatar, eyeRoom, HEAD } from "../../../public/world/avatar.js";
+import { BOUND, FACING, height } from "../../../public/world/ground.js";
 import { buildIsland } from "../../../public/world/island.js";
+import { stadiumStands } from "../../../public/world/stands.js";
 import { worldScene } from "../../../public/world/scenes.js";
 import { placeTrees, TARGET } from "../../../public/world/trees.js";
 import { getDailyShow } from "../daily-show";
@@ -26,7 +29,7 @@ describe("concert editions", () => {
     expect(moment.seconds).toBe(0);
   });
 
-  it.each([52, 80])("draws distinct diffuse colours with the same ground and draw count on a %i grid", (grid) => {
+  it.each([52, 80])("draws distinct ground colours and reserves a single seating mesh for Rich Stadium on a %i grid", (grid) => {
     const scenes = [undefined, ...CONCERT_EDITIONS.map(({ scene }) => worldScene(scene))].map((recipe) => {
       const scene = new THREE.Scene();
       buildIsland(scene, grid, grid === 52, [], undefined, null, null, recipe);
@@ -36,9 +39,17 @@ describe("concert editions", () => {
     const ground = neutral.children[0].geometry;
     const distance = (a: Float32Array, b: Float32Array) =>
       a.reduce((total, value, i) => total + Math.abs(value - b[i]), 0) / a.length;
-    for (const scene of editions) {
+    for (const [i, scene] of editions.entries()) {
       const edition = scene.children[0].geometry;
-      expect(scene.children.length).toBe(neutral.children.length);
+      const stadium = CONCERT_EDITIONS[i].scene === "summer-stadium-v1";
+      const stands = scene.getObjectByName("stadium-stands");
+      expect(Boolean(stands)).toBe(stadium);
+      expect(scene.children.length).toBe(neutral.children.length + Number(stadium));
+      if (stadium) {
+        expect(stands.isMesh).toBe(true);
+        expect(stands.material.vertexColors).toBe(true);
+        expect(stands.geometry.groups).toHaveLength(0);
+      }
       expect(edition.attributes.position.array).toEqual(ground.attributes.position.array);
       expect(edition.index.array).toEqual(ground.index.array);
     }
@@ -46,6 +57,36 @@ describe("concert editions", () => {
     for (const [i, a] of colors.entries()) {
       for (const b of colors.slice(i + 1)) expect(distance(a, b)).toBeGreaterThan(0.015);
     }
+  });
+
+  it.each([false, true])("keeps the walk camera out of low seats and lets it look over them (phone %s)", (phone) => {
+    const seating = stadiumStands();
+    function eyeAt(stands: boolean, radius: number, offset: number, pitch: number) {
+      const scene = new THREE.Scene();
+      if (stands) scene.add(seating);
+      const avatar = buildAvatar(scene, [], { phone, reduced: true });
+      const eye = new THREE.PerspectiveCamera(phone ? 75 : 60, phone ? 0.46 : 1.6, 0.5, 900);
+      const heading = FACING + Math.PI + offset;
+      const walker = { x: radius * Math.sin(heading), z: radius * Math.cos(heading), heading, pitch };
+      avatar.step(walker.x, walker.z, heading, 0);
+      avatar.boom(eye, walker, 0, true);
+      return eye;
+    }
+    // Facing back toward the field, a level boom runs into the concrete at the boundary.
+    const heading = FACING + Math.PI + 0.34;
+    const x = BOUND * Math.sin(heading), z = BOUND * Math.cos(heading);
+    const head = new THREE.Vector3(x, height(x, z) + HEAD, z);
+    const hitsSeats = (withCollision: boolean) => {
+      const eye = eyeAt(withCollision, BOUND, 0.34, 0.35);
+      const direction = eye.position.clone().sub(head);
+      const far = direction.length() + eyeRoom(eye);
+      return new THREE.Raycaster(head, direction.normalize(), 0, far).intersectObject(seating).length > 0;
+    };
+    expect(hitsSeats(false)).toBe(true);
+    expect(hitsSeats(true)).toBe(false);
+    // These higher booms clear the drawn seats by over two metres along their whole length.
+    const radius = phone ? 114 : BOUND, pitch = phone ? -0.3 : 0;
+    expect(eyeAt(true, radius, 0.31, pitch).position.distanceTo(eyeAt(false, radius, 0.31, pitch).position)).toBeLessThan(0.001);
   });
 
   it.each(Object.values(TARGET))("changes the grove mix of %i trees while keeping their spatial envelopes", (count) => {
