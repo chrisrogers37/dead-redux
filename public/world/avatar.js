@@ -121,6 +121,11 @@ export function buildAvatar(scene, landmarks, { phone, reduced, columns = [], ov
   /* Each landmark stands for its box (keepOutBox); a column (collide.js) for a solid that a walk keeps out of but whose box would
      reach past it, as the stage's does, turned on its shelf. */
   const boxes = landmarks.map(keepOutBox);
+  // Fixed scenery can supply several convex pieces, as the curved seating bowl does.
+  // Keep the shared list: the stage adds its column after the avatar is built.
+  for (const object of scene.children) {
+    if (object.userData.cameraColumns) columns.push(...object.userData.cameraColumns);
+  }
   const pivot = new THREE.Vector3(), cam = new THREE.Vector3(), look = new THREE.Vector3(), want = new THREE.Vector3();
   const dir = new THREE.Vector3();
   /* How much of the boom a landmark leaves the camera's goal: drawn in at once, let out at the ease. How far a landmark too near the

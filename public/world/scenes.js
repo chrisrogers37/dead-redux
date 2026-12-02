@@ -16,6 +16,7 @@ const SCENES = new Map([
     groves: (x, z) => Math.hypot(x, z) > 92 ? 0.55 : 0.1,
   }],
   ["summer-stadium-v1", {
+    stands: true,
     low: 0x526a31,
     high: 0x788745,
     summit: 0x9b9656,
