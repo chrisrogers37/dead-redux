@@ -40,10 +40,9 @@ export function collegeHall() {
     box(x, sill + height * 0.66, face + 0.30, width - rim, rim, 0.10, trim);
   }
 
-  // The granite skirt runs below the sloping bank. The ridge runs along the wings,
-  // with a cross gable facing the concert lawn.
-  // The wings stand on the shore. A low stone terrace runs from dry lawn to
-  // the far wall so water never shows between the grass and the building.
+  // The wings stand on the shore, so a low stone terrace runs from dry lawn to the far wall
+  // and water never shows between the grass and the building. The ridge runs along the
+  // wings, with a cross gable facing the concert lawn.
   const terrace = new THREE.MeshLambertMaterial({ color: 0x968575 });
   box(0, -5.3, 1, 47, 11.5, 19, terrace);
   box(0, 0, 0, 41, 22, 10, stone);
