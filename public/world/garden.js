@@ -7,6 +7,7 @@ import { mesh, mergeStill } from "./landmarks.js";
 // Its entrance faces the island, with the stage in front and to one side.
 export function gardenArena() {
   const arena = new THREE.Group();
+  arena.name = "garden-arena";
   const facing = FACING + 0.18;
   arena.rotation.y = facing;
   arena.position.set(-152 * Math.sin(facing), 0, -152 * Math.cos(facing));
@@ -27,8 +28,8 @@ export function gardenArena() {
     part.rotation.y = yaw;
     arena.add(part);
     if (!protectsCamera) return;
-    const corners = [-width / 2, width / 2].flatMap(x => [-depth / 2, depth / 2].map(z => {
-      const p = part.localToWorld(new THREE.Vector3(x, 0, z));
+    const corners = [-width / 2, width / 2].flatMap(dx => [-depth / 2, depth / 2].map(dz => {
+      const p = part.localToWorld(new THREE.Vector3(dx, 0, dz));
       return [p.x, p.z];
     }));
     const centre = part.getWorldPosition(new THREE.Vector3());
@@ -49,7 +50,7 @@ export function gardenArena() {
   }
   drum(26.7, 26.7, 18.5, 19.4, limestone);
   drum(25.8, 26.4, 19.4, 20.1, metal);
-  for (const [r, top] of [[27.4, 1.3], [23.8, 6.6], [26.7, 20.1]]) {
+  for (const [r, top] of [[27.4, 1.3], [26.7, 20.1]]) {
     columns.push({ x: arena.position.x, z: arena.position.z, r, top });
   }
 
@@ -62,11 +63,16 @@ export function gardenArena() {
     box(28.13 * dx, 28.13 * dz, 4.2, 16.8, 1.45, 0.12, yaw, windows);
   }
   box(0, 24.3, 5, 5.85, 22, 8, 0, limestone);
+  // The straight bank of glazed doors projects from the curved lower wall. Crossbars,
+  // mullions and a shallow step separate the entrance from its shaded recess at walk height.
+  box(0, 22.1, 1.3, 4.9, 18, 4.2, 0, windows, false);
+  for (const y of [2.35, 4.05]) box(0, 24.27, y, y + 0.14, 18, 0.16, 0, limestone, false);
+  for (let x = -9; x <= 9; x += 2.25) box(x, 24.27, 1.3, 4.9, 0.16, 0.16, 0, metal, false);
+  box(0, 25.7, 0.6, 0.95, 18.5, 4.8, 0, concrete);
   for (const x of [-9.6, -3.2, 3.2, 9.6]) {
     box(x, 26.8, 0.6, 5, 0.7, 0.7, 0, metal);
   }
   mergeStill(arena);
-  arena.name = "garden-arena";
   arena.userData.cameraColumns = columns;
   return arena;
 }
