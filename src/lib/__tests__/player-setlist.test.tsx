@@ -13,8 +13,8 @@ const props = {
 describe("the player's setlist", () => {
   it("lists the queued recording in order and links named tracks to archive searches", () => {
     const html = renderToStaticMarkup(<Player {...props} momentStart={{ index: 2, seconds: 13 }} />);
-    const list = html.match(/<ol\b.*?<\/ol>/s)?.[0] ?? "";
-    const rows = [...list.matchAll(/<li\b.*?<\/li>/gs)].map(([row]) => row);
+    const list = html.match(/<ol\b[\s\S]*?<\/ol>/)?.[0] ?? "";
+    const rows = [...list.matchAll(/<li\b[\s\S]*?<\/li>/g)].map(([row]) => row);
     expect(rows).toHaveLength(4);
     expect(rows[0]).toContain("Set 1</p>");
     expect(rows[0]).toContain('href="/archive/discover?song=Dark+Star"');
