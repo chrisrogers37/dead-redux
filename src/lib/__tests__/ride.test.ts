@@ -947,20 +947,21 @@ describe("createRide", () => {
     expect(late.heard).toEqual(["player:pause"]);
   });
 
-  it("gives focus back, once the page is awake, to the control that had it when the page settled, and takes it from nothing else", () => {
+  it.each(["ride", "setlist", "setlist-track-18"])("restores focus to %s after the ride wakes unless the visitor moved it", (action) => {
+    const selector = `[data-action="${action}"]`;
     const p = page();
-    const button = { dataset: { action: "ride" }, focus: vi.fn() };
-    p.doc.found['[data-action="ride"]'] = button;
+    const button = { dataset: { action }, focus: vi.fn() };
+    p.doc.found[selector] = button;
     p.ride.toggle();
     p.doc.activeElement = button;
     vi.advanceTimersByTime(MS);
     // Settled, the page has taken the button away and focus has fallen to the body: there is nothing to give focus to yet, and the
     // button is kept in mind for the wake.
-    delete p.doc.found['[data-action="ride"]'];
+    delete p.doc.found[selector];
     p.doc.activeElement = p.body;
     p.ride.refocus();
     expect(button.focus).not.toHaveBeenCalled();
-    p.doc.found['[data-action="ride"]'] = button;
+    p.doc.found[selector] = button;
     tap(p, "KeyX");
     p.ride.refocus();
     expect(button.focus).toHaveBeenCalledExactlyOnceWith({ preventScroll: true });
@@ -969,8 +970,8 @@ describe("createRide", () => {
     expect(button.focus).toHaveBeenCalledTimes(1);
     // What a settling took is forgotten at the next, where nothing was asked back in between: settled with focus on the button,
     // woken, settled again with focus on the world, woken, and the button is given nothing.
-    const stale = page(), kept = { dataset: { action: "ride" }, focus: vi.fn() };
-    stale.doc.found['[data-action="ride"]'] = kept;
+    const stale = page(), kept = { dataset: { action }, focus: vi.fn() };
+    stale.doc.found[selector] = kept;
     stale.ride.toggle();
     stale.doc.activeElement = kept;
     vi.advanceTimersByTime(MS);

@@ -139,6 +139,7 @@ export function Player({ tracks, sets, featuredDate, showDate, venue, archiveUrl
   const [note, setNote] = useState<string | null>(null);
   /** Whether Details is open. It is kept here, which a ride that settles and wakes leaves alone: the controls are drawn anew then. */
   const [detailsOpen, setDetailsOpen] = useState(false);
+  const [setlistOpen, setSetlistOpen] = useState(false);
   /** Whether each element still loads with crossOrigin; one turns false when its load fails the CORS check, and only that element re-mounts. */
   const [cors, setCors] = useState<[boolean, boolean]>([true, true]);
   const [corsA, corsB] = cors;
@@ -714,7 +715,7 @@ export function Player({ tracks, sets, featuredDate, showDate, venue, archiveUrl
       {shareTrack && (
         <MomentActions disabled={!joined || over || (state !== "playing" && state !== "paused") || view.position >= view.duration} currentUrl={currentMomentUrl} />
       )}
-      <Setlist tracks={tracks} sets={sets} current={view.index} />
+      <Setlist tracks={tracks} sets={sets} current={view.index} open={setlistOpen} onOpen={setSetlistOpen} />
     </>
   );
 

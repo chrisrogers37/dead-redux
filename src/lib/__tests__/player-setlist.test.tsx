@@ -22,6 +22,8 @@ describe("the player's setlist", () => {
     expect(rows[1]).toContain("Track 2");
     expect(rows[1]).not.toContain("<a ");
     expect(rows[2]).toContain("Set 2</p>");
+    expect(rows[0]).toContain('data-action="setlist-track-0"');
+    expect(rows[2]).toContain('data-action="setlist-track-2"');
     expect(rows[2]).toContain('aria-current="true"');
     expect(rows.filter((row) => row.includes("aria-current"))).toHaveLength(1);
     expect(rows[3]).toContain("Encore</p>");
