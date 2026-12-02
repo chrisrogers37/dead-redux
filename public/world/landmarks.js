@@ -79,9 +79,7 @@ export const SUNK = 1.6;
 /* A rim (path.js rimLift): a built landmark stands level, and where the ground rises under its upper side over a part that must
    show, it stands higher. Its builder says which parts, each by an outline seen from above and the height of its top: `around` is a
    part of n sides r out, its first corner toward +z, as three.js turns a cylinder's or a lathe's; `oblong` runs from one corner to
-   the other. Four builders say one: Box Of Rain's, Ripple's, The Wheel's and Morning Dew's, of the six newest. Those built before
-   them say none yet, and stand level at their middle's ground as they always have, going into the hill on a steep slope as far
-   as landmarks.test.ts measures them now and no further. */
+   the other. Builders without a rim stand level at their middle's ground. */
 const around = (n, r) => Array.from({ length: n }, (_, i) => [r * Math.sin((i / n) * 2 * Math.PI), r * Math.cos((i / n) * 2 * Math.PI)]);
 const oblong = (x0, z0, x1, z1) => [[x0, z0], [x1, z0], [x1, z1], [x0, z1]];
 /* The plain stone's own grey, and the tones the builders share. They are said out here, with the newest five's own depths and

@@ -157,7 +157,7 @@ export function outline(g, moving) {
 }
 
 /* A landmark stands level, at the height of the ground under its middle, and on a slope the ground under its upper side rises over
-   that. A builder may say what of its landmark must show (`userData.rim`; landmarks.js says which do, and only four do yet):
+   that. A builder may say what of its landmark must show in `userData.rim`:
    a list of [outline, y], each a convex outline in its own frame seen from above and the height over its own ground of the lowest
    thing that must show inside it, such as a box's water, a kerb's top or a footing's. The ground is read both as it lies and as
    the tier draws it (island.js surfaceOf), whose cells lie over the true ground by up to 0.29 m on a desktop and 0.65 m on a phone
