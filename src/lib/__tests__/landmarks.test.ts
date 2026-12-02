@@ -529,7 +529,8 @@ describe("the landmarks built of many parts", () => {
     expect(hi - lo).toBeLessThan(2.2);
   });
 
-  it("keeps the hitching posts planted on the low side of a lifted rail", () => {
+  // Sample both terrain tiers every half metre along the path.
+  it("keeps the hitching posts planted on the low side of a lifted rail", { timeout: 30000 }, () => {
     for (const phone of [false, true]) {
       const { g, moving, parts } = landmark("C C Rider", phone);
       const own = outline(g, moving), rim = g.userData.rim, drawn = DRAWN[`${phone}`];
