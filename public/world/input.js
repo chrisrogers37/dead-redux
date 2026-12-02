@@ -11,6 +11,7 @@ const KEYMAP = {
 function forTheWorld(e) {
   if (e.ctrlKey || e.altKey || e.metaKey) return false;
   const t = e.target;
+  if (e.code.startsWith("Arrow") && t instanceof HTMLElement && t.closest("[data-setlist]")) return false;
   return !(t instanceof HTMLElement && (t.isContentEditable || t.matches("input, select, textarea")));
 }
 

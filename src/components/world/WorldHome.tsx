@@ -431,9 +431,9 @@ export function WorldHome({ show, featuredDate, today, renderedAt, pastPick, bes
             <Player tracks={tracks} sets={sets} featuredDate={featuredDate} showDate={show.date} venue={show.venue} archiveUrl={archiveUrl} settled={settled} startAt={startAt}
               momentStart={momentStart} recordingResumeKey={recordingResumeKey} sourceIdentifier={bestSource.upstreamIdentifier}
               cardOpen={fallback ? null : card === "out"} onCard={(open) => choose("card", open ? "out" : "in", cardPlace("", narrow, fallback))}>
-              {(momentActions: ReactNode) => (
+              {(listeningDetails: ReactNode) => (
                 <DetailsPanel source={bestSource} show={show} tracks={tracks} tourName={tourName} routing={routing} world={worldStatus} archiveUrl={archiveUrl} singleKey={singleKey} first={first} edition={edition}>
-                  {momentActions}
+                  {listeningDetails}
                 </DetailsPanel>
               )}
             </Player>

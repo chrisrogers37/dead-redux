@@ -7,6 +7,7 @@ import { corsAfterError, stateAfterError } from "@/lib/fallback";
 import { makeMoment, momentPath } from "@/lib/moments";
 import { SITE_URL } from "@/lib/site";
 import { nextIndex, prevIndex, setName } from "@/lib/queue";
+import { Setlist } from "./Setlist";
 import { MomentActions } from "./MomentActions";
 import { Transport } from "./Transport";
 import { cueQueue } from "./cue";
@@ -102,7 +103,7 @@ interface Props {
   cardOpen?: boolean | null;
   onCard?: (open: boolean) => void;
   /** What Details holds. */
-  children?: ReactNode | ((momentActions: ReactNode) => ReactNode);
+  children?: ReactNode | ((listeningDetails: ReactNode) => ReactNode);
 }
 
 const finiteOr = (n: number, fallback: number) => (Number.isFinite(n) && n > 0 ? n : fallback);
@@ -138,6 +139,7 @@ export function Player({ tracks, sets, featuredDate, showDate, venue, archiveUrl
   const [note, setNote] = useState<string | null>(null);
   /** Whether Details is open. It is kept here, which a ride that settles and wakes leaves alone: the controls are drawn anew then. */
   const [detailsOpen, setDetailsOpen] = useState(false);
+  const [setlistOpen, setSetlistOpen] = useState(false);
   /** Whether each element still loads with crossOrigin; one turns false when its load fails the CORS check, and only that element re-mounts. */
   const [cors, setCors] = useState<[boolean, boolean]>([true, true]);
   const [corsA, corsB] = cors;
@@ -708,8 +710,13 @@ export function Player({ tracks, sets, featuredDate, showDate, venue, archiveUrl
     return moment ? `${SITE_URL}${momentPath(featuredDate, moment)}` : null;
   }
 
-  const momentActions = shareTrack && (
-    <MomentActions disabled={!joined || over || (state !== "playing" && state !== "paused") || view.position >= view.duration} currentUrl={currentMomentUrl} />
+  const listeningDetails = (
+    <>
+      {shareTrack && (
+        <MomentActions disabled={!joined || over || (state !== "playing" && state !== "paused") || view.position >= view.duration} currentUrl={currentMomentUrl} />
+      )}
+      <Setlist tracks={tracks} sets={sets} current={view.index} open={setlistOpen} onOpen={setSetlistOpen} />
+    </>
   );
 
   const status = note ?? (state === "loading" ? "Starting…" : state === "stalled" ? "Reconnecting…" : over ? `Show over · ${formatDate(showDate)}` : null);
@@ -740,7 +747,7 @@ export function Player({ tracks, sets, featuredDate, showDate, venue, archiveUrl
         cardOpen={cardOpen}
         onCard={onCard}
       >
-        {typeof children === "function" ? children(momentActions) : <>{children}{momentActions}</>}
+        {typeof children === "function" ? children(listeningDetails) : <>{children}{listeningDetails}</>}
       </Transport>
     </>
   );

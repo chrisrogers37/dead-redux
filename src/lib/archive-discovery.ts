@@ -1,3 +1,4 @@
+import { isPlaceholderTitle } from "./format";
 import type { DailyPick } from "./archive";
 
 export const DISCOVERY_PATH = "/archive/discover";
@@ -17,6 +18,12 @@ type SearchParams = Record<string, string | string[] | undefined>;
 export function normalizeDiscoveryName(name: string): string {
   // Ignore accents, spaces and punctuation. This also matches both spellings of Love Light.
   return name.normalize("NFKD").toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+}
+
+/** The song used by both archive links and the map index, without the trailing segue mark. */
+export function discoverySong(title: string): string | null {
+  const song = title.replace(/\s*(?:[-=]*>|→)+\s*$/u, "").trim();
+  return normalizeDiscoveryName(song) && !isPlaceholderTitle(song) ? song : null;
 }
 
 export function archiveEras(picks: DailyPick[]): string[] {

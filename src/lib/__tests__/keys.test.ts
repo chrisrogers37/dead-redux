@@ -16,6 +16,7 @@ class FakeElement {
   }
 
   closest(selector: string): FakeElement | null {
+    if (selector === "[data-setlist]") return this.attrs.setlist ? this : null;
     if (selector !== "#world") throw new Error(`no stand-in for the selector ${selector}`);
     return this.inWorld ? new FakeElement("main", { id: "world" }) : null;
   }
@@ -60,6 +61,14 @@ afterEach(() => {
 describe("keyBelongsToControl", () => {
   // The elements that act on Space themselves.
   const pressable = () => [html("button"), html("summary"), html("a"), html("div", { role: "button" })];
+
+  it("leaves setlist arrows to the browser while ordinary links keep their walking keys", () => {
+    for (const code of ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"]) {
+      expect(keyBelongsToControl(press(code, html("a", { setlist: "true" })))).toBe(true);
+      expect(keyBelongsToControl(press(code, html("summary", { setlist: "true" })))).toBe(true);
+      expect(keyBelongsToControl(press(code, html("a")))).toBe(false);
+    }
+  });
 
   it("belongs to the browser whenever Ctrl, Alt or Meta is held, whatever has focus", () => {
     for (const held of [{ ctrlKey: true }, { altKey: true }, { metaKey: true }]) {
