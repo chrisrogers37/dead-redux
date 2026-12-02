@@ -100,6 +100,8 @@ export const LIGHT_SUNK = 2.4, TERRAPIN_SUNK = 2.4, RAIN_SUNK = 3.9, POOL_SUNK =
    the plain SUNK no longer covers: as far as the ground falls under each below where it stands, at the lowest of every quarter
    metre of the path, on the ground any tier draws, and a hand more: 3.40 and 2.15 m. */
 export const WHEEL_SUNK = 3.65, DEW_SUNK = 2.4;
+/* The hitching rail's posts reach below the low side when its rail or stirrups lift it on a slope. */
+export const HITCH_SUNK = 3.45;
 export const SIGN_YELLOW = 0xd4a056, SIGN_DARK = 0x3a2a1e, PLAQUE = 0xe0d9c4, POST = 0x7a5230, HANDRAIL = 0xa98a5c, PLANK_TONES = [DARK_TIMBER, 0x5a4128, 0x3d2b1a];
 export const KITE_TONES = [0xd4607a, 0xe8b04b], BOW_TONES = [0x5b8fb5, 0xf0dba0];
 export const PIER_PLINTH = 0x6f6a63, PIER_NICHE = 0x2a2622, CREAM = 0xd8d2c4, COPPER = [0x5f8f7f, 0x4e7a6c];
@@ -345,7 +347,7 @@ export function makeBuilders(phone) {
     const posts = phone ? [-2, 0, 2] : [-2, -1, 0, 1, 2], gap = phone ? 4.8 : 2.4;
     posts.forEach((i, k) => {
       const lean = 0.05 * Math.sin(i * 2.3 + 1);
-      put(g, new THREE.CylinderGeometry(0.15, 0.2, 2.6 + SUNK, 6), tone(TIMBER, true), i * 2.4 + (SUNK / 2) * Math.sin(lean), 1.3 - SUNK / 2, 0, 0, 0, lean);
+      put(g, new THREE.CylinderGeometry(0.15, 0.2, 2.6 + HITCH_SUNK, 6), tone(TIMBER, true), i * 2.4 + (HITCH_SUNK / 2) * Math.sin(lean), 1.3 - HITCH_SUNK / 2, 0, 0, 0, lean);
       put(g, new THREE.ConeGeometry(0.19, 0.32, 6), tone(DARK_TIMBER, true), i * 2.4 - 1.44 * Math.sin(lean), 2.74, 0, 0, 0, lean);
       if (k === posts.length - 1) return;
       [[1.95, 0.13], [1.1, -0.13]].forEach(([y, z], rail) => put(g, new THREE.BoxGeometry(gap + 0.5, 0.17, 0.13), tone(rail ? DARK_TIMBER : TIMBER, true), i * 2.4 + gap / 2, y, z, 0.2 * (rail ? -1 : 1), 0, 0.03 * Math.sin(i * 3.1 + rail)));
@@ -368,6 +370,8 @@ export function makeBuilders(phone) {
     saddle.scale.setScalar(1.35);
     stand(g, saddle, 1.2, 2.2, 0.13, 0, 0.08, 0.03);
     if (!phone) for (const [r, tip] of [[0.4, 0.15], [0.33, -0.2]]) put(g, new THREE.TorusGeometry(r, 0.05, 5, 14), tone(STRING), -4.8, 1.75, 0.24, tip, 0, 0.1);
+    // The tilted lower rail and the hanging stirrups set the minimum clearance over the hill.
+    g.userData.rim = [[oblong(-5.05, -0.22, 5.05, -0.04), 0.95], [oblong(1.2, -0.65, 1.35, 0.9), 0.07]];
   }
 
   /* Tennessee Jed: a log cabin. Six courses of logs crossing at the corners on a stone footing, a plank roof with a gable at each end,

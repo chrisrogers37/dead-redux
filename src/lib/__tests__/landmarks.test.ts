@@ -9,7 +9,7 @@ import { makeBuilders, mergeLandmarks, mergeStill, mesh, songKey, STONE_KINDS, s
 import { BAND_SUNK, BOW_TONES, BRASS, COPPER, CREAM, DARK_TIMBER, GREY, HANDRAIL, IRON, KITE_TONES, PALE_STONE, PIER_NICHE, PIER_PLINTH, PLANK_TONES, PLAQUE, POST, SIGN_DARK, SIGN_YELLOW, STONE, STRING, SUNK as COMMON_SUNK, TIMBER, TRESTLE_SUNK } from "../../../public/world/landmarks.js";
 // And the lighthouse's, the eyes', the lotus bowl's, the banner's and the terrapin's; and the box of rain's, the dew's leaf's, the
 // fingerpost's and the pool's.
-import { DEW_SUNK, WHEEL_SUNK } from "../../../public/world/landmarks.js";
+import { DEW_SUNK, HITCH_SUNK, WHEEL_SUNK } from "../../../public/world/landmarks.js";
 import { CLOUD, CLOUD_OVER, CLOUD_UNDER, DEW_DEEP, DEW_FOOT, DEW_TIP, FINGER_BOARD, FINGER_BORDER, LEAF_FACE, LEAF_RIB, LEAF_RIM, LEAF_UNDER, LEAF_VEIN, POOL_SUNK, POOL_WATER, RAIN, RAIN_PLANKS, RAIN_SUNK, RAIN_WATER, RIPPLE } from "../../../public/world/landmarks.js";
 import { BANNER_FOLD, BANNER_RED, BEGONIA, BEGONIA_LEAF, BELLY, BOWL_PALE, CLAW, DEEP_RED, HEART, HIDE, IRIS, LIGHT_SUNK, LOTUS_PALE, PAD, PUPIL, SCARLET, SCUTES, SEAM, SNOW, TERRAPIN_SUNK, TRIM, WATER } from "../../../public/world/landmarks.js";
 import { surfaceOf } from "../../../public/world/island.js";
@@ -501,11 +501,11 @@ describe("the landmarks built of many parts", () => {
           expect(lowest).toBeLessThan(-0.3);
           expect(box.min.y).toBeGreaterThan(-0.6);
         } else {
-          // A footing or a post goes 1.6 m under the landmark's own ground, and every part that comes down to the ground goes on
-          // down with it: none ends between the ground and that depth, where a slope's lower side would show under it.
-          expect(box.min.y).toBeLessThanOrEqual(-1.6 + 1e-6);
-          expect(box.min.y).toBeGreaterThan(-1.65);
-          for (let i = 0; i < position.count; i++) expect(position.getY(i) > -1.5 && position.getY(i) < 0.05).toBe(false);
+          // Every part that reaches the ground continues to the footing's depth. The lifted rail has longer posts.
+          const sunk = title === "C C Rider" ? HITCH_SUNK : COMMON_SUNK;
+          expect(box.min.y).toBeLessThanOrEqual(-sunk + 1e-6);
+          expect(box.min.y).toBeGreaterThan(-sunk - 0.05);
+          for (let i = 0; i < position.count; i++) expect(position.getY(i) > 0.1 - sunk && position.getY(i) < 0.05).toBe(false);
         }
         // No taller than the shapes they replace (the ball on its pole, 8 m), about as long as the rail was, and no wider than 7 m.
         expect(box.max.y).toBeLessThanOrEqual(8);
@@ -527,6 +527,27 @@ describe("the landmarks built of many parts", () => {
     // 1.5 m as its parts are made, by 1.35.
     expect(hi - lo).toBeGreaterThan(1.9);
     expect(hi - lo).toBeLessThan(2.2);
+  });
+
+  it("keeps the hitching posts planted on the low side of a lifted rail", () => {
+    for (const phone of [false, true]) {
+      const { g, moving, parts } = landmark("C C Rider", phone);
+      const own = outline(g, moving), rim = g.userData.rim, drawn = DRAWN[`${phone}`];
+      const position = parts[0].geometry.attributes.position;
+      const corners = Array.from({ length: position.count }, (_, i) => i);
+      const feet = footRing(position, corners, 0.05 - HITCH_SUNK);
+      expect(feet.length).toBeGreaterThanOrEqual((phone ? 3 : 5) * 6);
+      let cover = Infinity;
+      for (let d = 0; d < path.curveLength; d += 0.5) {
+        const stand = standAt(d / path.curveLength, own, rim, phone);
+        for (const [x, z] of feet) {
+          const gx = stand.x + x * stand.cos + z * stand.sin, gz = stand.z - x * stand.sin + z * stand.cos;
+          cover = Math.min(cover, Math.min(height(gx, gz), drawn(gx, gz)) - stand.own + HITCH_SUNK);
+        }
+      }
+      expect(cover).toBeGreaterThan(FOOT_COVER + 0.05); // Allow for the tilted bottom face.
+      expect(cover).toBeLessThan(FOOT_SPARE);
+    }
   });
 
   it("hangs each stirrup from the saddle: its strap comes down from under a skirt, and the stirrup hooks on the strap's foot", () => {
@@ -4631,8 +4652,6 @@ describe("every landmark, at every stand a map gives it and at every song's plac
     "Not Fade Away": { "a map's": [[31.2, 0.29], [45.6, 0.48]], "any song's": [[33.6, 0.33], [40.7, 0.49]] },
     // Fixed by the follow-up PR: its footing.
     "Dupree's Diamond Blues": { "a map's": [[11.2, 0.47], [16, 0.51]], "any song's": [[25.1, 1.49], [30.4, 1.49]] },
-    // Fixed by the follow-up PR: the lower rail and the stirrups, and the posts' feet.
-    "C C Rider": { "a map's": [[62.1, 1.08], [66.7, 1.26]], "any song's": [[100, 1.16], [100, 1.23]] },
     // Fixed by the follow-up PR: the footing, the porch, the step and the iron.
     "Tennessee Jed": { "a map's": [[100, 2.16], [100, 2.16]], "any song's": [[100, 3.79], [100, 3.79]] },
     // Fixed by the follow-up PR: the bowl's footing; at any song's places its pale stone and the grey too. The lotus is clear.
