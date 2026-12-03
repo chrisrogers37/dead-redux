@@ -78,9 +78,9 @@ export const stoneKind = (title) => titleHash(title) % STONE_KINDS;
 export const SUNK = 1.6;
 /* A rim (path.js rimLift): a built landmark stands level, and where the ground rises under its upper side over a part that must
    show, it stands higher. Its builder says which parts, each by an outline seen from above and the height of its top: `around` is a
-   part of n sides r out, its first corner toward +z, as three.js turns a cylinder's or a lathe's; `oblong` runs from one corner to
-   the other. Builders without a rim stand level at their middle's ground. */
-const around = (n, r) => Array.from({ length: n }, (_, i) => [r * Math.sin((i / n) * 2 * Math.PI), r * Math.cos((i / n) * 2 * Math.PI)]);
+   regular polygon of radius r. Its first corner faces +z, as in a three.js cylinder, unless offset by `step` sides.
+   `oblong` runs from one corner to the other. Builders without a rim stand level at their middle's ground. */
+const around = (n, r, step = 0) => Array.from({ length: n }, (_, i) => [r * Math.sin(((i + step) / n) * 2 * Math.PI), r * Math.cos(((i + step) / n) * 2 * Math.PI)]);
 const oblong = (x0, z0, x1, z1) => [[x0, z0], [x1, z0], [x1, z1], [x0, z1]];
 /* The plain stone's own grey, and the tones the builders share. They are said out here, with the newest five's own depths and
    tones under them, so that those five's tests read them from here and state none of them again (landmarks.test.ts). */
@@ -100,6 +100,8 @@ export const LIGHT_SUNK = 2.4, TERRAPIN_SUNK = 2.4, RAIN_SUNK = 3.9, POOL_SUNK =
 export const WHEEL_SUNK = 3.65, DEW_SUNK = 2.4;
 /* The hitching rail's posts reach below the low side when its rail or stirrups lift it on a slope. */
 export const HITCH_SUNK = 3.45;
+/* The diamond's footing reaches below the 3.67 m fall measured from its lifted rim along the path. */
+export const DIAMOND_SUNK = 3.9;
 export const SIGN_YELLOW = 0xd4a056, SIGN_DARK = 0x3a2a1e, PLAQUE = 0xe0d9c4, POST = 0x7a5230, HANDRAIL = 0xa98a5c, PLANK_TONES = [DARK_TIMBER, 0x5a4128, 0x3d2b1a];
 export const KITE_TONES = [0xd4607a, 0xe8b04b], BOW_TONES = [0x5b8fb5, 0xf0dba0];
 export const PIER_PLINTH = 0x6f6a63, PIER_NICHE = 0x2a2622, CREAM = 0xd8d2c4, COPPER = [0x5f8f7f, 0x4e7a6c];
@@ -324,13 +326,22 @@ export function makeBuilders(phone) {
 
   /* Dupree's Diamond Blues: a cut stone, its table up and its point down, held in four brass claws over a stepped stone foot. */
   function cutDiamond(g) {
-    put(g, new THREE.CylinderGeometry(1.5, 1.7, 0.45 + SUNK, 8), stone, 0, 0.225 - SUNK / 2, 0);
+    const foot = 0.45;
+    g.userData.rim = [[around(8, 1.5), foot]];
+    put(g, new THREE.CylinderGeometry(1.5, 1.7, foot + DIAMOND_SUNK, 8), stone, 0, (foot - DIAMOND_SUNK) / 2, 0);
     put(g, new THREE.CylinderGeometry(1.15, 1.35, 0.4, 8), stone, 0, 0.65, 0);
     put(g, new THREE.CylinderGeometry(0.6, 0.95, 0.9, 8), stone, 0, 1.3, 0);
-    const ice = tone(0xbfe3ea, true), girdle = 4.15, cut = 8;
-    put(g, new THREE.ConeGeometry(1.7, 2.3, cut), ice, 0, girdle - 1.15, 0, Math.PI);
-    put(g, new THREE.CylinderGeometry(1.72, 1.72, 0.1, cut), tone(0xe4f3f6, true), 0, girdle + 0.05, 0);
-    put(g, new THREE.CylinderGeometry(1.0, 1.7, 0.8, cut), ice, 0, girdle + 0.5, 0);
+    const pavilion = 3.18, girdle = 4.2, table = 5.05;
+    const ring = (r, y, step) => around(8, r, step).map(([x, z]) => [x, y, z]);
+    /* The rings on either side of the girdle turn half a facet, so adjoining triangles catch the light at different angles. */
+    const rings = [ring(1.1, pavilion, -0.5), ring(1.72, girdle, 0), ring(1, table, 0.5)];
+    const jewel = loft(rings, [0, table, 0], [0, 1.85, 0], () => true);
+    put(g, paint(jewel, (_, y) => {
+      if (y > table - 0.01) return 0xd9edf5;
+      if (y > girdle) return y > (girdle + table) / 2 ? 0xbadbe9 : 0x7eb8d2;
+      if (y > pavilion) return y > (pavilion + girdle) / 2 ? 0x75a8c9 : 0xabcfe4;
+      return 0x6495b7;
+    }), painted, 0, 0, 0);
     for (let k = 0; k < 4; k++) {
       const turn = (k / 4) * 2 * Math.PI + Math.PI / 8, claw = new THREE.Group();
       put(claw, new THREE.CylinderGeometry(0.07, 0.1, 2.9, 5), tone(BRASS), 0, 1.45, 0);

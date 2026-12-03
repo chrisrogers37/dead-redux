@@ -9,7 +9,7 @@ import { makeBuilders, mergeLandmarks, mergeStill, mesh, songKey, STONE_KINDS, s
 import { BAND_SUNK, BOW_TONES, BRASS, COPPER, CREAM, DARK_TIMBER, GREY, HANDRAIL, IRON, KITE_TONES, PALE_STONE, PIER_NICHE, PIER_PLINTH, PLANK_TONES, PLAQUE, POST, SIGN_DARK, SIGN_YELLOW, STONE, STRING, SUNK as COMMON_SUNK, TIMBER, TRESTLE_SUNK } from "../../../public/world/landmarks.js";
 // And the lighthouse's, the eyes', the lotus bowl's, the banner's and the terrapin's; and the box of rain's, the dew's leaf's, the
 // fingerpost's and the pool's.
-import { DEW_SUNK, HITCH_SUNK, WHEEL_SUNK } from "../../../public/world/landmarks.js";
+import { DEW_SUNK, DIAMOND_SUNK, HITCH_SUNK, WHEEL_SUNK } from "../../../public/world/landmarks.js";
 import { CLOUD, CLOUD_OVER, CLOUD_UNDER, DEW_DEEP, DEW_FOOT, DEW_TIP, FINGER_BOARD, FINGER_BORDER, LEAF_FACE, LEAF_RIB, LEAF_RIM, LEAF_UNDER, LEAF_VEIN, POOL_SUNK, POOL_WATER, RAIN, RAIN_PLANKS, RAIN_SUNK, RAIN_WATER, RIPPLE } from "../../../public/world/landmarks.js";
 import { BANNER_FOLD, BANNER_RED, BEGONIA, BEGONIA_LEAF, BELLY, BOWL_PALE, CLAW, DEEP_RED, HEART, HIDE, IRIS, LIGHT_SUNK, LOTUS_PALE, PAD, PUPIL, SCARLET, SCUTES, SEAM, SNOW, TERRAPIN_SUNK, TRIM, WATER } from "../../../public/world/landmarks.js";
 import { surfaceOf } from "../../../public/world/island.js";
@@ -130,9 +130,9 @@ const clearOf = (u: number, outline: number[][], at: { x: number; z: number }, t
   }
   return spot;
 };
-const standAt = (u: number, outline: number[][], rim?: Rim, phone = false): Stand => {
+const standAt = (u: number, outline: number[][], rim?: Rim, phone = false, drawn = DRAWN[`${phone}`]): Stand => {
   const at = path.at(u), t = path.tangentAt(u), turn = Math.atan2(t.x, t.z), stood = clearOf(u, outline, at, turn);
-  return { x: stood.x, z: stood.z, cos: Math.cos(turn), sin: Math.sin(turn), own: height(stood.x, stood.z) + rimLift(rim, stood.x, stood.z, turn, DRAWN[`${phone}`]), off: Math.hypot(stood.x - at.x, stood.z - at.z) };
+  return { x: stood.x, z: stood.z, cos: Math.cos(turn), sin: Math.sin(turn), own: height(stood.x, stood.z) + rimLift(rim, stood.x, stood.z, turn, drawn), off: Math.hypot(stood.x - at.x, stood.z - at.z) };
 };
 // How high the ground under a place of a landmark's own frame stands over the landmark's own ground: it stands level, turned
 // about the vertical.
@@ -491,6 +491,7 @@ describe("the landmarks built of many parts", () => {
   });
 
   it("stand on the ground and on down under it, so none hangs over a slope's lower side, and keep near the size of the shapes they replace", () => {
+    const footingDepths: Record<string, number> = { "C C Rider": HITCH_SUNK, "Dupree's Diamond Blues": DIAMOND_SUNK };
     for (const phone of [false, true]) {
       for (const title of RICH) {
         const { g, parts } = landmark(title, phone), box = bounds(g), size = box.getSize(new THREE.Vector3());
@@ -504,8 +505,8 @@ describe("the landmarks built of many parts", () => {
           expect(lowest).toBeLessThan(-0.3);
           expect(box.min.y).toBeGreaterThan(-0.6);
         } else {
-          // Every part that reaches the ground continues to the footing's depth. The lifted rail has longer posts.
-          const sunk = title === "C C Rider" ? HITCH_SUNK : COMMON_SUNK;
+          // Every part that reaches the ground continues to the footing's depth, including the lifted diamond and rail.
+          const sunk = footingDepths[title] ?? COMMON_SUNK;
           expect(box.min.y).toBeLessThanOrEqual(-sunk + 1e-6);
           expect(box.min.y).toBeGreaterThan(-sunk - 0.05);
           for (let i = 0; i < position.count; i++) expect(position.getY(i) > 0.1 - sunk && position.getY(i) < 0.05).toBe(false);
@@ -530,6 +531,51 @@ describe("the landmarks built of many parts", () => {
     // 1.5 m as its parts are made, by 1.35.
     expect(hi - lo).toBeGreaterThan(1.9);
     expect(hi - lo).toBeLessThan(2.2);
+  });
+
+  it("cuts Dupree's jewel into upward crown facets and downward pavilion facets", () => {
+    for (const phone of [false, true]) {
+      const { moving, parts } = landmark("Dupree's Diamond Blues", phone);
+      expect(moving).toHaveLength(0);
+      const { position, color, normal } = parts[0].geometry.attributes;
+      const jewel = piecesOf(position).find(({ low }) => Math.abs(low - 1.85) < 1e-6);
+      expect(jewel).toBeDefined();
+      const { high, corners } = jewel as Piece;
+      expect(high).toBeCloseTo(5.05);
+      expect(Math.max(...corners.map((i) => Math.hypot(position.getX(i), position.getZ(i))))).toBeCloseTo(1.72);
+
+      const crown = new Set<number>(), pavilion = new Set<number>();
+      const vertices = corners.map((i) => new THREE.Vector3().fromBufferAttribute(position, i));
+      const outward = new THREE.Vector3();
+      for (let n = 0; n < corners.length; n += 3) {
+        const i = corners[n], y = normal.getY(i);
+        outward.fromBufferAttribute(normal, i);
+        const plane = outward.dot(vertices[n]);
+        // Every corner of a convex jewel lies on or behind each face's plane.
+        expect(Math.max(...vertices.map((point) => outward.dot(point) - plane))).toBeLessThan(1e-5);
+        if (Math.abs(y) > 0.999) continue; // The table is level.
+        const tint = new THREE.Color(color.getX(i), color.getY(i), color.getZ(i));
+        expect(tint.b).toBeGreaterThan(tint.r);
+        (y > 0 ? crown : pavilion).add(Math.round(y * 100));
+      }
+      expect(crown.size).toBeGreaterThan(1);
+      expect(pavilion.size).toBeGreaterThan(1);
+    }
+  });
+
+  it("keeps Dupree's pedestal planted on every terrain grid", { timeout: 30000 }, () => {
+    // A phone's grid, a TV's, which draws the desktop's builders, and a desktop's.
+    for (const [grid, phone] of [[52, true], [64, false], [80, false]] as const) {
+      const drawn = surfaceOf(grid);
+      const { g, moving, parts } = landmark("Dupree's Diamond Blues", phone);
+      const own = outline(g, moving), rim = g.userData.rim;
+      const { position } = parts[0].geometry.attributes;
+      const footing = piecesOf(position)[0];
+      expect(rim[0][1]).toBeCloseTo(0.45);
+      const stands: Stand[] = [];
+      for (let d = 0; d < path.curveLength; d += 0.25) stands.push(standAt(d / path.curveLength, own, rim, phone, drawn));
+      shallowestFoot(stands, position, footing.corners, DIAMOND_SUNK, `Dupree's pedestal on a ${grid}-cell grid`, 9, 0, drawn);
+    }
   });
 
   // Sample both terrain tiers every half metre along the path.
@@ -4664,8 +4710,6 @@ describe("every landmark, at every stand a map gives it and at every song's plac
     "Dark Star": { "a map's": [[0, 0], [0, 0]], "any song's": [[1.4, 0.07], [2.8, 0.12]] },
     // Fixed by the follow-up PR: the pier's plinth.
     "Not Fade Away": { "a map's": [[31.2, 0.29], [45.6, 0.48]], "any song's": [[33.6, 0.33], [40.7, 0.49]] },
-    // Fixed by the follow-up PR: its footing.
-    "Dupree's Diamond Blues": { "a map's": [[11.2, 0.47], [16, 0.51]], "any song's": [[25.1, 1.49], [30.4, 1.49]] },
     // Fixed by the follow-up PR: the footing, the porch, the step and the iron.
     "Tennessee Jed": { "a map's": [[100, 2.16], [100, 2.16]], "any song's": [[100, 3.79], [100, 3.79]] },
     // Fixed by the follow-up PR: the bowl's footing; at any song's places its pale stone and the grey too. The lotus is clear.
