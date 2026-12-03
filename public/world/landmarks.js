@@ -88,10 +88,10 @@ export const STONE = 0x8e8a82;
 export const BRASS = 0xb08a3c, TIMBER = 0x6b4e2e, DARK_TIMBER = 0x4a3520, ROOF = 0x3b2a1a, IRON = 0x55595c;
 export const STRAW = 0xc9a24a, PALE_STRAW = 0xdcc079, LEATHER = 0x8a5a34, STRAP = 0x6a4426, STRING = 0xcfc8b4;
 export const GREY = 0x7d7a74, PALE_STONE = 0xa9a59c, MOSS = 0x55663f, SNOW = 0xeceae4, BASALT = 0x4a3a30, PINE = 0x33503a;
-/* The road sign's, the trestle's, the kite's, the pier's and the bandstand's own: how far the trestle's posts and the bandstand's
-   plinth go down, which is as far as the ground falls under them on the path and a hand more (their builders say how far that
+/* The road sign's, the trestle's, the kite's, the pier's and the bandstand's own: how far the trestle's posts and bandstand's
+   piers go down, which is as far as the ground falls under them on the path and a hand more (their builders say how far that
    is), and their tones. */
-export const TRESTLE_SUNK = 7.4, BAND_SUNK = 4.4;
+export const TRESTLE_SUNK = 7.4, BAND_SUNK = 8.75;
 /* The lighthouse's footing and the terrapin's legs, the same way (their builders say how far the ground falls under them). */
 export const LIGHT_SUNK = 2.4, TERRAPIN_SUNK = 2.4, RAIN_SUNK = 3.9, POOL_SUNK = 7.8;
 /* The wheel's footing and the dew's leaf, which stand higher where the ground rises over their rims (path.js rimLift), and which
@@ -1301,10 +1301,9 @@ export function makeBuilders(phone) {
      a rail, a top one and a bottom one with a cross of laths between, in every bay but the steps'; and the roof: an eave's
      board and soffit, three courses of copper green, the middle one the darker, that rise more gently as they go, a cupola
      under its own cap, and a brass ball on that. A phone's posts are four-sided and simpler, and its rail has no laths.
-     The stand is 9 m across and stands level. Stood at every quarter metre of the path, as the trestle is, the ground under a
-     corner of its plinth's foot or of a step's lies 3.89 m under the landmark's own ground at the lowest: so the plinth goes
-     BAND_SUNK down, 0.51 m into the ground there, and the steps a centimetre short of it. Its test holds the figure as the
-     trestle's does. */
+     On a slope the stand rises just enough to expose its plinth and both treads. Sampled every quarter metre of the path on
+     all three terrain grids, the ground under their downhill corners falls up to 8.42 m below that lifted origin.
+     BAND_SUNK keeps the piers rooted there. The step bottoms sit a centimetre above the pier bottoms. */
   const BAND = { sides: 8, plinth: [4, 0.45], deck: 3.88, floor: 0.8, posts: 3.55, steps: 3, tread: 0.27, rail: [0.95, 0.2], soffit: 0.16 };
   /* The roof's courses, each ring [radius, height], from the eave up to the cupola's foot. */
   const BAND_ROOF = [[4.6, 3.8], [3.45, 4.4], [2.2, 4.9], [0.95, 5.28]];
@@ -1312,15 +1311,26 @@ export function makeBuilders(phone) {
     const { sides, floor } = BAND, [plinth, plinthTop] = BAND.plinth, [roof, eave] = BAND_ROOF[0], cream = tone(CREAM, true);
     /* Round the stand by its corners: corner k is at this turn, and the side after it looks out half a step further round. */
     const turn = (k) => (k / sides) * 2 * Math.PI, at = (r, k) => [r * Math.sin(turn(k)), r * Math.cos(turn(k))];
-    put(g, new THREE.CylinderGeometry(plinth, plinth, plinthTop + BAND_SUNK, sides), stone, 0, (plinthTop - BAND_SUNK) / 2, 0);
+    g.userData.rim = [[around(sides, plinth), plinthTop]];
+    // A shallow stone apron over four timber piers leaves the downhill side open.
+    // Each pier sits directly under a corner post and reaches the soil below the deck.
+    const apronBottom = 0.03, pierTop = 0.12;
+    put(g, new THREE.CylinderGeometry(plinth, plinth, plinthTop - apronBottom, sides), stone, 0, (plinthTop + apronBottom) / 2, 0);
+    for (const k of [1, 3, 5, 7]) {
+      const [x, z] = at(BAND.posts, k);
+      // The ends stay inside the apron and the ground; only the four faces can show.
+      put(g, new THREE.CylinderGeometry(0.38, 0.38, pierTop + BAND_SUNK, 4, 1, true), cream, x, (pierTop - BAND_SUNK) / 2, z, 0, Math.PI / 4);
+    }
     put(g, new THREE.CylinderGeometry(BAND.deck, BAND.deck, floor - plinthTop, sides), tone(TIMBER, true), 0, (floor + plinthTop) / 2, 0);
     /* The steps, the upper one first: each a tread deep and a third of the floor's height over the one below, against the
-       plinth's side and a centimetre into what is behind it. Their feet are that centimetre short of the plinth's, so that
-       where a step laps the plinth the two feet are not in one plane. */
+       plinth's side and a centimetre into what is behind it. The masonry extends to the ground on the downhill side. */
     const out = turn(BAND.steps + 0.5), side = plinth * Math.cos(Math.PI / sides), LAP = 0.01;
+    const sin = Math.sin(out), cos = Math.cos(out), width = 1.8, depth = BAND.tread + LAP;
     for (const n of [2, 1]) {
       const d = side + (2.5 - n) * BAND.tread - LAP / 2, high = (n * floor) / 3;
-      put(g, new THREE.BoxGeometry(1.8, high + BAND_SUNK - LAP, BAND.tread + LAP), tone(PALE_STONE, true), d * Math.sin(out), (high - BAND_SUNK + LAP) / 2, d * Math.cos(out), 0, out, 0);
+      const tread = oblong(-width / 2, d - depth / 2, width / 2, d + depth / 2).map(([x, z]) => [x * cos + z * sin, z * cos - x * sin]);
+      g.userData.rim.push([tread, high]);
+      put(g, new THREE.BoxGeometry(width, high + BAND_SUNK - LAP, depth), tone(PALE_STONE, true), d * sin, (high - BAND_SUNK + LAP) / 2, d * cos, 0, out, 0);
     }
     /* The posts, from the floor up into the eave's soffit. */
     const soffit = eave - BAND.soffit, tall = soffit - floor + 0.04;
@@ -1335,16 +1345,18 @@ export function makeBuilders(phone) {
       if (!phone) for (const [from, to] of [[bottom, top], [top, bottom]]) beam(g, cream, [x0, from, z0], [x1, to, z1], 0.06, 0.08);
     }
     /* The roof: the eave's board and soffit, the courses, the cupola, its cap, and the ball. */
-    put(g, new THREE.CylinderGeometry(roof, roof, BAND.soffit, sides), cream, 0, eave - BAND.soffit / 2, 0);
+    // The underside follows the roof up to the cupola, with a flat ledge over the posts.
+    const [cupola, crown] = BAND_ROOF[BAND_ROOF.length - 1];
+    put(g, turned([[0, crown + 0.08], [cupola, crown - 0.10], [3.2, soffit], [roof, soffit], [roof, eave]], sides), cream, 0, 0, 0);
     for (let k = 0; k + 1 < BAND_ROOF.length; k++) {
       const [r0, y0] = BAND_ROOF[k], [r1, y1] = BAND_ROOF[k + 1];
       put(g, new THREE.CylinderGeometry(r1, r0, y1 - y0, sides, 1, true), tone(COPPER[k % 2], true), 0, (y0 + y1) / 2, 0);
     }
     /* The cupola's cap has an eave of its own: its underside, its edge, and its slope up to a point. */
-    const [cupola, crown] = BAND_ROOF[BAND_ROOF.length - 1], drum = 0.16, under = crown + drum, tip = under + 0.26, ball = 0.08;
+    const drum = 0.16, under = crown + drum, tip = under + 0.26, ball = 0.08;
     put(g, new THREE.CylinderGeometry(cupola, cupola, drum, sides, 1, true), cream, 0, crown + drum / 2, 0);
     put(g, turned([[0, under], [1.2, under], [1.2, under + 0.06], [0, tip]], sides), tone(COPPER[1], true), 0, 0, 0);
-    put(g, new THREE.SphereGeometry(ball, 6, 4), tone(BRASS), 0, tip + 0.01, 0);
+    put(g, new THREE.SphereGeometry(ball, phone ? 4 : 6, phone ? 2 : 4), tone(BRASS), 0, tip + 0.01, 0);
   }
 
   /* ---------- Lovelight, Eyes Of The World, I Need A Miracle, Scarlet Begonias and Terrapin Station ---------- */

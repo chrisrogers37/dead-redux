@@ -136,7 +136,10 @@ const standAt = (u: number, outline: number[][], rim?: Rim, phone = false): Stan
 };
 // How high the ground under a place of a landmark's own frame stands over the landmark's own ground: it stands level, turned
 // about the vertical.
-const groundAt = (stand: Stand, x: number, z: number) => height(stand.x + x * stand.cos + z * stand.sin, stand.z - x * stand.sin + z * stand.cos) - stand.own;
+const groundAt = (stand: Stand, x: number, z: number, drawn?: (x: number, z: number) => number) => {
+  const gx = stand.x + x * stand.cos + z * stand.sin, gz = stand.z - x * stand.sin + z * stand.cos;
+  return Math.min(height(gx, gz), drawn ? drawn(gx, gz) : Infinity) - stand.own;
+};
 // The feet of what stands in the ground go deep enough for any slope the path gives them, and no deeper than the slope asks.
 // `corners` are those of the pieces that stand in the ground; their feet are the corners `sunk` m under the landmark's own ground,
 // or within `slack` of that for a foot cut aslant, `least` of them or more. At each of `stands`, under every corner of a foot, the
@@ -144,10 +147,10 @@ const groundAt = (stand: Stand, x: number, z: number) => height(stand.x + x * st
 // least, it is under FOOT_SPARE: the depth is the slope's, not a guess. Gives that least, the shallowest a foot lies anywhere,
 // and how shallow the shallowest foot lies at each stand, in the stands' order.
 const FOOT_COVER = 0.2, FOOT_SPARE = 1.7;
-const shallowestFoot = (stands: Stand[], position: Corners, corners: number[], sunk: number, where: string, least: number, slack = 0) => {
+const shallowestFoot = (stands: Stand[], position: Corners, corners: number[], sunk: number, where: string, least: number, slack = 0, drawn?: (x: number, z: number) => number) => {
   const feet = footRing(position, corners, slack - sunk);
   expect(feet.length, where).toBeGreaterThanOrEqual(least);
-  const covers = stands.map((stand) => feet.reduce((cover, [x, z]) => Math.min(cover, groundAt(stand, x, z) + sunk), Infinity)), shallowest = Math.min(...covers);
+  const covers = stands.map((stand) => feet.reduce((cover, [x, z]) => Math.min(cover, groundAt(stand, x, z, drawn) + sunk), Infinity)), shallowest = Math.min(...covers);
   if (shallowest < FOOT_COVER) expect.fail(`${where}: a foot ${shallowest} m under the ground beneath it, at the path's steepest`);
   expect(shallowest, where).toBeLessThan(FOOT_SPARE);
   return { shallowest, covers };
@@ -2595,10 +2598,10 @@ describe("the road sign, the trestle, the kite, the lantern pier and the bandsta
   it("go into the ground as far as it can fall away under them: a post, a plinth and a step each goes on down to its landmark's depth, and no foot shows on any slope of the path", { timeout: 20000 }, () => {
     // How far the ground falls under a foot of the trestle and of the bandstand, at the most, in metres; and how much deeper
     // than that a broad landmark's foot may go: a hand, under 0.6 m.
-    const FALLS: Record<string, number> = { [ROAD]: 6.95, [BAND]: 3.89 }, HAND = 0.6;
+    const FALLS: Record<string, number> = { [ROAD]: 6.95, [BAND]: 8.42 }, HAND = 0.6;
     // What stands in the ground, of each, and how many: the sign's post; the trestle's posts, two to a bent; the kite's post;
-    // the pier's plinth; and the bandstand's plinth and its two steps.
-    const FOOTED: Record<string, [number[], number, number]> = { [SIGN]: [[TIMBER], 1, 1], [ROAD]: [[POST], 10, 6], [KITE]: [[TIMBER], 1, 1], [PIER]: [[PIER_PLINTH], 1, 1], [BAND]: [[STONE, PALE_STONE], 3, 3] };
+    // the pier's plinth; and the bandstand's four piers and its two steps.
+    const FOOTED: Record<string, [number[], number, number]> = { [SIGN]: [[TIMBER], 1, 1], [ROAD]: [[POST], 10, 6], [KITE]: [[TIMBER], 1, 1], [PIER]: [[PIER_PLINTH], 1, 1], [BAND]: [[CREAM, PALE_STONE], 6, 6] };
     tiers((b, title, phone, where) => {
       const [tones, desktop, phones] = FOOTED[title], grounded = b.pieces.filter((piece) => piece.low < 0), feet = of(b, ...tones).filter((piece) => piece.low < 0);
       expect(feet, where).toHaveLength(phone ? phones : desktop);
@@ -2609,17 +2612,18 @@ describe("the road sign, the trestle, the kite, the lantern pier and the bandsta
       if (title !== ROAD) expect(grounded, where).toHaveLength(feet.length);
       // And that depth is enough anywhere on the path, under every corner of a foot, four corners of them or more, and no deeper
       // than the slope asks (shallowestFoot). A trestle's post's foot is cut aslant: its corners are within 3 cm of its depth.
-      const corners = feet.flatMap((piece) => piece.corners), { covers } = shallowestFoot(along(title, phone), b.position, corners, SUNK[title], where, 4, 0.03);
+      const drawn = title === BAND ? DRAWN[`${phone}`] : undefined;
+      const corners = feet.flatMap((piece) => piece.corners), { covers } = shallowestFoot(along(title, phone), b.position, corners, SUNK[title], where, 4, 0.03, drawn);
       // The sign, the kite and the pier go to the depth every slim landmark goes to, which is more than these three ask and
       // is not theirs to set. The two that are broad are sunk by a measure, which their builders' comments give: stood at every
       // quarter metre of the path, the lowest the ground lies under a corner of a foot, under the landmark's own ground. That
-      // sweep of the whole path, 2,280 stands of each, gave 6.952 m and 3.892 m. It is held here by a shorter one that gives
+      // sweep of the whole path, 2,280 stands of each, gave 6.952 m and 8.419 m. It is held here by a shorter one that gives
       // the same: at every quarter metre within 2 m of the eight places where the sweep above, at every second metre, found a
       // foot covered least. There too a foot must be covered, and by no more than a hand: a depth is its fall and that, so a
       // post a metre deeper than its slope asks fails as one too shallow does.
       if (!(title in FALLS)) return;
       const worst = covers.map((cover, k) => [cover, k * SWEEP]).sort((p, q) => p[0] - q[0]).slice(0, 8).map(([, place]) => place);
-      const { shallowest } = shallowestFoot(about(title, phone, worst, 0.25), b.position, corners, SUNK[title], where, 4, 0.03);
+      const { shallowest } = shallowestFoot(about(title, phone, worst, 0.25), b.position, corners, SUNK[title], where, 4, 0.03, drawn);
       expect(SUNK[title] - shallowest, where).toBeCloseTo(FALLS[title], 2);
       expect(shallowest, where).toBeLessThan(HAND);
     });
@@ -2631,8 +2635,8 @@ describe("the road sign, the trestle, the kite, the lantern pier and the bandsta
 
   it("cost what they are said to: at most 2,000 triangles each on a desktop and 1,300 on a phone, a phone's fewer than a desktop's, and under 3,300 and 2,100 between them", () => {
     // Each one's triangles on a desktop and on a phone, the pier's with its ball's 80. The trestle's handrails are 264 of its
-    // on a desktop and 216 on a phone: with them the five cost 3,204 and 2,060 between them.
-    const COST: Record<string, [number, number]> = { [SIGN]: [192, 144], [ROAD]: [1072, 656], [KITE]: [212, 156], [PIER]: [468, 428], [BAND]: [1260, 676] };
+    // on a desktop and 216 on a phone: with them the five cost 3,260 and 2,088 between them.
+    const COST: Record<string, [number, number]> = { [SIGN]: [192, 144], [ROAD]: [1072, 656], [KITE]: [212, 156], [PIER]: [468, 428], [BAND]: [1316, 704] };
     for (const title of FIVE) {
       const [desktop, phone] = COST[title];
       expect([triangles(built(title).parts), triangles(built(title, true).parts)], title).toEqual([desktop, phone]);
@@ -3263,17 +3267,23 @@ describe("the road sign, the trestle, the kite, the lantern pier and the bandsta
   it("builds the bandstand whole: a deck on its plinth, steps up to it, eight posts from the floor into the eave, a rail in every bay but the steps', and a roof whose courses join corner for corner under its cupola", () => {
     for (const phone of [false, true]) {
       const band = built(BAND, phone), { position, color } = band, where = phone ? "on a phone" : "on a desktop";
-      const [base] = of(band, STONE), steps = of(band, PALE_STONE).sort((p, q) => q.high - p.high), cream = of(band, CREAM), posts = cream.filter((piece) => tall(piece) > 2.5), rails = cream.filter((piece) => tall(piece) < 1 && piece.high < 2);
+      const [base] = of(band, STONE), steps = of(band, PALE_STONE).sort((p, q) => q.high - p.high), cream = of(band, CREAM), posts = cream.filter((piece) => piece.low > 0 && tall(piece) > 2.5), rails = cream.filter((piece) => tall(piece) < 1 && piece.high < 2);
       const from = (i: number) => Math.hypot(position.getX(i), position.getZ(i)), round = (piece: Piece) => { const [x, , z] = midst(piece); return ((Math.atan2(x, z) / (2 * Math.PI)) * 8 + 8) % 8; };
-      // The plinth and the deck on it are one piece, from the stand's depth under the ground to the floor, 0.8 m up as the plain floor
-      // was: the plinth is stone, as broad as the plain floor, 4 m to its corners, and the deck timber, from 0.45 m up.
-      expect([base.low, base.high], where).toEqual([expect.closeTo(-SUNK[BAND], 5), expect.closeTo(0.8, 5)]);
+      // The level deck rests on a shallow stone apron and four piers, directly under alternate roof posts.
+      expect([base.low, base.high], where).toEqual([expect.closeTo(0.03, 5), expect.closeTo(0.8, 5)]);
+      const piers = cream.filter((piece) => piece.low < 0);
+      expect(piers.map(round).map(Math.round).sort(), where).toEqual([1, 3, 5, 7]);
+      for (const pier of piers) {
+        const [x, , z] = midst(pier);
+        expect(pier.high, where).toBeGreaterThan(base.low);
+        expect(Math.hypot(x, z), where).toBeCloseTo(3.55, 2);
+      }
       const deck = base.corners.filter((i) => isTone(color, i, TIMBER)), plinth = base.corners.filter((i) => isTone(color, i, STONE));
       expect(Math.min(...deck.map((i) => position.getY(i))), where).toBeCloseTo(Math.max(...plinth.map((i) => position.getY(i))), 5);
       expect(Math.max(...plinth.map((i) => position.getY(i))), where).toBeCloseTo(0.45, 5);
       expect([Math.max(...plinth.map(from)), Math.max(...deck.map(from))], where).toEqual([expect.closeTo(4, 5), expect.closeTo(3.88, 5)]);
-      // The steps: two, of stone, each a third of the floor's height over the one under it, going down as far as the plinth
-      // but a centimetre, so that their feet and the plinth's are not in one plane where they lap.
+      // The steps: two, of stone, each a third of the floor's height over the one under it, going down as far as the
+      // piers but a centimetre, so their downhill faces reach the ground.
       // The upper lies against the plinth's side and the lower against the upper, on the side that looks to the walker's
       // right: steps round the back, or off the plinth, lead nowhere.
       expect(steps.map((step) => [step.low, step.high]), where).toEqual([[expect.closeTo(0.01 - SUNK[BAND], 5), expect.closeTo(1.6 / 3, 5)], [expect.closeTo(0.01 - SUNK[BAND], 5), expect.closeTo(0.8 / 3, 5)]]);
@@ -3323,17 +3333,20 @@ describe("the road sign, the trestle, the kite, the lantern pier and the bandsta
       expect(roofs, where).toHaveLength(1);
       const [roof] = roofs;
       expect([roof.low, roof.high], where).toEqual([expect.closeTo(3.64, 5), expect.closeTo(5.44, 5)]);
-      expect(roof.corners.length / 3, where).toBe(32 + 3 * 16 + 16);
+      expect(roof.corners.length / 3, where).toBe(56 + 3 * 16 + 16);
       // Its eave is the plain roof's, corner for corner, 4.6 m out and 3.8 m up, and from there every ring is narrower than the
       // one under it.
       const rings = [...new Map(roof.corners.map((i) => [position.getY(i).toFixed(3), [position.getY(i), from(i)]])).values()].sort((p, q) => p[0] - q[0]);
       const widest = (y: number) => Math.max(...roof.corners.filter((i) => Math.abs(position.getY(i) - y) < 1e-4).map(from));
       expect(widest(3.8), where).toBeCloseTo(4.6, 5);
-      expect(rings.map(([y]) => Math.round(y * 100) / 100), where).toEqual([3.64, 3.8, 4.4, 4.9, 5.28, 5.44]);
-      for (let k = 2; k < rings.length; k++) expect(widest(rings[k][0]), where).toBeLessThanOrEqual(widest(rings[k - 1][0]));
-      // The soffit closes the roof from under: it has faces that look down, out to the eave. And the posts' heads are in it.
+      expect(rings.map(([y]) => Math.round(y * 100) / 100), where).toEqual([3.64, 3.8, 4.4, 4.9, 5.18, 5.28, 5.36, 5.44]);
+      const outer = [3.8, 4.4, 4.9, 5.28, 5.44];
+      for (let k = 1; k < outer.length; k++) expect(widest(outer[k]), where).toBeLessThanOrEqual(widest(outer[k - 1]));
+      // The posts meet a ledge under the eave. Inward of that ledge the vaulted ceiling rises to the cupola.
       const down = roof.corners.filter((i) => Math.abs(position.getY(i) - 3.64) < 1e-4);
-      expect(Math.min(...down.map(from)), where).toBeLessThan(1e-6);
+      expect(Math.min(...down.map(from)), where).toBeCloseTo(3.2, 5);
+      const centre = roof.corners.filter((i) => from(i) < 1e-6);
+      expect(Math.min(...centre.map((i) => position.getY(i))), where).toBeCloseTo(5.36, 5);
       expect(Math.max(...down.map(from)), where).toBeCloseTo(4.6, 5);
       // The cupola's cap sits on the drum and overhangs it, with an edge of its own, and the brass ball sits in its tip,
       // under the plain roof's point.
@@ -4657,8 +4670,6 @@ describe("every landmark, at every stand a map gives it and at every song's plac
     "Tennessee Jed": { "a map's": [[100, 2.16], [100, 2.16]], "any song's": [[100, 3.79], [100, 3.79]] },
     // Fixed by the follow-up PR: the bowl's footing; at any song's places its pale stone and the grey too. The lotus is clear.
     "I Need A Miracle": { "a map's": [[6, 0.16], [21.5, 0.16]], "any song's": [[31.6, 0.83], [42.9, 0.89]] },
-    // Fixed by the follow-up PR: the plinth, the steps and the floor.
-    "Uncle John's Band": { "a map's": [[100, 2.12], [100, 2.45]], "any song's": [[47.7, 4.5], [50.4, 4.5]] },
     // Fixed by the follow-up PR: the footing and its pale course. Re-held for the maps of 1967-10-22 and 1986-04-13, whose
     // places stand it on steeper ground; no code moved it.
     "Turn On Your Lovelight": { "a map's": [[37.5, 1.39], [45.9, 1.39]], "any song's": [[40.7, 1.44], [48, 1.44]] },
