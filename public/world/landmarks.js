@@ -334,7 +334,7 @@ export function makeBuilders(phone) {
     const pavilion = 3.18, girdle = 4.2, table = 5.05;
     const ring = (r, y, step) => around(8, r, step).map(([x, z]) => [x, y, z]);
     /* The rings on either side of the girdle turn half a facet, so adjoining triangles catch the light at different angles. */
-    const rings = [ring(0.86, pavilion, -0.5), ring(1.72, girdle, 0), ring(1, table, 0.5)];
+    const rings = [ring(1.1, pavilion, -0.5), ring(1.72, girdle, 0), ring(1, table, 0.5)];
     const jewel = loft(rings, [0, table, 0], [0, 1.85, 0], () => true);
     put(g, paint(jewel, (_, y) => {
       if (y > table - 0.01) return 0xd9edf5;

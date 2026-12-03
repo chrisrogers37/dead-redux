@@ -545,8 +545,14 @@ describe("the landmarks built of many parts", () => {
       expect(Math.max(...corners.map((i) => Math.hypot(position.getX(i), position.getZ(i))))).toBeCloseTo(1.72);
 
       const crown = new Set<number>(), pavilion = new Set<number>();
+      const vertices = corners.map((i) => new THREE.Vector3().fromBufferAttribute(position, i));
+      const outward = new THREE.Vector3();
       for (let n = 0; n < corners.length; n += 3) {
         const i = corners[n], y = normal.getY(i);
+        outward.fromBufferAttribute(normal, i);
+        const plane = outward.dot(vertices[n]);
+        // Every corner of a convex jewel lies on or behind each face's plane.
+        expect(Math.max(...vertices.map((point) => outward.dot(point) - plane))).toBeLessThan(1e-5);
         if (Math.abs(y) > 0.999) continue; // The table is level.
         const tint = new THREE.Color(color.getX(i), color.getY(i), color.getZ(i));
         expect(tint.b).toBeGreaterThan(tint.r);
@@ -559,7 +565,8 @@ describe("the landmarks built of many parts", () => {
 
   it("keeps Dupree's pedestal planted on every terrain grid", { timeout: 30000 }, () => {
     // A phone's grid, a TV's, which draws the desktop's builders, and a desktop's.
-    for (const [grid, phone, drawn] of [[52, true, DRAWN.true], [64, false, surfaceOf(64)], [80, false, DRAWN.false]] as const) {
+    for (const [grid, phone] of [[52, true], [64, false], [80, false]] as const) {
+      const drawn = surfaceOf(grid);
       const { g, moving, parts } = landmark("Dupree's Diamond Blues", phone);
       const own = outline(g, moving), rim = g.userData.rim;
       const { position } = parts[0].geometry.attributes;
