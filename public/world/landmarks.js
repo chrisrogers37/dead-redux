@@ -92,8 +92,9 @@ export const GREY = 0x7d7a74, PALE_STONE = 0xa9a59c, MOSS = 0x55663f, SNOW = 0xe
    piers go down, which is as far as the ground falls under them on the path and a hand more (their builders say how far that
    is), and their tones. */
 export const TRESTLE_SUNK = 7.4, BAND_SUNK = 8.75;
-/* The lighthouse's footing and the terrapin's legs, the same way (their builders say how far the ground falls under them). */
-export const LIGHT_SUNK = 2.4, TERRAPIN_SUNK = 2.4, RAIN_SUNK = 3.9, POOL_SUNK = 7.8;
+/* The lighthouse's footing, from where its rim lifts it (path.js rimLift), and the terrapin's legs, the same way (their
+   builders say how far the ground falls under them). */
+export const LIGHT_SUNK = 3.75, TERRAPIN_SUNK = 2.4, RAIN_SUNK = 3.9, POOL_SUNK = 7.8;
 /* The wheel's footing and the dew's leaf, which stand higher where the ground rises over their rims (path.js rimLift), and which
    the plain SUNK no longer covers: as far as the ground falls under each below where it stands, at the lowest of every quarter
    metre of the path, on the ground any tier draws, and a hand more: 3.40 and 2.15 m. */
@@ -1394,14 +1395,14 @@ export function makeBuilders(phone) {
      before its middle as the walker sees it. The room's wall is low, and the roof's plate stands 30 cm over the lamp, so the
      lamp shows whole from the path and under the roof from over it. A phone's tower has eight sides, and six stanchions
      where a desktop has eight.
-     The footing is 3.2 m across. Stood at every quarter metre of the path, as the trestle is, the ground under a corner of
-     its foot lies 2.01 m under the landmark's own ground at the lowest: so it goes LIGHT_SUNK down, which is that and a
-     hand more. Its test sweeps the path and holds the depth to covering the fall by no more than a hand. */
+     The footing is 3.2 m across. The lighthouse stands higher where the ground rises over its footing's top (path.js
+     rimLift), so the top stays visible uphill. From there the ground falls up to 3.51 m below it along the path, and the
+     foot goes LIGHT_SUNK down, which is that and a hand more. */
   /* The lighthouse's heights: its footing's top, the tower's foot and its top, the lantern's sill, the roof's plate, how tall the
-     roof is, and the lamp's middle. And how far out each of its rings stands: the footing, the step and the tower's wall at
-     their feet and at their tops, and the rest all the way up. */
-  const TOWER = { footing: 0.5, foot: 0.75, top: 7.85, hoops: 7, room: 8.55, sill: 9, plate: 10.3, roof: 0.54, lamp: 9.5 };
+     roof is and how much of that is its upright eave, and the lamp's middle. And how far out each ring stands. */
+  const TOWER = { footing: 0.5, foot: 0.75, top: 7.85, hoops: 7, room: 8.55, sill: 9, plate: 10.3, roof: 0.54, eave: 0.22, lamp: 9.5 };
   const TOWER_OUT = { footing: { foot: 1.6, top: 1.5 }, step: { foot: 1.46, top: 1.42 }, wall: { foot: 1.38, top: 1.02 }, corbel: 1.38, deck: 1.46, rail: 1.27, room: 0.98, sill: 0.5, posts: 0.88, plate: 0.96, roof: 1.04 };
+  const FASCIA_RED = 0xd75239;
   function lighthouse(g) {
     const sides = phone ? 8 : 12, flat = Math.PI / sides, posts = phone ? 6 : 8, lantern = 6, { footing, foot, top, sill, plate } = TOWER, out = TOWER_OUT;
     const iron = tone(IRON, true), pale = tone(PALE_STONE, true), white = tone(SNOW, true);
@@ -1409,6 +1410,7 @@ export function makeBuilders(phone) {
        wall is furthest out under it. Each thing on the wall is set by that. */
     const wall = (y) => out.wall.foot - ((out.wall.foot - out.wall.top) * (y - foot)) / (top - foot), face = (y) => wall(y) * Math.cos(flat);
     put(g, new THREE.CylinderGeometry(out.footing.top, out.footing.foot, footing + LIGHT_SUNK, 8), stone, 0, (footing - LIGHT_SUNK) / 2, 0);
+    g.userData.rim = [[around(8, out.footing.top), footing]];
     put(g, new THREE.CylinderGeometry(out.step.top, out.step.foot, foot - footing + KEYED, sides).rotateY(flat), pale, 0, (foot + footing - KEYED) / 2, 0);
     /* The tower's hoops are its own faces, painted: seven of them, the first and the last white. */
     const tall = top - foot + 2 * KEYED;
@@ -1437,7 +1439,10 @@ export function makeBuilders(phone) {
     put(g, new THREE.CylinderGeometry(out.room, out.room, TOWER.room - deck + KEYED, sides).rotateY(flat), white, 0, (TOWER.room + deck - KEYED) / 2, 0);
     put(g, new THREE.CylinderGeometry(out.sill, out.sill + 0.08, sill - TOWER.room + KEYED, sides).rotateY(flat), iron, 0, (sill + TOWER.room - KEYED) / 2, 0);
     put(g, new THREE.CylinderGeometry(out.plate, out.plate, 0.12, sides).rotateY(flat), iron, 0, plate + 0.06, 0);
-    put(g, new THREE.ConeGeometry(out.roof, TOWER.roof, sides).rotateY(flat), tone(DEEP_RED, true), 0, plate + 0.11 + TOWER.roof / 2, 0);
+    // The red fascia reads from below when the eave hides the slope of the roof.
+    const eave = around(sides, out.roof, 0.5);
+    const roof = loft([0, TOWER.eave].map((y) => eave.map(([x, z]) => [x, y, z])), [0, TOWER.roof, 0], [0, 0, 0]);
+    put(g, paint(roof, (_, y) => y < TOWER.eave ? FASCIA_RED : DEEP_RED), painted, 0, plate + 0.11, 0);
     /* The uprights, each half a step round from the walker's line: at every such place a stanchion of the gallery, from the
        deck up into the rail; and six posts of the lantern room, from the room's wall up into the plate. */
     for (let k = 0; k < posts; k++) {
