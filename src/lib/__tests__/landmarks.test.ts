@@ -3628,7 +3628,7 @@ describe("the lighthouse, the eyes on stalks, the lotus bowl, the banner of bego
 
   it("cost what they are said to: at most 2,000 triangles each on a desktop and 1,300 on a phone, a phone's fewer than a desktop's, and under 4,700 and 3,300 between them", () => {
     // Each one's triangles on a desktop and on a phone, with its light's: the lamp's 12, the two eyes' 160, the miracle's 80.
-    const COST: Record<string, [number, number]> = { [LIGHT]: [940, 700], [EYES]: [864, 704], [MIRACLE]: [892, 536], [BANNER]: [958, 642], [TERRAPIN]: [1006, 654] };
+    const COST: Record<string, [number, number]> = { [LIGHT]: [964, 716], [EYES]: [864, 704], [MIRACLE]: [892, 536], [BANNER]: [958, 642], [TERRAPIN]: [1006, 654] };
     for (const title of FIVE) {
       const [desktop, phone] = COST[title];
       expect([triangles(built(title).parts), triangles(built(title, true).parts)], title).toEqual([desktop, phone]);
@@ -3778,10 +3778,12 @@ describe("the lighthouse, the eyes on stalks, the lotus bowl, the banner of bego
       // The roof is over the lamp and broader than it turns, with the brass ball on its point, under the plain tower's top.
       // From over it, as the walker comes down onto the island at night, a line down at 45 degrees past the roof's edge
       // meets the lamp's near face within 15 cm of its top: #196's broad roof, low over the lamp, hid half of it so.
-      const [roof] = of(light, DEEP_RED), [ball] = of(light, BRASS);
+      const [roof] = having(light, DEEP_RED), [ball] = of(light, BRASS);
       expect(roof.low > lamp.position.y + 0.5 && wide(roof) > 2 * turning + 0.5 && tall(roof) > 0.5, where).toBe(true);
       expect(roof.low - (wide(roof) / 2 - 0.5), where).toBeGreaterThan(lamp.position.y + 0.5 - 0.15);
       expect(ball.low < roof.high && ball.high > roof.high + 0.05 && ball.high <= 11.1, where).toBe(true);
+      const fascia = roof.corners.filter((i) => from(i) > 1 && color.getX(i) > 0.55 && color.getX(i) > 4 * Math.max(color.getY(i), color.getZ(i)));
+      expect(Math.max(...fascia.map((i) => position.getY(i))) - roof.low, where).toBeGreaterThanOrEqual(0.2);
     }
   });
 
@@ -4714,9 +4716,6 @@ describe("every landmark, at every stand a map gives it and at every song's plac
     "Tennessee Jed": { "a map's": [[100, 2.16], [100, 2.16]], "any song's": [[100, 3.79], [100, 3.79]] },
     // Fixed by the follow-up PR: the bowl's footing; at any song's places its pale stone and the grey too. The lotus is clear.
     "I Need A Miracle": { "a map's": [[6, 0.16], [21.5, 0.16]], "any song's": [[31.6, 0.83], [42.9, 0.89]] },
-    // Fixed by the follow-up PR: the footing and its pale course. Re-held for the maps of 1967-10-22 and 1986-04-13, whose
-    // places stand it on steeper ground; no code moved it.
-    "Turn On Your Lovelight": { "a map's": [[37.5, 1.39], [45.9, 1.39]], "any song's": [[40.7, 1.44], [48, 1.44]] },
   };
   const SHOWS = 0.01;
   // What of a landmark must show: a face that looks up and lies over its own ground, unless it is inside a part, as a board's
