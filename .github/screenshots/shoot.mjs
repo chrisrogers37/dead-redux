@@ -16,7 +16,13 @@ import {
   sweepSummary,
   walkPoses,
 } from "./assets.mjs";
+import { BAND_DAYS, bandPath } from "./band.mjs";
+import { CARD, foldBack, forgetShelves, hudAway, keepsShelves, PARTS, reach, servedFailure, shelfAt, shelfTab } from "./hud.mjs";
+import { shaderProblem } from "./shader.mjs";
+import { stagePages, stageWholePages } from "./stage.mjs";
 import { NEAR_FRAMES, nearPages, standFailure } from "./near.mjs";
+import { EASE_MS, press, RECORD_MS, RECORDINGS, step, WORLD_MS, worldStarted } from "./recordings.mjs";
+import { cursorFailure, cursorNow, fileFailures, FOCUS_STOPS, HOLD, keyHold, movePointer, pressFailure, pressWorld, rideIdle, ridePages, stillInLook } from "./ride.mjs";
 import { planFailures, planFiles, shardPlan, writtenSince } from "./shards.mjs";
 
 const DEVICES = {
@@ -75,33 +81,32 @@ const playStep = (shot, later) => ({
   later,
 });
 
-// A shelf's tab, and the tab of a shelf the page marks away ("in") or back on the screen ("out").
-const shelfTab = (shelf) => `[data-shelf-tab='${shelf}']`;
-const shelfAt = (shelf, state) => `[data-shelf='${state}'] > ${shelfTab(shelf)}`;
-
 // The shelf step: press a shelf's tab, wait for the page to mark the shelf away ("in") or back on the screen ("out"), then shoot, with
-// the box log where `boxes` asks. A tab that is missing, or never moves its shelf, fails the run.
+// the box log where `boxes` asks. A tab that is missing, or never moves its shelf, fails the run. The player's tab is hidden beside a
+// phone's folded card, which is opened first (`reach`, hud.mjs).
 const shelfStep = (shelf, state, shot, boxes = false) => ({
   click: shelfTab(shelf),
   waitFor: shelfAt(shelf, state),
   required: true,
   boxes,
   shot,
+  ...(shelf === "player" ? { reach: "card" } : {}),
 });
 
+// The ride's own steps on each page that shoots it (ride.mjs). A page with one of them loads with the wait its device needs before
+// the ride settles (the idle hook, rideIdle), unless it keeps the page's own.
+const RIDE_PAGES = ridePages(PLAY_WAIT_MS);
+
 // Each step acts on the loaded page, then shoots it. The prefix keeps one page's file names
-// apart from another's, and afterPlaying ({ ms, shot }) adds a later shot of the play step.
-const playerSteps = (prefix, afterPlaying) => [
-  { click: "[data-action='details']", boxes: true, shot: `${prefix}details` },
+// apart from another's, afterPlaying ({ ms, shot }) adds a later shot of the play step, and the ride's steps come last. Details and
+// the previous button are on the card, which a phone opens from its strip first and folds again after the focus's still (hud.mjs).
+const playerSteps = (prefix, afterPlaying, ride) => [
+  { click: "[data-action='details']", reach: "card", boxes: true, shot: `${prefix}details` },
   // Keyboard focus, which is what draws the ring: Chromium shows :focus-visible after a Tab, not after a script focus that follows
   // a mouse click. Tab from the previous button lands on the play disc and starts nothing.
-  { focus: "[data-action='prev']", press: "Tab", shot: `${prefix}focus-play` },
+  { focus: "[data-action='prev']", reach: "card", press: "Tab", shot: `${prefix}focus-play` },
   playStep(`${prefix}playing`, afterPlaying),
-  {
-    click: "[data-action='lean-back']",
-    waitFor: "[data-mode='leanback']",
-    shot: `${prefix}leanback`,
-  },
+  ...ride,
 ];
 
 const PAGES = [
@@ -109,13 +114,13 @@ const PAGES = [
   {
     path: "/",
     shots: ["home-1", "home-2"],
-    steps: playerSteps(""),
+    steps: playerSteps("", undefined, RIDE_PAGES.home.steps),
   },
   // A fixed day whose show never changes, so every run plays the same tracks.
   {
     path: "/2026-10-20",
     shots: ["fixed-1", "fixed-2"],
-    steps: playerSteps("fixed-", { ms: 8000, shot: "fixed-playing-8s" }),
+    steps: playerSteps("fixed-", { ms: 8000, shot: "fixed-playing-8s" }, RIDE_PAGES.fixed.steps),
   },
   // The fixed day's walk: G (a look down, which starts nothing) leaves the opening for a walk behind the visitor's bear; then the
   // Details switch turns to first person, the walker's eye with no bear, and back, which leaves the view setting as it was.
@@ -125,7 +130,7 @@ const PAGES = [
     shots: [],
     steps: [
       { focus: "#world", press: "KeyG", shot: "fixed-walk" },
-      { click: "[data-action='details']", boxes: true, shot: "fixed-view-details" },
+      { click: "[data-action='details']", reach: "card", boxes: true, shot: "fixed-view-details" },
       { click: "[data-action='view']", shot: "fixed-first-person" },
       { click: "[data-action='view']", shot: "fixed-third-person" },
     ],
@@ -151,22 +156,22 @@ const PAGES = [
       { focus: "#world", press: "KeyV", shot: "fixed-reach-pass-third" },
     ],
   },
-  // The fixed day without WebGL 2: the designed still under the HUD, its Details, then the show playing from the still.
+  // The fixed day without WebGL 2: the designed still under the HUD, its Details, then the show playing from the still, and the ride,
+  // which there is the page's half of it: the HUD awake, then settled.
   {
     path: "/2026-10-20",
-    devices: ["desktop-nowebgl", "phone-nowebgl"],
+    devices: RIDE_PAGES.still.devices,
     ready: "#world[data-world='fallback']",
     shots: ["fixed"],
-    steps: [{ click: "[data-action='details']", boxes: true, shot: "fixed-details" }, playStep("fixed-playing")],
+    steps: [{ click: "[data-action='details']", reach: "card", boxes: true, shot: "fixed-details" }, playStep("fixed-playing"), ...RIDE_PAGES.still.steps],
   },
-  // The fixed day's focus walk, under reduced motion so the thirteen shots differ by the ring alone: Tab lands on the world, the title's
-  // tab, Archive, Walk with the bears, Lean back, Share, the buttons' tab, prev, play, next, Details, the seek slider and the player's
-  // tab, the order the screen shows them in, with a shot after each press.
+  // The fixed day's focus walk, under reduced motion so the shots differ by the ring alone: Tab lands on each of the HUD's stops in
+  // the order the screen shows them (FOCUS_STOPS in ride.mjs, the ride's one button among them), with a shot after each press.
   {
     path: "/2026-10-20",
     devices: ["desktop-reduced"],
     shots: [],
-    steps: Array.from({ length: 13 }, (_, i) => ({ press: "Tab", shot: `fixed-focus-${i + 1}` })),
+    steps: FOCUS_STOPS.map((_, i) => ({ press: "Tab", shot: `fixed-focus-${i + 1}` })),
   },
   // The fixed day 5 s before its first track ends: playing crosses into track 2, and the later shot logs the gap between them.
   {
@@ -250,6 +255,33 @@ const PAGES = [
     shots: [],
     steps: [playStep("fixed-crowd-rise", { ms: 8000, shot: "fixed-crowd-rise-8s" })],
   },
+  // The band, close: from the front of the crowd (band.mjs), shot whole as the near stills are, while the show plays with ?drive=map,
+  // so the light panel is lit behind the players and each reads by an outline. K starts the show, since the play disc is on a shelf
+  // that is away. Both stills are of the show playing: `-start` as it starts and the other 8 s and the wait for the world's hour later,
+  // some 15 s on, so the pair shows how far the players move. A phone stands further back, where its narrower view holds them all.
+  // The band is the day's show's line-up (public/world/lineup.js): the fixed day's six in Fire On The Mountain, then the seven of
+  // 1968 to 1970 and the six of 1972 to 1974, with the piano and the singer, each on a day whose show is theirs (BAND_DAYS).
+  // Each page names ?at=, so it needs no place an earlier page left. On the desktop the next page that plays names its place too (the
+  // crowd's page of Space), so nothing there resumes from these; on a phone the next play step is the new day's, which resumes in the
+  // fixed day's Fire On The Mountain, a few seconds on from where the crowd's page of it left it before the fixed day's band page
+  // stood there. The other days' pages keep their own places (src/components/player/useResume.ts), which no later page reads.
+  ...BAND_DAYS.flatMap((band) => ["desktop", "phone"].map((device) => ({
+    path: bandPath(device, band),
+    devices: [device],
+    whole: true,
+    shots: [],
+    steps: [
+      {
+        focus: "#world",
+        press: "KeyK",
+        waitFor: "[data-state='playing'], [data-state='stalled'], [data-state='error']",
+        waitMs: PLAY_WAIT_MS,
+        player: true,
+        shot: `${band.shot}-start`,
+        later: { ms: 8000, shot: band.shot, night: true },
+      },
+    ],
+  }))),
   {
     path: "/2026-10-20?pose=crowd&drive=map&at=14",
     devices: ["desktop"],
@@ -264,6 +296,10 @@ const PAGES = [
   // The fixed day from ?pose=among: the visitor's bear among the crowd's middle rows, off the aisle, and the figures round it stepped
   // aside.
   { path: "/2026-10-20?pose=among", devices: ["desktop"], shots: ["fixed-crowd-among"] },
+  // The stage on a day of the Wall of Sound (public/world/stage.js STAGES, stage.mjs), which no other day of the shoot stands on: from
+  // the back of the crowd, from among it and from the front, on a desktop and a phone. The arena's stage is the fixed day's, in its
+  // stills above and below.
+  ...stagePages(),
   // The fixed day from inside the groves, each from a pose of four numbers (GROVE_POSES, assets.mjs): the pine wood, looking in
   // through its trunks, and the broad-crowned grove, looking north-east through its trunks. Each is shot whole, as the near pages are: in first person, with the shelves away, so
   // a phone's title shelf does not cover the crowns. The stats line's `avatar.head` says where the visitor's bear stands, 0.8 m
@@ -283,23 +319,22 @@ const PAGES = [
   // points. A landmark is read here at the size a visitor sees it.
   ...nearPages(),
   // The fixed day with the site's day faked as 2099-01-01, a day it will not reach: the chip names the new day at load and stays while
-  // the show plays on (the 8-s shot's clock has moved; the url line still reads the fixed page); in lean-back it sits above the title; its
-  // link loads today's page, which arrives leaned back and starts the show, or shows it paused where the browser refuses.
+  // the show plays on (the 8-s shot's clock has moved; the url line still reads the fixed page); once the ride has settled it sits above
+  // the title. The settled page is then used as it is: a pointer moves over it, a press on the world wakes it, and once it has
+  // settled again the chip's link is pressed there and loads today's page, which arrives riding, settled at once, and starts the
+  // show, or shows it paused where the browser refuses (ride.mjs).
   {
     path: "/2026-10-20?day=2099-01-01",
-    devices: ["desktop", "phone", "desktop-reduced"],
+    devices: RIDE_PAGES.newday.devices,
     shots: ["fixed-newday"],
-    steps: [
-      playStep("fixed-newday-playing", { ms: 8000, shot: "fixed-newday-8s" }),
-      { click: "[data-action='lean-back']", waitFor: "[data-mode='leanback']", shot: "fixed-newday-leanback" },
-      {
-        click: "[data-action='play-next']",
-        waitFor: "main:not(:has([data-next]))[data-state='playing'], main:not(:has([data-next]))[data-state='paused']",
-        waitMs: PLAY_WAIT_MS,
-        player: true,
-        shot: "fixed-newday-tapped",
-      },
-    ],
+    steps: [playStep("fixed-newday-playing", { ms: 8000, shot: "fixed-newday-8s" }), ...RIDE_PAGES.newday.steps],
+  },
+  // The same on the phone, whose finger has no pointer to move over the page and taps where a mouse clicks.
+  {
+    path: "/2026-10-20?day=2099-01-01",
+    devices: RIDE_PAGES.newdayTouch.devices,
+    shots: ["fixed-newday"],
+    steps: [playStep("fixed-newday-playing", { ms: 8000, shot: "fixed-newday-8s" }), ...RIDE_PAGES.newdayTouch.steps],
   },
   // The night the show carries the island through (night.js), at four of its hours, while the show plays with ?drive=map: the last light,
   // as Jack Straw opens set 1; the deep of the night, in Space, with the moon; first light, as U.S. Blues, the encore, begins; and
@@ -360,6 +395,12 @@ const PAGES = [
     shots: [],
     steps: [playStep("fixed-path-first-light-start", { ms: 30000, shot: "fixed-path-first-light", night: true })],
   },
+  // Each era's stage whole on a phone (stage.mjs): at dusk as the page opens, then at the deepest of the night, once K has started the
+  // show, from further up the aisle than the band's stills, where a phone's view takes in the stage's posts, wings and PA at both sides.
+  // Each names its place (?at=), so it needs no place an earlier page left. The fixed day's stands before its show's end, which forgets
+  // the point it saves, as the night's pages do. The other days' points stay in the phone's browser, where no later page joins those
+  // days' shows: the phone's later page of 2026-03-01 only loads it, and a saved point is read only as a show is joined (Player.tsx).
+  ...stageWholePages(PLAY_WAIT_MS),
   // The fixed day 6 s before its last track ends (U.S. Blues, 287 s): the show ends, and the offer names a past pick.
   {
     path: "/2026-10-20?at=18&t=281",
@@ -375,18 +416,14 @@ const PAGES = [
     shots: [],
     steps: [playStep("fixed-turn-start", { ms: 20000, shot: "fixed-turned" })],
   },
-  // The sleep timer counting seconds, in lean-back: one press sets 30 s; 32 s on, the show is paused and, with no input since the
-  // click, the cursor is hidden; a key brings it back.
+  // The sleep timer counting seconds, in a ride: the ride's own row has it while the page is awake, and one press sets 30 s; 32 s on,
+  // the show is paused and, with no input since the click, the ride has settled and the cursor is hidden; focus on the settled look's
+  // timer and Shift bring the cursor back, and a letter then wakes the page, the ride still on (ride.mjs).
   {
     path: "/2026-10-20?sleep=seconds",
-    devices: ["desktop"],
+    devices: RIDE_PAGES.sleep.devices,
     shots: [],
-    steps: [
-      playStep("fixed-sleep-playing"),
-      { click: "[data-action='lean-back']", waitFor: "[data-mode='leanback']", shot: "fixed-sleep-leanback" },
-      { click: "[data-action='sleep']", shot: "fixed-sleep-30", later: { ms: 32000, shot: "fixed-slept" } },
-      { focus: "[data-action='sleep']", press: "ShiftLeft", shot: "fixed-cursor-back" },
-    ],
+    steps: [playStep("fixed-sleep-playing"), ...RIDE_PAGES.sleep.steps],
   },
   // The end shot shows the last screen, where the archive's count line sits. The TV shoots the archive too, at 1920 by 1080.
   { path: "/archive", devices: ["desktop", "desktop-reduced", "phone", "phone-360", "tv"], shots: ["archive"], end: "archive-end" },
@@ -404,7 +441,8 @@ const PAGES = [
   { path: "/2026-02-30", status: 404, devices: ["desktop", "phone"], shots: ["not-found-date"] },
   // A fixed past day, so its shots compare across runs.
   { path: "/2026-03-01", shots: ["2026-03-01"] },
-  // The same day, which no step plays, so no saved point stands in: L seeks 10 s before the first move, and play starts from there.
+  // The same day, which no desktop step plays before it (the phone's still of its stage whole plays it, in the phone's own browser, with
+  // its own saved points), so no saved point stands in: L seeks 10 s before the first move, and play starts from there.
   // Both state lines read about 0:10.
   {
     path: "/2026-03-01",
@@ -417,21 +455,41 @@ const PAGES = [
   // A fixed past day with a long featured month over a long show month.
   { path: "/2026-09-29", shots: ["2026-09-29"] },
   // The fixed day with Relisten's answer forced, on previews: the look-up failed (the plate says so, with Try again and the Relisten
-  // link), then in lean-back; and a show it has no recording of (the plate as before). Either way the world loads without the
-  // show's path.
+  // link), then in a ride, awake and settled; and a show it has no recording of (the plate as before). Either way the world loads
+  // without the show's path.
   {
     path: "/2026-10-20?lookup=failed",
-    devices: ["desktop", "phone", "phone-360"],
+    devices: RIDE_PAGES.lookup.devices,
     shots: ["fixed-lookup-failed"],
-    steps: [{ click: "[data-action='lean-back']", waitFor: "[data-mode='leanback']", shot: "fixed-lookup-failed-leanback" }],
+    steps: RIDE_PAGES.lookup.steps,
   },
   { path: "/2026-10-20?lookup=missing", devices: ["desktop", "phone"], shots: ["fixed-no-recording"] },
+  // A phone's screen at rest on the fixed day, as on a first visit: the title's tab and the buttons' tab at the top corners,
+  // and the player as its strip, the play disc, the song and the time, over the stick and its hint. The strip's control opens the
+  // card as a desktop has it, the player's tab beside it, and folds it again. The box log reads each control 44 px or more.
+  {
+    path: "/2026-10-20",
+    devices: ["phone", "phone-360"],
+    shots: ["fixed-rest"],
+    steps: [
+      { click: CARD, waitFor: PARTS.card.open, required: true, boxes: true, shot: "fixed-card-open" },
+      { click: CARD, waitFor: PARTS.card.folded, required: true, shot: "fixed-card-shut" },
+    ],
+  },
+  // The strip at its widest: "Help On The Way > Slipknot! > Franklin's Tower", the eighth track of 2026-11-23's show (1991-09-10), a
+  // character short of the longest title of any show with a map, played from 13:20 of its 23:13, so the time has two-digit minutes
+  // either side. (The longest, the same show's third track, runs 6:24.) The time is whole and the title gives way to it, to an
+  // ellipsis (globals.css).
+  { path: "/2026-11-23?at=7&t=800", devices: ["phone", "phone-360"], shots: [], steps: [playStep("2026-11-23-long-title")] },
+  // A ride on a phone started by its key, with nothing stored: the page keeps the buttons out while the visitor rides, so the ride's
+  // own row, the sleep timer and Leave, stands under them (ride.mjs).
+  { path: "/2026-10-20", devices: RIDE_PAGES.key.devices, shots: [], steps: RIDE_PAGES.key.steps },
   // The fixed day's shelves: each tab puts its shelf away past its edge of the screen, the title's, then the buttons', then the
   // player's. With all three away the box log reads every control on them hidden and the three tabs 44 px square. They stay away for
   // the page after this one.
   {
     path: "/2026-10-20",
-    devices: ["desktop", "phone", "phone-360", "desktop-reduced"],
+    devices: ["desktop", "desktop-reduced"],
     shots: [],
     steps: [
       shelfStep("title", "in", "fixed-shelf-title-away"),
@@ -439,12 +497,26 @@ const PAGES = [
       shelfStep("player", "in", "fixed-shelf-player-away", true),
     ],
   },
-  // The same page loaded again, the three shelves stored away: the HTML the server sends already has them away (`served`), so the first
-  // shot shows them away without any slide, and its box log reads as the last one did. Then each tab brings its shelf back, which
-  // leaves every shelf out for the pages after this one.
+  // The same on a phone, whose title and buttons are away at rest: their tabs bring each out and put it away again, and the player's,
+  // shown once its card is open, puts the player away. They stay away for the page after this one.
   {
     path: "/2026-10-20",
-    devices: ["desktop", "phone", "phone-360", "desktop-reduced"],
+    devices: ["phone", "phone-360"],
+    shots: [],
+    steps: [
+      shelfStep("title", "out", "fixed-shelf-title-out"),
+      shelfStep("actions", "out", "fixed-shelf-actions-out"),
+      shelfStep("title", "in", "fixed-shelf-title-away"),
+      shelfStep("actions", "in", "fixed-shelf-actions-away"),
+      shelfStep("player", "in", "fixed-shelf-player-away", true),
+    ],
+  },
+  // The same page loaded again, the three shelves stored away: the HTML the server sends already has them away (`served`), so the first
+  // shot shows them away without any slide, and its box log reads as the last one did. Then each tab brings its shelf back, which
+  // leaves every shelf out, with no choice stored, since out is where a desktop puts them.
+  {
+    path: "/2026-10-20",
+    devices: ["desktop", "desktop-reduced"],
     served: 'data-shelves="title,actions,player"',
     shots: ["fixed-shelves-stored"],
     steps: [
@@ -453,29 +525,43 @@ const PAGES = [
       shelfStep("player", "out", "fixed-shelf-player-back", true),
     ],
   },
-  // The fixed day with the player away, on a phone and on a phone on its side: the camera frames the visitor's bear above what is left
-  // at the foot of the frame. The first shot comes before the first move, while the hint is up. Walking with the bears then starts the
-  // show, which takes the hint away, and puts the camera behind the bears: on the upright phone the visitor's bear stands above the
-  // stick, and on its side, where the page shows no stick, as low as the frame's foot. The stats line's `avatar.clear` reads whether
-  // its feet land in the frame above that. Then the tab brings the player back.
+  // The same on a phone. Its title and buttons, put away where a phone puts them, are stored as no choice at all (shelves.ts choose):
+  // the HTML has them for the stylesheet, which puts them away on a phone before any script runs, and names the player put away and
+  // the card the player's tab was reached through, left open. Each tab then brings its shelf out, which a phone keeps as a choice,
+  // and the card folds again once its control is back on the screen. The page after this one forgets them, as every page does that
+  // reads nothing the one before it left (keepsShelves, hud.mjs), and loads as on a first visit.
   {
     path: "/2026-10-20",
-    devices: ["phone", "phone-landscape"],
+    devices: ["phone", "phone-360"],
+    served: 'data-shelves="player,card:out"',
+    shots: ["fixed-shelves-stored"],
+    steps: [
+      shelfStep("title", "out", "fixed-shelf-title-back"),
+      shelfStep("actions", "out", "fixed-shelf-actions-back"),
+      shelfStep("player", "out", "fixed-shelf-player-back", true),
+    ],
+  },
+  // The fixed day with the player away, on a phone and on a phone on its side: the camera frames the visitor's bear above what is left
+  // at the foot of the frame. The first shot comes before the first move, while the hint is up. The ride then starts the
+  // show, which takes the hint away, and puts the camera behind the bears: on the upright phone the visitor's bear stands above the
+  // stick, and on its side, where the page shows no stick, as low as the frame's foot. The stats line's `avatar.clear` reads whether
+  // its feet land in the frame above that. Then the tab brings the player back, the ride still awake: the tab is there only while it is,
+  // so it is pressed with the ride's HOLD still down (`from`, ride.mjs).
+  {
+    path: "/2026-10-20",
+    devices: RIDE_PAGES.frame.devices,
+    ownIdle: RIDE_PAGES.frame.ownIdle,
     ready: "#world[data-world='ready']",
     shots: [],
-    steps: [
-      shelfStep("player", "in", "fixed-shelf-frame"),
-      { click: "[data-action='follow']", waitFor: "[data-action='follow'][aria-pressed='true']", shot: "fixed-shelf-frame-follow" },
-      shelfStep("player", "out", "fixed-shelf-frame-back"),
-    ],
+    steps: [shelfStep("player", "in", "fixed-shelf-frame"), ...RIDE_PAGES.frame.steps, { ...shelfStep("player", "out", "fixed-shelf-frame-back"), from: "awake", ride: "awake" }],
   },
   // The walk's draw calls on the fixed day, from ?pose=sweep: the visitor's bear at each of the sweep's poses, with the world on the
   // day's first track and then on Drums (index 13), where the left cave lights. The log names each device's peak and the pose that
   // drew it.
   { path: "/2026-10-20?pose=sweep", devices: ["desktop", "phone", "tv"], ready: "#world[data-world='ready']", shots: [], sweep: [0, 13] },
   // The fixed day with every track's audio failing, on any deployment: the player spends its reloads, and the transport says it could
-  // not play, with Try again and the archive.org link. Try again starts the reloads over, so the now-plate says Reconnecting… again
-  // rather than staying on the error.
+  // not play, with Try again and the archive.org link; a phone's strip says only that it could not, and its card, opened, has the
+  // rest. Try again starts the reloads over, so the now-plate says Reconnecting… again rather than staying on the error.
   {
     path: "/2026-10-20",
     devices: ["desktop", "phone"],
@@ -492,6 +578,7 @@ const PAGES = [
       },
       {
         click: "[data-action='retry']",
+        reach: "card",
         waitFor: "[data-state='stalled']",
         waitMs: PLAY_WAIT_MS,
         required: true,
@@ -528,107 +615,15 @@ const LOAD_MS = 30_000;
 // Full-page shots stop at this many screens; the archive lists a month.
 const MAX_SCREENS = 4;
 
-// Short recordings show the motion that stills cannot. Lean-back records on the TV.
-// An entry records the page at its path, "/" unless it names one.
-const RECORDINGS = [
-  { device: "desktop", name: "home" },
-  { device: "phone", name: "home" },
-  {
-    device: "tv",
-    name: "leanback",
-    click: "[data-action='lean-back']",
-    waitFor: "[data-mode='leanback']",
-  },
-  // Roaming: focus the scene, then hold each key for its milliseconds, in order.
-  {
-    device: "desktop",
-    name: "roam",
-    click: "canvas",
-    keys: [
-      ["ArrowUp", 3000],
-      ["ArrowLeft", 1200],
-      ["ArrowUp", 3000],
-      ["ArrowRight", 800],
-      // Then look up at the sky and down past the horizon.
-      ["KeyT", 700],
-      ["KeyG", 1400],
-    ],
-  },
-  // The phone roams with its on-screen stick, pushed to its rim each way in turn for its milliseconds, then let go.
-  {
-    device: "phone",
-    name: "roam",
-    stick: [
-      ["up", 3000],
-      ["left", 1200],
-    ],
-  },
-  // The fixed day's descent with nothing pressed: from over the summit down to the camera that walks with the bears, which wait at the
-  // trailhead. CI draws about two frames a second and each adds at most 50 ms of world time, so the 6-s descent takes about a minute there.
-  { device: "desktop", name: "descent", path: "/2026-10-20", recordMs: 75_000 },
-  // Walking with the bears on the fixed day, once the world is ready: the button puts the camera behind the bears.
-  {
-    device: "desktop",
-    name: "follow",
-    path: "/2026-10-20",
-    click: "#world[data-world='ready'] ~ div [data-action='follow']",
-    waitFor: "[data-action='follow'][aria-pressed='true']",
-  },
-  // The same from C C Rider 0:42 in, where the bears set off along a straight stretch in one line, clear of the landmarks.
-  {
-    device: "desktop",
-    name: "follow-straight",
-    path: "/2026-10-20?at=3&t=42",
-    click: "#world[data-world='ready'] ~ div [data-action='follow']",
-    waitFor: "[data-action='follow'][aria-pressed='true']",
-  },
-  // Walking with the bears on a phone: its three bears ahead and the visitor's bear above the now-plate.
-  {
-    device: "phone",
-    name: "follow",
-    path: "/2026-10-20",
-    click: "#world[data-world='ready'] ~ div [data-action='follow']",
-    waitFor: "[data-action='follow'][aria-pressed='true']",
-  },
-  // From ?pose=stage the click starts the show, then the visitor's bear walks down the slope to the platform and stops at its edge. The
-  // walk is 23 m, and a frame moves the bear at most 0.6 m (12 m/s, each frame's step capped at 50 ms), so it takes 39 frames. CI's
-  // software renderer draws this view about once every 0.5 s, so the walk takes about 20 s there: it is held for 25 s, a few seconds of
-  // them at the edge, and the recording runs 26.
-  {
-    device: "desktop",
-    name: "stage",
-    path: "/2026-10-20?pose=stage",
-    click: "canvas",
-    keys: [["ArrowUp", 25_000]],
-    recordMs: 26_000,
-  },
-  // The sound's listener through the camera's modes, from ?pose=stage: the click starts the show, B walks with the bears, a step walks
-  // again, F leans back, Escape leaves it and a step walks on. The stats line after each control shows the mode, where the listener
-  // stands and where the visitor's bear's head does; in third person they are the same point in every mode.
-  {
-    device: "desktop",
-    name: "stage-modes",
-    path: "/2026-10-20?pose=stage",
-    click: "canvas",
-    keys: [
-      ["KeyB", 3000],
-      ["ArrowUp", 2000],
-      ["KeyF", 3000],
-      ["Escape", 500],
-      ["ArrowUp", 2000],
-    ],
-  },
-];
-
-// How long each recording runs once the page has loaded and any control is pressed, unless it names its own `recordMs`.
-const RECORD_MS = 10_000;
-
 // What fails the run once every shot is taken: a generated image the site answers with an error, a frame over its tier's draw-call
 // budget (a shot's, or the walk's peak in a sweep), a first-person frame where a bear comes inside the camera's near plane, a show
 // playing with its sound neither through the world nor in plain stereo for a reason the player names, a required step whose control is
-// missing or whose state never comes, a page whose HTML arrives without the text it names (`served`), a sweep that cannot finish, and a
-// policy problem (below).
+// missing or whose state never comes, a page whose HTML arrives without the text it names (`served`), a sweep that cannot finish, a
+// recording whose control's state never comes, whose world never starts or whose step waits for what never comes (recordings.mjs),
+// and a policy problem (below).
 const failures = [];
+// A still's or a recording's own failures, one line a file, and those of them that were not saved (ride.mjs).
+const perFile = fileFailures(failures);
 
 // What the log says when a read had to wait for the page to load again: the shot was taken, then the page navigated as it was read.
 const reread = (file) => () => console.log(`reread ${file}: the page navigated while it was read`);
@@ -646,22 +641,30 @@ const logStats = async (page, file) => {
   return parsed;
 };
 
-// The HUD's shelves, by their tabs' names (src/components/world/shelves.ts).
-const SHELVES = ["title", "actions", "player"];
-// Shows the world whole (`whole`), or as the shoot's other pages expect it: whole is the view in first person, where the visitor's
-// own bear is out of the frame, with the HUD's three shelves put away. Both are set as a visitor sets them, with V and with each
-// shelf's tab, and only where they are not so already, since the page keeps both from one load to the next. Then the page settles.
-// A view or a shelf that does not follow fails the run for `where`: left as it is, it would be in every later page of the device.
+// Takes a still. One that needs the ride in a look (`need`, a step's `ride`) fails the run where the page marks any other just before
+// it or just after (stillInLook in ride.mjs): the page changes look on a timer, and a slow renderer can be late for it. Returns what
+// is wrong with the still, or null.
+const takeStill = async (page, file, need, options) => {
+  const failure = await stillInLook(page, need, () => page.screenshot(options));
+  if (!failure) return null;
+  perFile.fail(file, failure);
+  console.log(`${file}: ${failure}`);
+  return failure;
+};
+
+// What a still's line of the log says of the ride: the look the page marked either side of the still, where the still needs one and
+// had it (a still in another look has its own line, above), and HOLD where it was down as the still was taken.
+const rideNote = (need, failure, held) => `${need && !failure ? `  ride ${need} either side` : ""}${held ? `  ${HOLD} held` : ""}`;
+
+// Shows the world whole (`whole`), or hands it back: whole is the view in first person, where the visitor's own bear is out of the
+// frame, with the HUD's three shelves put away. Both are set as a visitor sets them, with V and with each shelf's tab, and only where
+// they are not so already, since the page keeps both from one load to the next. A phone's player's tab is beside its card, which is
+// opened for it first. Handed back, the view is third person; the shelves need no hand back, since the page after the run's last
+// loads with nothing stored for them (keepsShelves, hud.mjs). Then the page settles. A view or a shelf that does not follow fails the
+// run for `where`: left as it is, the view would be in every later page of the device.
 const showWhole = async (page, whole, where) => {
-  const state = whole ? "in" : "out";
-  // Whether the view is first person already, and which shelves are where they are wanted already.
-  const { first, there } = await page.evaluate(
-    (selectors) => ({
-      first: document.querySelector("main")?.dataset.view === "first",
-      there: selectors.map((selector) => document.querySelector(selector) !== null),
-    }),
-    SHELVES.map((shelf) => shelfAt(shelf, state)),
-  );
+  // Whether the view is first person already.
+  const first = await page.evaluate(() => document.querySelector("main")?.dataset.view === "first");
   if (first !== whole) {
     await page.focus("#world");
     await page.keyboard.press("KeyV");
@@ -669,24 +672,17 @@ const showWhole = async (page, whole, where) => {
       .waitForSelector(`main[data-view='${whole ? "first" : "third"}']`, { timeout: 15_000 })
       .catch(() => failures.push(`${where}: the view never turned to ${whole ? "first" : "third"} person`));
   }
-  for (const [k, shelf] of SHELVES.entries()) {
-    if (there[k]) continue;
-    if ((await page.locator(shelfTab(shelf)).count()) === 0) {
-      failures.push(`${where}: no tab for the ${shelf} shelf`);
-      continue;
-    }
-    await page.click(shelfTab(shelf));
-    await page
-      .waitForSelector(shelfAt(shelf, state), { timeout: 15_000 })
-      .catch(() => failures.push(`${where}: the ${shelf} shelf was never ${whole ? "put away" : "brought back"}`));
-  }
-  if (first !== whole || there.includes(false)) await page.waitForTimeout(STEP_SETTLE_MS);
+  const hud = whole ? await hudAway(page) : { failures: [], moved: false };
+  for (const failure of hud.failures) failures.push(`${where}: ${failure}`);
+  if (first !== whole || hud.moved) await page.waitForTimeout(STEP_SETTLE_MS);
 };
 
 // Each policy problem, with the devices and pages where it happened: a Content-Security-Policy violation, a Permissions Policy error,
 // or a page response without the site's security headers.
 const policyProblems = new Map();
 const policyProblem = (text, where) => policyProblems.set(text, (policyProblems.get(text) ?? new Set()).add(where));
+// Each world shader that did not compile or link, with the devices and pages where it happened (shader.mjs).
+const shaderProblems = new Map();
 // How many requests the pages made to each origin, by the kind of request: what the Content-Security-Policy has to allow.
 const loaded = new Map();
 let responsesChecked = 0;
@@ -711,7 +707,11 @@ const watchPolicies = async (context, device) => {
   });
   context.on("console", (message) => {
     const text = message.text();
-    if (text.startsWith("securitypolicyviolation ") && text.includes(VERCEL_TOOLBAR)) {
+    const shader = shaderProblem(message.type(), text);
+    if (shader) {
+      const places = shaderProblems.get(shader) ?? new Set();
+      shaderProblems.set(shader, places.add(where(device, message.page())));
+    } else if (text.startsWith("securitypolicyviolation ") && text.includes(VERCEL_TOOLBAR)) {
       toolbarRefusals += 1;
     } else if (/^securitypolicyviolation |permissions[- ]policy/i.test(text)) {
       policyProblem(text.replace(/^securitypolicyviolation /, "Content-Security-Policy: "), where(device, message.page()));
@@ -803,8 +803,8 @@ const open = async (page, url) => {
   return response;
 };
 
-// Logs where a shot was taken and what the page says: its URL, the player's state with the now-plate's sentence, whether lean-back has
-// hidden the cursor, and the next-show chip's kind and text, or null without one.
+// Logs where a shot was taken and what the page says: its URL, the player's state with the now-plate's sentence, whether a settled ride
+// has hidden the cursor, and the next-show chip's kind and text, or null without one.
 const logPage = async (page, file) => {
   const [state, line, cursor, next] = await evaluateAcrossNavigation(page, () => {
     const chip = document.querySelector("[data-next]");
@@ -835,10 +835,12 @@ if (site.protocol !== "https:") {
   throw new Error(`SITE_URL must be an https URL, got ${process.env.SITE_URL}`);
 }
 
-// A path's URL for a device. The TV device asks for the TV tier: a headless browser cannot be told apart from a desktop.
-const pageUrl = (path, device) => {
+// A path's URL for a device. The TV device asks for the TV tier: a headless browser cannot be told apart from a desktop. A page that
+// shoots the ride asks for the wait the device needs before the ride settles (`idle`, in seconds).
+const pageUrl = (path, device, idle = null) => {
   const url = new URL(path, site);
   if (device === "tv") url.searchParams.set("tier", "tv");
+  if (idle !== null) url.searchParams.set("idle", String(idle));
   return url;
 };
 
@@ -855,14 +857,17 @@ const began = Math.floor(Date.now() / 1000) * 1000;
 // The browser's package is loaded here and not at the top, so that SHOOT_PLAN works where it is not installed, as in the unit tests.
 const { chromium } = await import("playwright");
 // The runner has no GPU, so WebGL runs in software; the no-WebGL devices get a browser with it off, where the plan has a page for one.
-const browser = await chromium.launch({ args: ["--enable-unsafe-swiftshader"] });
-const noWebGL = plan.pages.some(([device]) => NO_WEBGL.has(device)) ? await chromium.launch({ args: ["--disable-webgl", "--disable-webgl2", "--disable-3d-apis"] }) : null;
+const browser = await chromium.launch({ args: ["--enable-unsafe-swiftshader"], chromiumSandbox: !process.env.GITHUB_ACTIONS });
+const noWebGL = plan.pages.some(([device]) => NO_WEBGL.has(device)) ? await chromium.launch({ args: ["--disable-webgl", "--disable-webgl2", "--disable-3d-apis"], chromiumSandbox: !process.env.GITHUB_ACTIONS }) : null;
 try {
   for (const [device, pages] of plan.pages) {
     const options = DEVICES[device];
     const context = await (NO_WEBGL.has(device) ? noWebGL : browser).newContext(options);
     await watchPolicies(context, device);
     const page = await context.newPage();
+    // The parts of the HUD the steps opened to reach a control, until they are folded again, or until a page loads with nothing stored
+    // for them (hud.mjs).
+    const opened = new Set();
     // Playwright trims the clip to the page, so it only cuts tall pages short.
     const clip = {
       x: 0,
@@ -871,8 +876,16 @@ try {
       height: options.viewport.height * MAX_SCREENS,
     };
 
-    for (const [k, { path, shots, steps, end, ready, sweep, failAudio, status, served, whole }] of pages.entries()) {
-      const url = pageUrl(path, device);
+    for (const [k, { path, shots, steps, end, ready, sweep, failAudio, status, served, whole, ownIdle }] of pages.entries()) {
+      // A page with a step that needs the ride in one of its looks loads with this device's wait, unless it keeps the page's own.
+      const url = pageUrl(path, device, steps?.some((step) => step.ride) && !ownIdle ? rideIdle(device) : null);
+      // Each page loads as on a first visit, with nothing stored for the shelves or the card, unless it reads what the page before it
+      // left (keepsShelves, hud.mjs). What a step opened is then where the screen puts it.
+      const keeps = keepsShelves(pages, k);
+      if (k > 0 && !keeps) {
+        await forgetShelves(page);
+        opened.clear();
+      }
       if (failAudio) await page.route(isTrackAudio, (route) => route.abort());
       const response = await open(page, url);
       // A redirect to another host, such as a login wall, is not the site. A page that names a status must answer with it.
@@ -883,9 +896,9 @@ try {
       // A page may name text its HTML holds as the server sent it, before any script ran. The log says whether it does, and a page
       // without it fails the run.
       if (served) {
-        const held = (await response.text()).includes(served);
-        console.log(`served ${device} ${url}: the HTML ${held ? "holds" : "does not hold"} ${served}`);
-        if (!held) failures.push(`${device} ${path}: the HTML arrived without ${served}`);
+        const failure = servedFailure(await response.text(), served);
+        console.log(`served ${device} ${url}: the HTML ${failure ? "does not hold" : "holds"} ${served}`);
+        if (failure) failures.push(`${device} ${path}: ${failure}`);
       }
       await page
         .waitForLoadState("networkidle", { timeout: 10_000 })
@@ -905,6 +918,9 @@ try {
           document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
         });
       }
+      // On a page that reads what the one before it left, what that page opened and could not fold, as the card is while the player is
+      // away, is folded again before this page's first shot, where it can be.
+      if (keeps) for (const failure of await foldBack(page, opened)) failures.push(`${device} ${path}, as it loaded: ${failure}`);
       // A page shot whole is in first person with the shelves away, until its steps are done. After a page shot whole it is so already.
       if (whole) await showWhole(page, true, `${device} ${path}`);
       // A sweep that cannot finish fails the run at the end, so the shots after it are still taken.
@@ -922,17 +938,35 @@ try {
         if (i === 0) await logBoxes(page, file);
       }
 
-      for (const step of steps ?? []) {
-        const selector = step.click ?? step.focus;
-        // A control missing from the page is logged and the step skipped; a step that only presses a key has none to miss. A required
-        // step says so in a failure of its own; any step's untaken still fails the run at its end, when what was saved is held to
-        // the plan (planFailures).
+      // HOLD, down from the act of a step whose still needs the ride awake until that still is read back, or on through the next
+      // step's press where that needs the ride awake too (keyHold in ride.mjs). Every way out of a step lets it go where awakeHolds
+      // says: a still taken, in its look or not, and a step skipped for its missing control or a world that is not drawing; and the
+      // page's steps end with it up. An error stops the shoot, and with it every page.
+      const hold = keyHold(page, steps ?? []);
+      for (const [n, step] of (steps ?? []).entries()) {
+        const selector = step.click ?? step.tap ?? step.focus;
+        // A control missing from the page is logged and the step skipped; a step that only presses a key has none to miss. Its
+        // untaken stills fail the run, each in one line that says why (perFile.fail), and are not listed again at the run's end, when
+        // what was saved is held to the plan (planFailures).
         if (selector && (await page.locator(selector).count()) === 0) {
-          if (step.required) failures.push(`${device}-${step.shot}.png: ${selector} absent`);
+          for (const shot of [step.shot, step.later?.shot].filter(Boolean)) perFile.fail(`${device}-${shot}.png`, `${selector} absent, so the still was not taken`, false);
           console.log(`${step.shot}: ${selector} absent`);
+          await hold.after(n);
           continue;
         }
+        // A control on a part of the HUD a phone keeps folded, and not on the screen, is reached as a visitor reaches it: that part is
+        // opened first (hud.mjs).
+        if (step.reach) {
+          const reached = await reach(page, step.reach, selector);
+          if (reached.opened) opened.add(step.reach);
+          if (reached.failure) perFile.fail(`${device}-${step.shot}.png`, reached.failure);
+        }
+        // A press that is of a control in one look of the ride waits for that look, and fails the run where the page is in another as it
+        // is made (ride.mjs).
+        const pressedWrong = step.from ? await pressFailure(page, step.from) : null;
+        if (pressedWrong) perFile.fail(`${device}-${step.shot}.png`, pressedWrong);
         if (step.focus) await page.focus(selector);
+        else if (step.tap) await page.tap(selector);
         else if (step.click) await page.click(selector);
         if (step.press) await page.keyboard.press(step.press);
         // A drag on the world turns and tilts the view by so many px ([right, down]), from a point clear of every plate.
@@ -943,6 +977,13 @@ try {
           await page.mouse.move(x + step.drag[0], y + step.drag[1], { steps: 8 });
           await page.mouse.up();
         }
+        // A pointer that moves over the world, which shows a settled ride's cursor, and a press on the bare world, which wakes it
+        // (ride.mjs).
+        if (step.move) await movePointer(page);
+        if (step.world) await pressWorld(page, Boolean(options.hasTouch));
+        // A still that needs the ride awake is taken with HOLD down from here, straight after the act: the page cannot settle under it,
+        // however many frames the still and its reads take, and a page that has settled already is not woken by it (ride.mjs).
+        await hold.acted(n);
         // A near step stands the visitor by another song's landmark and waits for the frames that draw the cut and the bears there:
         // frames, since a software renderer draws two a second and a GPU sixty. They are its settle. A world that is not drawing
         // has no still to take: the step fails the run and is skipped, at once where there is no world at all.
@@ -958,6 +999,7 @@ try {
           if (!drawn) {
             failures.push(`${device}-${step.shot}.png: ${from === null ? "the page has no world" : `the world drew fewer than ${NEAR_FRAMES} frames in 30 s`} after the move to song ${step.near}`);
             console.log(`${step.shot}: no still, the world is not drawing`);
+            await hold.after(n);
             continue;
           }
         }
@@ -966,7 +1008,18 @@ try {
             .waitForSelector(step.waitFor, { timeout: step.waitMs ?? 15_000 })
             .catch(() => {
               console.log(`${step.shot}: waitFor timed out; shooting anyway`);
-              if (step.required) failures.push(`${device}-${step.shot}.png: never reached ${step.waitFor}`);
+              if (step.required) perFile.fail(`${device}-${step.shot}.png`, `never reached ${step.waitFor}`);
+            });
+        }
+        // A settled ride's still waits for the camera to reach the crane (public/world/main.js's `ride` stat), where the page has a
+        // world. The crane is what the still shows, so one that never gets there fails the run, as a recording's wait for it does
+        // (EASE_MS in recordings.mjs); the still is taken as it stands.
+        if (step.crane) {
+          await page
+            .waitForFunction(() => { const ride = window.__hill?.ride; return !ride || ride.lean === 1; }, null, { timeout: EASE_MS })
+            .catch(() => {
+              console.log(`${step.shot}: the camera had not reached the crane`);
+              perFile.fail(`${device}-${step.shot}.png`, `the camera had not reached the crane ${EASE_MS} ms after the page settled`);
             });
         }
         if (step.player) {
@@ -980,10 +1033,16 @@ try {
           console.log(logText(`state ${device}-${step.shot}.png ${state} · ${line}`));
           console.log(`routing ${device}-${step.shot}.png ${routing}`);
         }
+        // A step may say how the cursor should be once it has acted: shown, or hidden. It is read here, straight after the act and
+        // before the step's second of settling and its still, and the reading goes in the step's line below (ride.mjs).
+        const cursorRead = step.cursor ? await cursorNow(page) : null;
+        const cursorWrong = step.cursor ? cursorFailure(step.cursor, cursorRead) : null;
+        if (cursorWrong) perFile.fail(`${device}-${step.shot}.png`, cursorWrong);
         if (step.near === undefined) await page.waitForTimeout(STEP_SETTLE_MS);
         const file = `${device}-${step.shot}.png`;
-        await page.screenshot({ path: join(outDir, file), fullPage: true, clip });
-        console.log(`${file}  ${url}  ${step.near !== undefined ? `near ${step.near}` : selector ?? `press ${step.press}`}`);
+        const wrongLook = await takeStill(page, file, step.ride, { path: join(outDir, file), fullPage: true, clip });
+        console.log(`${file}  ${url}  ${step.near !== undefined ? `near ${step.near}` : selector ?? (step.press ? `press ${step.press}` : step.move ? "a pointer's move" : step.world ? "a press on the world" : `waited for ${step.waitFor}`)}${cursorRead ? `  cursor ${cursorRead} as the step acted` : ""}${rideNote(step.ride, wrongLook, hold.held())}`);
+        await hold.after(n);
         const stats = await logStats(page, file);
         // A near still of the wrong song fails the run: the stats say which song the visitor stands by. Its page plays nothing, so the
         // player's lines are left out: each read of the page waits on a frame, and a software renderer's frame is a third of a second.
@@ -1003,8 +1062,11 @@ try {
               .catch(() => console.log(`night ${device}-${step.later.shot}.png  the world's hour had not reached the show's`));
           }
           const laterFile = `${device}-${step.later.shot}.png`;
-          await page.screenshot({ path: join(outDir, laterFile), fullPage: true, clip });
-          console.log(`${laterFile}  ${url}  ${selector}`);
+          const laterCursorRead = step.later.cursor ? await cursorNow(page) : null;
+          const laterCursorWrong = step.later.cursor ? cursorFailure(step.later.cursor, laterCursorRead) : null;
+          if (laterCursorWrong) perFile.fail(laterFile, laterCursorWrong);
+          const laterWrongLook = await takeStill(page, laterFile, step.later.ride, { path: join(outDir, laterFile), fullPage: true, clip });
+          console.log(`${laterFile}  ${url}  ${selector}${laterCursorRead ? `  cursor ${laterCursorRead} before the still` : ""}${rideNote(step.later.ride, laterWrongLook, hold.held())}`);
           await logStats(page, laterFile);
           await logPage(page, laterFile);
           // Serialised in the page, so each reading prints as one line of JSON.
@@ -1030,9 +1092,17 @@ try {
           const routed = routingFailure({ state, world, routing, corsFallback });
           if (routed) failures.push(`${laterFile}: ${routed}`);
         }
+        // Once the step's stills are taken, what it opened is folded again, unless the next step reaches into it too.
+        for (const failure of await foldBack(page, opened, steps[n + 1]?.reach)) failures.push(`${device}-${step.shot}.png: ${failure}`);
       }
-      // The view and the shelves are handed back to the page after, unless it is shot whole too: they would only be put away again.
+      await hold.done();
+      // The view is handed back to the page after, unless it is shot whole too: it would only be turned again.
       if (whole && !pages[k + 1]?.whole) await showWhole(page, false, `${device} ${path}, after its steps`);
+      // And whatever a step opened that its own step could not fold, a part whose control a later step had hidden, where the next page
+      // reads what this one leaves. Any other forgets it as it loads.
+      if (keepsShelves(pages, k + 1)) {
+        for (const failure of await foldBack(page, opened)) failures.push(`${device} ${path}, after its steps: ${failure}`);
+      }
 
       if (end) {
         // The last screen, as a visitor who scrolled to the bottom sees it.
@@ -1051,7 +1121,7 @@ try {
     await context.close();
   }
 
-  recording: for (const { device, name, path = "/", click, waitFor, keys, stick, recordMs = RECORD_MS } of plan.recordings) {
+  recording: for (const { device, name, path = "/", click, reach: part, waitFor, keys, stick, recordMs = RECORD_MS } of plan.recordings) {
     const options = DEVICES[device];
     // Frames arrive at the viewport's CSS size, whatever the device scale factor.
     const context = await browser.newContext({
@@ -1066,33 +1136,35 @@ try {
     const url = pageUrl(path, device);
     const file = `${device}-${name}.webm`;
     await open(page, url);
+    // A control on a part of the HUD a phone keeps folded is reached first, as a visitor reaches it (hud.mjs).
+    if (click && part) {
+      const { failure } = await reach(page, part, click);
+      if (failure) failures.push(`${file}: ${failure}`);
+    }
     if (click) {
-      // A control missing from the page is logged and the recording skipped; the run then fails at its end, for a recording the plan
-      // names and nothing saved (planFailures).
-      // Scripts may draw the control after load, so it gets time to appear.
-      const found = await page.waitForSelector(click, { timeout: 15_000 }).then(
-        () => true,
-        () => false
-      );
-      if (!found) {
+      // A control missing from the page is logged and the recording skipped, and the run fails for it in one line that says why
+      // (perFile.fail), which the plan's check at the run's end does not repeat (planFailures). A control whose state never comes
+      // fails the run, and is recorded as it is.
+      const pressed = await press(page, click, waitFor, file);
+      if (!pressed.found) {
         console.log(`${file}: ${click} absent`);
+        perFile.fail(file, `${click} absent, so nothing was recorded`, false);
         await context.close();
         continue;
       }
-      await page.click(click);
-      if (waitFor) {
-        await page
-          .waitForSelector(waitFor, { timeout: 15_000 })
-          .catch(() => console.log(`${file}: waitFor timed out; recording anyway`));
-      }
+      if (pressed.failure) failures.push(pressed.failure);
+    }
+    // Keys and the stick go to a world that has started: pressed into a page that has not, they are lost, and the recording is of a
+    // bear that stands where it began.
+    if ((keys || stick) && (await worldStarted(page)) === null) {
+      failures.push(`${file}: the world had not said where the visitor stands ${WORLD_MS} ms after the page loaded, so its keys went to nothing`);
     }
     let held = 0;
-    for (const [key, ms] of keys ?? []) {
-      await page.keyboard.down(key);
-      await page.waitForTimeout(ms);
-      await page.keyboard.up(key);
-      held += ms;
-      await logStats(page, `${file} after ${key}`);
+    for (const [n, [key, ms, until]] of (keys ?? []).entries()) {
+      const taken = await step(page, [key, ms, until], { file, n: n + 1 });
+      held += taken.ms;
+      if (taken.failure) failures.push(taken.failure);
+      await logStats(page, `${file} after ${key ?? "standing"}`);
     }
     // The stick is pushed with a mouse press, not a touch, from its centre to its rim each way in turn, and let go at the end; the
     // log says so.
@@ -1104,6 +1176,7 @@ try {
         .catch(() => null);
       if (!box) {
         console.log(`${file}: [data-stick] absent`);
+        perFile.fail(file, "[data-stick] absent, so nothing was recorded", false);
         await context.close();
         continue recording;
       }
@@ -1146,6 +1219,11 @@ try {
     const list = [...places];
     failures.push(`${text}, at ${list.slice(0, 5).join(", ")}${list.length > 5 ? ` and ${list.length - 5} more` : ""}`);
   }
+  console.log(`shaders: ${shaderProblems.size === 0 ? "every shader the shoot drew compiled and linked." : `${shaderProblems.size} shader problem(s); each has its own "failure" line.`}`);
+  for (const [text, places] of shaderProblems) {
+    const list = [...places];
+    failures.push(`${text}, at ${list.slice(0, 5).join(", ")}${list.length > 5 ? ` and ${list.length - 5} more` : ""}`);
+  }
   if (process.env.GITHUB_STEP_SUMMARY) {
     await appendFile(
       process.env.GITHUB_STEP_SUMMARY,
@@ -1155,8 +1233,9 @@ try {
 
   failures.push(...(await saveAssets(site, plan.assets, outDir)));
   // What this run saved, against what its plan names (shards.mjs). A still or a recording the plan names and the run did not save
-  // fails it: a step skipped because its control is absent logs a line above and takes no still. So does a file the plan does not name.
-  failures.push(...planFailures(planFiles(plan), await writtenSince(outDir, began)));
+  // fails it, and so does a file the plan does not name. A step skipped because its control is absent takes no still: its stills
+  // have their failure already, with its cause, and are not listed here again.
+  failures.push(...planFailures(planFiles(plan), await writtenSince(outDir, began), perFile.untaken));
   for (const failure of failures) console.log(`failure ${failure}`);
   if (failures.length > 0) throw new Error(`${failures.length} failure(s); each has its own "failure" line above`);
 } finally {

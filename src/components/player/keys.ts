@@ -45,6 +45,7 @@ export function keyBelongsToControl(e: KeyboardEvent): boolean {
   if (e.ctrlKey || e.altKey || e.metaKey) return true;
   const t = e.target;
   if (!(t instanceof HTMLElement)) return false;
+  if (e.code.startsWith("Arrow") && t.closest("[data-setlist]")) return true;
   if (t.isContentEditable || t.matches("input, select, textarea")) return true;
   return e.code === "Space" && t.matches("button, summary, a, [role='button']");
 }

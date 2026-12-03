@@ -2,13 +2,20 @@ import { beforeAll, describe, expect, it } from "vitest";
 // @ts-expect-error -- three ships no types; here it loads from the three devDependency, as the world's modules load it
 import * as THREE from "three";
 import { buildAvatar, keepOutBox } from "../../../public/world/avatar.js";
-import { hull, outside, standClear } from "../../../public/world/collide.js";
+import { CLEAR, hull, outside, standClear } from "../../../public/world/collide.js";
 import { FIRST_EYE, height } from "../../../public/world/ground.js";
 import { makeBuilders, mergeLandmarks, mergeStill, mesh, songKey, STONE_KINDS, stoneKind, titleHash } from "../../../public/world/landmarks.js";
 // The builders' own depths and tones, which the newest five's tests read and do not state again.
 import { BAND_SUNK, BOW_TONES, BRASS, COPPER, CREAM, DARK_TIMBER, GREY, HANDRAIL, IRON, KITE_TONES, PALE_STONE, PIER_NICHE, PIER_PLINTH, PLANK_TONES, PLAQUE, POST, SIGN_DARK, SIGN_YELLOW, STONE, STRING, SUNK as COMMON_SUNK, TIMBER, TRESTLE_SUNK } from "../../../public/world/landmarks.js";
-import { buildPath, buildWalkLine, layout, placeLandmarks } from "../../../public/world/path.js";
-import { readdirSync, readFileSync } from "fs";
+// And the lighthouse's, the eyes', the lotus bowl's, the banner's and the terrapin's; and the box of rain's, the dew's leaf's, the
+// fingerpost's and the pool's.
+import { DEW_SUNK, HITCH_SUNK, WHEEL_SUNK } from "../../../public/world/landmarks.js";
+import { CLOUD, CLOUD_OVER, CLOUD_UNDER, DEW_DEEP, DEW_FOOT, DEW_TIP, FINGER_BOARD, FINGER_BORDER, LEAF_FACE, LEAF_RIB, LEAF_RIM, LEAF_UNDER, LEAF_VEIN, POOL_SUNK, POOL_WATER, RAIN, RAIN_PLANKS, RAIN_SUNK, RAIN_WATER, RIPPLE } from "../../../public/world/landmarks.js";
+import { BANNER_FOLD, BANNER_RED, BEGONIA, BEGONIA_LEAF, BELLY, BOWL_PALE, CLAW, DEEP_RED, HEART, HIDE, IRIS, LIGHT_SUNK, LOTUS_PALE, PAD, PUPIL, SCARLET, SCUTES, SEAM, SNOW, TERRAPIN_SUNK, TRIM, WATER } from "../../../public/world/landmarks.js";
+import { surfaceOf } from "../../../public/world/island.js";
+import { layout, outline, placeLandmarks, rimLift } from "../../../public/world/path.js";
+import { readdirSync } from "fs";
+import { type Avatar, landmarksOf, line, MAPS, pace, path, tracksOf, walkCamera } from "./world-walks";
 
 type Part = { isMesh?: boolean; material: { vertexColors: boolean; flatShading: boolean; emissive: { getHex(): number } }; geometry: { index: unknown; attributes: Record<string, { count: number; getX(i: number): number; getY(i: number): number; getZ(i: number): number }> } };
 type Build = (g: unknown, title?: string) => void;
@@ -80,23 +87,59 @@ const sliced = (position: Corners, piece: Piece, y: number, along: "x" | "z" = "
 // A foot's ring: the places [x, z] of the corners at a depth or under it, each once.
 const footRing = (position: Corners, corners: number[], depth: number) => [...new Set(corners.filter((i) => position.getY(i) < depth + 1e-3).map((i) => `${position.getX(i)},${position.getZ(i)}`))].map((corner) => corner.split(",").map(Number));
 // Every show's songs as its map has them, and one show's.
-const shows = readdirSync(new URL("../../../public/maps", import.meta.url)).filter((file) => file.endsWith(".json")).sort().map((file) => {
-  const map = JSON.parse(readFileSync(new URL(`../../../public/maps/${file}`, import.meta.url), "utf8")) as { tracks: { title: string; playingDuration: number }[] };
-  return { show: file.slice(0, -5), tracks: map.tracks.map((t) => ({ title: t.title, duration: t.playingDuration })) };
-});
-const tracksOf = (show: string) => (shows.find((one) => one.show === show) as (typeof shows)[number]).tracks;
-// The world's own path and the bears' line, a point every quarter metre; and where a landmark with an outline stands at a place
-// along the path: the spot standClear gives it, its turn, its own ground's height, and how far that is from the path's point.
-const path = buildPath(), line = buildWalkLine(path, 7), linePoints: [number, number][] = [];
+const shows = readdirSync(MAPS).filter((file) => file.endsWith(".json")).sort().map((file) => ({ show: file.slice(0, -5), tracks: tracksOf(file.slice(0, -5)) }));
+// The world's own path and the bears' line, a point every quarter metre; and where a landmark with an outline, and with a rim if it
+// has one, stands at a place along the path: the spot standClear gives it, its turn, its own ground's height, which is where it
+// stands, as high over the ground under its middle as its rim asks of the ground a tier draws (path.js rimLift; DRAWN, a desktop's
+// and a phone's), and how far that is from the path's point.
+const linePoints: [number, number][] = [];
 for (let d = 0; d < line.length; d += 0.25) { const at = line.at(d); linePoints.push([at.x, at.z]); }
 type Stand = { x: number; z: number; cos: number; sin: number; own: number; off: number };
-const standAt = (u: number, outline: number[][]): Stand => {
-  const at = path.at(u), t = path.tangentAt(u), turn = Math.atan2(t.x, t.z), stood = standClear(at.x, at.z, turn, outline, linePoints);
-  return { x: stood.x, z: stood.z, cos: Math.cos(turn), sin: Math.sin(turn), own: height(stood.x, stood.z), off: Math.hypot(stood.x - at.x, stood.z - at.z) };
+type Rim = [number[][], number][] | undefined;
+const DRAWN = { false: surfaceOf(80), true: surfaceOf(52) };
+// standClear is most of what a stand costs. It reads only the place on the path, the outline and the line's points, so the tests
+// hand it the same spot it gives for the whole line, for less:
+// - Each spot it gives is kept, by the place and the outline's every corner. A desktop's outline is often a phone's, and the
+//   tests stand the same outlines at the same places again and again.
+// - It is asked first with only the line's points that could come within CLEAR of the outline at the place: those nearer the
+//   place than the outline's reach, CLEAR and half a metre. The rest lie half a metre and more further off than CLEAR. If it
+//   stands the landmark at its place with those, it does with the whole line too, as no other point comes within CLEAR there.
+//   And if no spot of its search is clear of those, none is clear of the whole line, and it stays at its place either way.
+// - Else it is asked again with the points it keeps of the whole line, those nearer than the outline's reach, CLEAR and the
+//   20 m it searches (NEAR's points, or every point for an outline too wide for them). Their order does not change what it
+//   gives: it reads how far each lies only to say whether one is within CLEAR, or the least of them all.
+const NEAR = 48;
+const CLEARED = new Map<string, Map<number, { x: number; z: number }>>(), NEAREST = new Map<number, { d: Float64Array; pts: [number, number][] }>();
+const nearest = (u: number, x: number, z: number) => {
+  let near = NEAREST.get(u);
+  if (!near) {
+    const d = linePoints.map(([px, pz]) => Math.hypot(px - x, pz - z)), order = linePoints.map((_, i) => i).filter((i) => d[i] < NEAR).sort((i, j) => d[i] - d[j] || i - j);
+    NEAREST.set(u, (near = { d: Float64Array.from(order, (i) => d[i]), pts: order.map((i) => linePoints[i]) }));
+  }
+  return near;
+};
+const clearOf = (u: number, outline: number[][], at: { x: number; z: number }, turn: number) => {
+  const key = outline.join(" "), spots = CLEARED.get(key) ?? (CLEARED.set(key, new Map()).get(key) as Map<number, { x: number; z: number }>);
+  let spot = spots.get(u);
+  if (!spot) {
+    const reach = Math.max(0, ...outline.map(([px, pz]) => Math.hypot(px, pz))), { d, pts } = nearest(u, at.x, at.z);
+    const within = (r: number) => { const n = d.findIndex((v) => v >= r); return r < NEAR ? pts.slice(0, n < 0 ? d.length : n) : linePoints; };
+    const close = standClear(at.x, at.z, turn, outline, within(reach + CLEAR + 0.5));
+    spot = close.x === at.x && close.z === at.z ? close : standClear(at.x, at.z, turn, outline, within(reach + CLEAR + 21));
+    spots.set(u, spot);
+  }
+  return spot;
+};
+const standAt = (u: number, outline: number[][], rim?: Rim, phone = false): Stand => {
+  const at = path.at(u), t = path.tangentAt(u), turn = Math.atan2(t.x, t.z), stood = clearOf(u, outline, at, turn);
+  return { x: stood.x, z: stood.z, cos: Math.cos(turn), sin: Math.sin(turn), own: height(stood.x, stood.z) + rimLift(rim, stood.x, stood.z, turn, DRAWN[`${phone}`]), off: Math.hypot(stood.x - at.x, stood.z - at.z) };
 };
 // How high the ground under a place of a landmark's own frame stands over the landmark's own ground: it stands level, turned
 // about the vertical.
-const groundAt = (stand: Stand, x: number, z: number) => height(stand.x + x * stand.cos + z * stand.sin, stand.z - x * stand.sin + z * stand.cos) - stand.own;
+const groundAt = (stand: Stand, x: number, z: number, drawn?: (x: number, z: number) => number) => {
+  const gx = stand.x + x * stand.cos + z * stand.sin, gz = stand.z - x * stand.sin + z * stand.cos;
+  return Math.min(height(gx, gz), drawn ? drawn(gx, gz) : Infinity) - stand.own;
+};
 // The feet of what stands in the ground go deep enough for any slope the path gives them, and no deeper than the slope asks.
 // `corners` are those of the pieces that stand in the ground; their feet are the corners `sunk` m under the landmark's own ground,
 // or within `slack` of that for a foot cut aslant, `least` of them or more. At each of `stands`, under every corner of a foot, the
@@ -104,10 +147,10 @@ const groundAt = (stand: Stand, x: number, z: number) => height(stand.x + x * st
 // least, it is under FOOT_SPARE: the depth is the slope's, not a guess. Gives that least, the shallowest a foot lies anywhere,
 // and how shallow the shallowest foot lies at each stand, in the stands' order.
 const FOOT_COVER = 0.2, FOOT_SPARE = 1.7;
-const shallowestFoot = (stands: Stand[], position: Corners, corners: number[], sunk: number, where: string, least: number, slack = 0) => {
+const shallowestFoot = (stands: Stand[], position: Corners, corners: number[], sunk: number, where: string, least: number, slack = 0, drawn?: (x: number, z: number) => number) => {
   const feet = footRing(position, corners, slack - sunk);
   expect(feet.length, where).toBeGreaterThanOrEqual(least);
-  const covers = stands.map((stand) => feet.reduce((cover, [x, z]) => Math.min(cover, groundAt(stand, x, z) + sunk), Infinity)), shallowest = Math.min(...covers);
+  const covers = stands.map((stand) => feet.reduce((cover, [x, z]) => Math.min(cover, groundAt(stand, x, z, drawn) + sunk), Infinity)), shallowest = Math.min(...covers);
   if (shallowest < FOOT_COVER) expect.fail(`${where}: a foot ${shallowest} m under the ground beneath it, at the path's steepest`);
   expect(shallowest, where).toBeLessThan(FOOT_SPARE);
   return { shallowest, covers };
@@ -148,7 +191,7 @@ const cornersOf = (part: unknown) => {
 // the k-th stand k of them along; two that share an outline share the sweep. `about` is the path round some places of it, given in metres along it: where one of
 // them stands at every `step` m within a SWEEP of each.
 type PlainShape = { corners: [number, number, number][]; outline: number[][]; top: number };
-type Built = { parts: Part[]; moving: { obj: unknown; kind?: string }[]; still: Part; position: Corners; color: Corners; pieces: Piece[]; corners: [number, number, number][]; outline: number[][] };
+type Built = { parts: Part[]; moving: { obj: unknown; kind?: string }[]; still: Part; position: Corners; color: Corners; pieces: Piece[]; corners: [number, number, number][]; outline: number[][]; rim: Rim };
 type Batch = ReturnType<typeof batchOf>;
 const SWEEP = 2;
 function batchOf(titles: string[], shapes: Record<string, (phone: boolean) => [unknown, number, number, number, number?][]>, over: Record<string, number>) {
@@ -164,26 +207,26 @@ function batchOf(titles: string[], shapes: Record<string, (phone: boolean) => [u
   const built = (title: string, phone = false) => {
     const key = `${phone}:${title}`;
     if (!builds.has(key)) {
-      const { parts, moving } = landmark(title, phone), still = parts.find((c) => (c.material as { isMeshLambertMaterial?: boolean }).isMeshLambertMaterial && c.material.emissive.getHex() === 0) as Part, { position, color } = still.geometry.attributes;
+      const { g, parts, moving } = landmark(title, phone), still = parts.find((c) => (c.material as { isMeshLambertMaterial?: boolean }).isMeshLambertMaterial && c.material.emissive.getHex() === 0) as Part, { position, color } = still.geometry.attributes;
       const corners = parts.flatMap(cornersOf);
-      builds.set(key, { parts, moving, still, position, color, pieces: piecesOf(position), corners, outline: hull(corners.map(([x, , z]) => [x, z])) });
+      builds.set(key, { parts, moving, still, position, color, pieces: piecesOf(position), corners, outline: hull(corners.map(([x, , z]) => [x, z])), rim: g.userData.rim });
     }
     return builds.get(key) as Built;
   };
   const tiers = (visit: (b: Built, title: string, phone: boolean, where: string) => void) => { for (const phone of [false, true]) for (const title of titles) visit(built(title, phone), title, phone, `${title}${phone ? " on a phone" : ""}`); };
   const along = (title: string, phone = false, step = SWEEP) => {
-    const { outline } = built(title, phone), key = `${step}:${JSON.stringify(outline)}`;
+    const { outline, rim } = built(title, phone), key = `${step}:${JSON.stringify(outline)}:${rim ? `${phone}:${JSON.stringify(rim)}` : ""}`;
     if (!sweeps.has(key)) {
       const stands: Stand[] = [];
-      for (let d = 0; d < path.curveLength; d += step) stands.push(standAt(d / path.curveLength, outline));
+      for (let d = 0; d < path.curveLength; d += step) stands.push(standAt(d / path.curveLength, outline, rim, phone));
       sweeps.set(key, stands);
     }
     return sweeps.get(key) as Stand[];
   };
   const about = (title: string, phone: boolean, places: number[], step: number) => {
-    const { outline } = built(title, phone), steps = new Set<number>();
+    const { outline, rim } = built(title, phone), steps = new Set<number>();
     for (const place of places) for (let n = Math.round((place - SWEEP) / step); n * step <= place + SWEEP + 1e-9; n++) steps.add(n);
-    return [...steps].map((n) => standAt((n * step) / path.curveLength, outline));
+    return [...steps].map((n) => standAt((n * step) / path.curveLength, outline, rim, phone));
   };
   return { plain, built, tiers, along, about };
 }
@@ -461,11 +504,11 @@ describe("the landmarks built of many parts", () => {
           expect(lowest).toBeLessThan(-0.3);
           expect(box.min.y).toBeGreaterThan(-0.6);
         } else {
-          // A footing or a post goes 1.6 m under the landmark's own ground, and every part that comes down to the ground goes on
-          // down with it: none ends between the ground and that depth, where a slope's lower side would show under it.
-          expect(box.min.y).toBeLessThanOrEqual(-1.6 + 1e-6);
-          expect(box.min.y).toBeGreaterThan(-1.65);
-          for (let i = 0; i < position.count; i++) expect(position.getY(i) > -1.5 && position.getY(i) < 0.05).toBe(false);
+          // Every part that reaches the ground continues to the footing's depth. The lifted rail has longer posts.
+          const sunk = title === "C C Rider" ? HITCH_SUNK : COMMON_SUNK;
+          expect(box.min.y).toBeLessThanOrEqual(-sunk + 1e-6);
+          expect(box.min.y).toBeGreaterThan(-sunk - 0.05);
+          for (let i = 0; i < position.count; i++) expect(position.getY(i) > 0.1 - sunk && position.getY(i) < 0.05).toBe(false);
         }
         // No taller than the shapes they replace (the ball on its pole, 8 m), about as long as the rail was, and no wider than 7 m.
         expect(box.max.y).toBeLessThanOrEqual(8);
@@ -487,6 +530,28 @@ describe("the landmarks built of many parts", () => {
     // 1.5 m as its parts are made, by 1.35.
     expect(hi - lo).toBeGreaterThan(1.9);
     expect(hi - lo).toBeLessThan(2.2);
+  });
+
+  // Sample both terrain tiers every half metre along the path.
+  it("keeps the hitching posts planted on the low side of a lifted rail", { timeout: 30000 }, () => {
+    for (const phone of [false, true]) {
+      const { g, moving, parts } = landmark("C C Rider", phone);
+      const own = outline(g, moving), rim = g.userData.rim, drawn = DRAWN[`${phone}`];
+      const position = parts[0].geometry.attributes.position;
+      const corners = Array.from({ length: position.count }, (_, i) => i);
+      const feet = footRing(position, corners, 0.05 - HITCH_SUNK);
+      expect(feet.length).toBeGreaterThanOrEqual((phone ? 3 : 5) * 6);
+      let cover = Infinity;
+      for (let d = 0; d < path.curveLength; d += 0.5) {
+        const stand = standAt(d / path.curveLength, own, rim, phone);
+        for (const [x, z] of feet) {
+          const gx = stand.x + x * stand.cos + z * stand.sin, gz = stand.z - x * stand.sin + z * stand.cos;
+          cover = Math.min(cover, Math.min(height(gx, gz), drawn(gx, gz)) - stand.own + HITCH_SUNK);
+        }
+      }
+      expect(cover).toBeGreaterThan(FOOT_COVER + 0.05); // Allow for the tilted bottom face.
+      expect(cover).toBeLessThan(FOOT_SPARE);
+    }
   });
 
   it("hangs each stirrup from the saddle: its strap comes down from under a skirt, and the stirrup hooks on the strap's foot", () => {
@@ -742,7 +807,7 @@ describe("the rough-hewn landmarks", () => {
     // The pinned show (1986-07-04, set 2 from track 7, where Cold Rain And Snow stands on the summit between two stretches of the
     // bears' line): its landmarks placed as main.js places them, on both tiers.
     const tracks = tracksOf("1986-07-04"), landmarkU = layout(tracks, 7, path);
-    const stood = (phone: boolean) => placeLandmarks(new THREE.Scene(), path, tracks, true, makeBuilders(phone), landmarkU, line) as { position: { x: number; z: number } }[];
+    const stood = (phone: boolean) => landmarksOf(tracks, 7, phone).landmarks as { position: { x: number; z: number } }[];
     const desktop = stood(false), phone = stood(true);
     for (const i of [5, 6, 7, 8, 9]) {
       expect(ROUGH.some((title) => tracks[i].title.startsWith(title))).toBe(true);
@@ -1967,7 +2032,7 @@ describe("the drum circle, the banner, Space's rim, the magnolia and the leaning
     // blues and two of the magnolia's songs. Main stands every one of them on its song's point.
     for (const [show, set2Start, songs] of [["1986-07-04", 7, [13, 14, 15, 18]], ["1987-12-28", 9, [3, 7, 13, 15, 16, 21]]] as const) {
       const tracks = tracksOf(show), landmarkU = layout(tracks, set2Start, path);
-      const [desktop, phone] = [false, true].map((tier) => placeLandmarks(new THREE.Scene(), path, tracks, true, makeBuilders(tier), landmarkU, line) as { position: { x: number; z: number } }[]);
+      const [desktop, phone] = [false, true].map((tier) => landmarksOf(tracks, set2Start, tier).landmarks as { position: { x: number; z: number } }[]);
       const rules = builders(false).table, five = FIVE.map((title) => rules.find(([re]) => re.test(title)));
       for (const i of songs) {
         // The song is one of the five's.
@@ -2517,7 +2582,7 @@ describe("the road sign, the trestle, the kite, the lantern pier and the bandsta
       // These are the show's songs that one of the five's rules takes.
       expect(tracks.map((_, i) => i).filter((i) => FIVE.some((title) => ruleOf(title) === ruleOf(tracks[i].title))), show).toEqual(songs);
       for (const phone of [false, true]) {
-        const stood = placeLandmarks(new THREE.Scene(), path, tracks, true, makeBuilders(phone), landmarkU, line) as { position: { x: number; z: number } }[];
+        const stood = landmarksOf(tracks, set2Start, phone).landmarks as { position: { x: number; z: number } }[];
         for (const i of songs) {
           const at = path.at(landmarkU[i]), far = Math.hypot(stood[i].position.x - at.x, stood[i].position.z - at.z), where = `${show}, song ${i}, "${tracks[i].title}"${phone ? " on a phone" : ""}`;
           expect(far, where).toBeCloseTo((off as Record<number, number>)[i], 3);
@@ -2533,10 +2598,10 @@ describe("the road sign, the trestle, the kite, the lantern pier and the bandsta
   it("go into the ground as far as it can fall away under them: a post, a plinth and a step each goes on down to its landmark's depth, and no foot shows on any slope of the path", { timeout: 20000 }, () => {
     // How far the ground falls under a foot of the trestle and of the bandstand, at the most, in metres; and how much deeper
     // than that a broad landmark's foot may go: a hand, under 0.6 m.
-    const FALLS: Record<string, number> = { [ROAD]: 6.95, [BAND]: 3.89 }, HAND = 0.6;
+    const FALLS: Record<string, number> = { [ROAD]: 6.95, [BAND]: 8.42 }, HAND = 0.6;
     // What stands in the ground, of each, and how many: the sign's post; the trestle's posts, two to a bent; the kite's post;
-    // the pier's plinth; and the bandstand's plinth and its two steps.
-    const FOOTED: Record<string, [number[], number, number]> = { [SIGN]: [[TIMBER], 1, 1], [ROAD]: [[POST], 10, 6], [KITE]: [[TIMBER], 1, 1], [PIER]: [[PIER_PLINTH], 1, 1], [BAND]: [[STONE, PALE_STONE], 3, 3] };
+    // the pier's plinth; and the bandstand's four piers and its two steps.
+    const FOOTED: Record<string, [number[], number, number]> = { [SIGN]: [[TIMBER], 1, 1], [ROAD]: [[POST], 10, 6], [KITE]: [[TIMBER], 1, 1], [PIER]: [[PIER_PLINTH], 1, 1], [BAND]: [[CREAM, PALE_STONE], 6, 6] };
     tiers((b, title, phone, where) => {
       const [tones, desktop, phones] = FOOTED[title], grounded = b.pieces.filter((piece) => piece.low < 0), feet = of(b, ...tones).filter((piece) => piece.low < 0);
       expect(feet, where).toHaveLength(phone ? phones : desktop);
@@ -2547,17 +2612,18 @@ describe("the road sign, the trestle, the kite, the lantern pier and the bandsta
       if (title !== ROAD) expect(grounded, where).toHaveLength(feet.length);
       // And that depth is enough anywhere on the path, under every corner of a foot, four corners of them or more, and no deeper
       // than the slope asks (shallowestFoot). A trestle's post's foot is cut aslant: its corners are within 3 cm of its depth.
-      const corners = feet.flatMap((piece) => piece.corners), { covers } = shallowestFoot(along(title, phone), b.position, corners, SUNK[title], where, 4, 0.03);
+      const drawn = title === BAND ? DRAWN[`${phone}`] : undefined;
+      const corners = feet.flatMap((piece) => piece.corners), { covers } = shallowestFoot(along(title, phone), b.position, corners, SUNK[title], where, 4, 0.03, drawn);
       // The sign, the kite and the pier go to the depth every slim landmark goes to, which is more than these three ask and
       // is not theirs to set. The two that are broad are sunk by a measure, which their builders' comments give: stood at every
       // quarter metre of the path, the lowest the ground lies under a corner of a foot, under the landmark's own ground. That
-      // sweep of the whole path, 2,280 stands of each, gave 6.952 m and 3.892 m. It is held here by a shorter one that gives
+      // sweep of the whole path, 2,280 stands of each, gave 6.952 m and 8.419 m. It is held here by a shorter one that gives
       // the same: at every quarter metre within 2 m of the eight places where the sweep above, at every second metre, found a
       // foot covered least. There too a foot must be covered, and by no more than a hand: a depth is its fall and that, so a
       // post a metre deeper than its slope asks fails as one too shallow does.
       if (!(title in FALLS)) return;
       const worst = covers.map((cover, k) => [cover, k * SWEEP]).sort((p, q) => p[0] - q[0]).slice(0, 8).map(([, place]) => place);
-      const { shallowest } = shallowestFoot(about(title, phone, worst, 0.25), b.position, corners, SUNK[title], where, 4, 0.03);
+      const { shallowest } = shallowestFoot(about(title, phone, worst, 0.25), b.position, corners, SUNK[title], where, 4, 0.03, drawn);
       expect(SUNK[title] - shallowest, where).toBeCloseTo(FALLS[title], 2);
       expect(shallowest, where).toBeLessThan(HAND);
     });
@@ -2569,8 +2635,8 @@ describe("the road sign, the trestle, the kite, the lantern pier and the bandsta
 
   it("cost what they are said to: at most 2,000 triangles each on a desktop and 1,300 on a phone, a phone's fewer than a desktop's, and under 3,300 and 2,100 between them", () => {
     // Each one's triangles on a desktop and on a phone, the pier's with its ball's 80. The trestle's handrails are 264 of its
-    // on a desktop and 216 on a phone: with them the five cost 3,204 and 2,060 between them.
-    const COST: Record<string, [number, number]> = { [SIGN]: [192, 144], [ROAD]: [1072, 656], [KITE]: [212, 156], [PIER]: [468, 428], [BAND]: [1260, 676] };
+    // on a desktop and 216 on a phone: with them the five cost 3,260 and 2,088 between them.
+    const COST: Record<string, [number, number]> = { [SIGN]: [192, 144], [ROAD]: [1072, 656], [KITE]: [212, 156], [PIER]: [468, 428], [BAND]: [1316, 704] };
     for (const title of FIVE) {
       const [desktop, phone] = COST[title];
       expect([triangles(built(title).parts), triangles(built(title, true).parts)], title).toEqual([desktop, phone]);
@@ -2969,17 +3035,13 @@ describe("the road sign, the trestle, the kite, the lantern pier and the bandsta
   // from 8 m before its middle to 8 m past it. The view is tilted up by `tilt` rad.
   const WALKS = { along: [-4.5, -3, 0, 3, 4.5], across: [-8, -4, 0, 4, 8], pace: 12 / 60 };
   const largestMove = (g: unknown, frame: Stand, phone: boolean, tilt = 0) => {
-    const avatar = buildAvatar(new THREE.Scene(), [g], { phone, reduced: false }), camera = new THREE.PerspectiveCamera(phone ? 75 : 60, phone ? 0.46 : 1.6, 0.5, 900), was = new THREE.Vector3();
+    const avatar = buildAvatar(new THREE.Scene(), [g], { phone, reduced: false }) as unknown as Avatar, camera = new THREE.PerspectiveCamera(phone ? 75 : 60, phone ? 0.46 : 1.6, 0.5, 900);
     const at = ([x, z]: number[]) => [frame.x + x * frame.cos + z * frame.sin, frame.z - x * frame.sin + z * frame.cos];
     let most = 0;
+    // Each walk cuts to its start in a frame of no length, with the bear stood where the walker is: every frame after it counts.
     const walk = (from: number[], to: number[]) => {
       const [ax, az] = at(from), [bx, bz] = at(to), steps = Math.round(Math.hypot(bx - ax, bz - az) / WALKS.pace), walker = { x: ax, z: az, heading: Math.atan2(ax - bx, az - bz), pitch: tilt };
-      for (let f = 0; f <= steps; f++) {
-        walker.x = ax + ((bx - ax) * f) / steps; walker.z = az + ((bz - az) * f) / steps;
-        avatar.boom(camera, walker, f ? 1 / 60 : 0, f === 0);
-        if (f) most = Math.max(most, camera.position.distanceTo(was));
-        was.copy(camera.position);
-      }
+      most = Math.max(most, walkCamera(avatar, camera, walker, steps + 1, (f, w) => { w.x = ax + ((bx - ax) * f) / steps; w.z = az + ((bz - az) * f) / steps; }, { counted: 1, first: 0, steps: false }));
     };
     for (const way of [1, -1]) {
       for (const x of WALKS.along) walk([x, -24 * way], [x, 24 * way]);
@@ -2990,18 +3052,23 @@ describe("the road sign, the trestle, the kite, the lantern pier and the bandsta
 
   // This test walks the camera past the road at every stop of the shows named, 202 places, five times over on each tier,
   // 7 million frames: it has 30 s, not the usual 5.
-  it("leaves the walk's camera at the road as it was without the handrails, and where main's camera does not jump, moving no more in a frame than main's", { timeout: 30000 }, () => {
-    // Main's camera is the camera past the plain slab, stood where the trestle stands. Where it moves CALM m or less in
-    // every frame, the camera past the trestle moves no more than MARGIN over main's largest move: measured, not a
-    // millimetre over it at any of those places, 117 of the 202 on a desktop and 114 on a phone. At the others main's own
-    // camera jumps as the bear's head leaves the slab's box (issue #178: 1.5 to 15 m in a frame on a desktop, 1.1 to 25 m on
-    // a phone). The trestle's jumps there too, by up to 3 m more (4.4 m on a phone) for its bents' depth, or by less, and
-    // that is not held here. What is held at every place, with the view level and with it tilted up TILT rad, where the
-    // camera hangs as low as the rails: the camera moves as it does past the trestle with its handrails taken off, to a
-    // micron.
-    const CALM = 1, MARGIN = 0.01, TILT = 0.6;
+  it("leaves the walk's camera at the road as it was without the handrails, no further in a frame than its swift pace, and no further than past main's slab but where the bents' depth sends it another way", { timeout: 30000 }, () => {
+    // Main's slab is stood where the trestle stands. Before the walk's camera stopped cutting (issue #178, camera.test.ts)
+    // the camera past it jumped at 85 of these 202 places on a desktop and 88 on a phone, as the bear's head left the
+    // slab's box, and past the trestle by more for its bents' depth. What is held now, at every place:
+    // - the camera moves as it does past the trestle with its handrails taken off, to a micron, with the view level and
+    //   with it tilted up TILT rad, where the camera hangs as low as the rails;
+    // - past the trestle and past the slab it moves no further in a frame than its swift pace (world-walks.ts `pace`), and
+    //   with the view tilted up by no more than LOW m over that, which is what keeping over the ground adds to a step:
+    //   0.004 m on a desktop and 0.106 m on a phone;
+    // - past the trestle it moves no more than MARGIN m further than past the slab, which a camera that left no stop of
+    //   main's slab worse would keep everywhere. It does at all but MORE of the places, 4 on a desktop and 6 on a phone:
+    //   there the trestle's box, as deep as its bents, takes in a bear's head on the slope that the slab's leaves out, and
+    //   the camera goes round it by another way, moving up to 0.19 m further in a frame on a desktop and 0.46 m on a phone,
+    //   FURTHER at the most.
+    const TILT = 0.6, MARGIN = 0.01, LOW = [0.01, 0.12], MORE = [4, 6], FURTHER = [0.2, 0.47];
     for (const phone of [false, true]) {
-      const road = built(ROAD, phone), where = phone ? "on a phone" : "on a desktop";
+      const road = built(ROAD, phone), where = phone ? "on a phone" : "on a desktop", tier = phone ? 1 : 0, more: number[] = [];
       // The trestle as it is built; the same with its handrails taken off, its rails' and their posts' corners left out;
       // and main's slab. Each is stood where the trestle stands, so that only what the camera keeps out of differs.
       const real = landmark(ROAD, phone).g as { position: { set(x: number, y: number, z: number): void }; rotation: { y: number }; updateMatrixWorld(force: boolean): void };
@@ -3018,7 +3085,8 @@ describe("the road sign, the trestle, the kite, the lantern pier and the bandsta
       };
       // First where the review found it: 1971-12-09, song 20, with set 2 from track 16, where the ground falls 6 m beside the
       // trestle. Main's camera moves 0.31 m in a frame at the most there (0.39 m on a phone), and so does this one. With the
-      // box taken from the whole trestle, rails and all, it moved 9.9 m in one frame, and 19.1 m on a phone.
+      // box taken from the whole trestle, rails and all, it goes after another goal there, at its swift pace: 0.55 m in a
+      // frame on a desktop, where the camera that cut moved 9.9 m, and 19.1 m on a phone.
       const found = moves(layout(tracksOf("1971-12-09"), 16, path)[20]);
       expect(found.main, where).toBeCloseTo(phone ? 0.385 : 0.309, 2);
       expect(found.head, `${where}, 1971-12-09, song 20, with set 2 from track 16`).toBeCloseTo(found.main, 2);
@@ -3029,9 +3097,12 @@ describe("the road sign, the trestle, the kite, the lantern pier and the bandsta
         seen.add(u);
         const { head, without, main, tilted } = moves(u);
         if (Math.abs(head - without) > 1e-6 || Math.abs(tilted[0] - tilted[1]) > 1e-6) expect.fail(`${where}, ${which}: the camera's largest move in a frame is ${head} m, and ${without} m with the handrails taken off; with the view tilted up, ${tilted[0]} m and ${tilted[1]} m`);
-        if (main <= CALM && head > main + MARGIN) expect.fail(`${where}, ${which}: the camera's largest move in a frame is ${head} m, and main's is ${main} m`);
+        if (Math.max(head, main) > pace(phone) + 1e-6 || tilted[0] > pace(phone) + LOW[tier]) expect.fail(`${where}, ${which}: the camera's largest move in a frame is ${head} m past the trestle and ${main} m past main's slab; with the view tilted up, ${tilted[0]} m`);
+        if (head > main + MARGIN) more.push(head - main);
       }
       expect(seen.size, where).toBeGreaterThan(150);
+      expect(more.length, `${where}: the trestle's camera moves further than main's slab's at ${more.length} places, by ${more.map((by) => by.toFixed(3)).join(", ")} m`).toBeLessThanOrEqual(MORE[tier]);
+      expect(Math.max(0, ...more), where).toBeLessThan(FURTHER[tier]);
     }
   });
 
@@ -3196,17 +3267,23 @@ describe("the road sign, the trestle, the kite, the lantern pier and the bandsta
   it("builds the bandstand whole: a deck on its plinth, steps up to it, eight posts from the floor into the eave, a rail in every bay but the steps', and a roof whose courses join corner for corner under its cupola", () => {
     for (const phone of [false, true]) {
       const band = built(BAND, phone), { position, color } = band, where = phone ? "on a phone" : "on a desktop";
-      const [base] = of(band, STONE), steps = of(band, PALE_STONE).sort((p, q) => q.high - p.high), cream = of(band, CREAM), posts = cream.filter((piece) => tall(piece) > 2.5), rails = cream.filter((piece) => tall(piece) < 1 && piece.high < 2);
+      const [base] = of(band, STONE), steps = of(band, PALE_STONE).sort((p, q) => q.high - p.high), cream = of(band, CREAM), posts = cream.filter((piece) => piece.low > 0 && tall(piece) > 2.5), rails = cream.filter((piece) => tall(piece) < 1 && piece.high < 2);
       const from = (i: number) => Math.hypot(position.getX(i), position.getZ(i)), round = (piece: Piece) => { const [x, , z] = midst(piece); return ((Math.atan2(x, z) / (2 * Math.PI)) * 8 + 8) % 8; };
-      // The plinth and the deck on it are one piece, from the stand's depth under the ground to the floor, 0.8 m up as the plain floor
-      // was: the plinth is stone, as broad as the plain floor, 4 m to its corners, and the deck timber, from 0.45 m up.
-      expect([base.low, base.high], where).toEqual([expect.closeTo(-SUNK[BAND], 5), expect.closeTo(0.8, 5)]);
+      // The level deck rests on a shallow stone apron and four piers, directly under alternate roof posts.
+      expect([base.low, base.high], where).toEqual([expect.closeTo(0.03, 5), expect.closeTo(0.8, 5)]);
+      const piers = cream.filter((piece) => piece.low < 0);
+      expect(piers.map(round).map(Math.round).sort(), where).toEqual([1, 3, 5, 7]);
+      for (const pier of piers) {
+        const [x, , z] = midst(pier);
+        expect(pier.high, where).toBeGreaterThan(base.low);
+        expect(Math.hypot(x, z), where).toBeCloseTo(3.55, 2);
+      }
       const deck = base.corners.filter((i) => isTone(color, i, TIMBER)), plinth = base.corners.filter((i) => isTone(color, i, STONE));
       expect(Math.min(...deck.map((i) => position.getY(i))), where).toBeCloseTo(Math.max(...plinth.map((i) => position.getY(i))), 5);
       expect(Math.max(...plinth.map((i) => position.getY(i))), where).toBeCloseTo(0.45, 5);
       expect([Math.max(...plinth.map(from)), Math.max(...deck.map(from))], where).toEqual([expect.closeTo(4, 5), expect.closeTo(3.88, 5)]);
-      // The steps: two, of stone, each a third of the floor's height over the one under it, going down as far as the plinth
-      // but a centimetre, so that their feet and the plinth's are not in one plane where they lap.
+      // The steps: two, of stone, each a third of the floor's height over the one under it, going down as far as the
+      // piers but a centimetre, so their downhill faces reach the ground.
       // The upper lies against the plinth's side and the lower against the upper, on the side that looks to the walker's
       // right: steps round the back, or off the plinth, lead nowhere.
       expect(steps.map((step) => [step.low, step.high]), where).toEqual([[expect.closeTo(0.01 - SUNK[BAND], 5), expect.closeTo(1.6 / 3, 5)], [expect.closeTo(0.01 - SUNK[BAND], 5), expect.closeTo(0.8 / 3, 5)]]);
@@ -3256,17 +3333,20 @@ describe("the road sign, the trestle, the kite, the lantern pier and the bandsta
       expect(roofs, where).toHaveLength(1);
       const [roof] = roofs;
       expect([roof.low, roof.high], where).toEqual([expect.closeTo(3.64, 5), expect.closeTo(5.44, 5)]);
-      expect(roof.corners.length / 3, where).toBe(32 + 3 * 16 + 16);
+      expect(roof.corners.length / 3, where).toBe(56 + 3 * 16 + 16);
       // Its eave is the plain roof's, corner for corner, 4.6 m out and 3.8 m up, and from there every ring is narrower than the
       // one under it.
       const rings = [...new Map(roof.corners.map((i) => [position.getY(i).toFixed(3), [position.getY(i), from(i)]])).values()].sort((p, q) => p[0] - q[0]);
       const widest = (y: number) => Math.max(...roof.corners.filter((i) => Math.abs(position.getY(i) - y) < 1e-4).map(from));
       expect(widest(3.8), where).toBeCloseTo(4.6, 5);
-      expect(rings.map(([y]) => Math.round(y * 100) / 100), where).toEqual([3.64, 3.8, 4.4, 4.9, 5.28, 5.44]);
-      for (let k = 2; k < rings.length; k++) expect(widest(rings[k][0]), where).toBeLessThanOrEqual(widest(rings[k - 1][0]));
-      // The soffit closes the roof from under: it has faces that look down, out to the eave. And the posts' heads are in it.
+      expect(rings.map(([y]) => Math.round(y * 100) / 100), where).toEqual([3.64, 3.8, 4.4, 4.9, 5.18, 5.28, 5.36, 5.44]);
+      const outer = [3.8, 4.4, 4.9, 5.28, 5.44];
+      for (let k = 1; k < outer.length; k++) expect(widest(outer[k]), where).toBeLessThanOrEqual(widest(outer[k - 1]));
+      // The posts meet a ledge under the eave. Inward of that ledge the vaulted ceiling rises to the cupola.
       const down = roof.corners.filter((i) => Math.abs(position.getY(i) - 3.64) < 1e-4);
-      expect(Math.min(...down.map(from)), where).toBeLessThan(1e-6);
+      expect(Math.min(...down.map(from)), where).toBeCloseTo(3.2, 5);
+      const centre = roof.corners.filter((i) => from(i) < 1e-6);
+      expect(Math.min(...centre.map((i) => position.getY(i))), where).toBeCloseTo(5.36, 5);
       expect(Math.max(...down.map(from)), where).toBeCloseTo(4.6, 5);
       // The cupola's cap sits on the drum and overhangs it, with an edge of its own, and the brass ball sits in its tip,
       // under the plain roof's point.
@@ -3275,5 +3355,1479 @@ describe("the road sign, the trestle, the kite, the lantern pier and the bandsta
       expect(Math.max(...cap.corners.map(from)), where).toBeGreaterThan(widest(5.44) + 0.2);
       expect(ball.low < cap.high && ball.high > cap.high + 0.05 && ball.high <= 5.8, where).toBe(true);
     }
+  });
+});
+
+describe("the lighthouse, the eyes on stalks, the lotus bowl, the banner of begonias and the terrapin", () => {
+  // The five, by a title of each, and how far under its own ground each one's feet go.
+  const LIGHT = "Turn On Your Lovelight", EYES = "Eyes Of The World", MIRACLE = "I Need A Miracle", BANNER = "Scarlet Begonias", TERRAPIN = "Terrapin Station";
+  const FIVE = [LIGHT, EYES, MIRACLE, BANNER, TERRAPIN];
+  const SUNK: Record<string, number> = { [LIGHT]: LIGHT_SUNK, [EYES]: COMMON_SUNK, [MIRACLE]: COMMON_SUNK, [BANNER]: COMMON_SUNK, [TERRAPIN]: TERRAPIN_SUNK };
+  // The plain shapes they replace, as main built them, the same on both tiers, each part [geometry, x, y, z]. The terrapin's
+  // dome was a half ball drawn out along the path and pressed down.
+  const PLAIN: Record<string, (phone: boolean) => [unknown, number, number, number, number?][]> = {
+    [LIGHT]: () => [[new THREE.CylinderGeometry(1.2, 1.6, 10, 8), 0, 5, 0], [new THREE.BoxGeometry(1, 1, 1), 0, 10.6, 0]],
+    [EYES]: () => [-0.9, 0.9].flatMap((x): [unknown, number, number, number][] => [[new THREE.CylinderGeometry(0.12, 0.12, 3.2, 6), x, 1.6, 0], [new THREE.SphereGeometry(0.45, 8, 6), x, 3.5, 0]]),
+    [MIRACLE]: () => [[new THREE.SphereGeometry(1, 8, 6), 0, 4, 0]],
+    [BANNER]: () => [[new THREE.CylinderGeometry(0.12, 0.12, 6.5, 6), -1.1, 3.25, 0], [new THREE.BoxGeometry(2, 3, 0.06), 0, 4.6, 0]],
+    [TERRAPIN]: () => [
+      ...[-1.1, 1.1].flatMap((x) => [-1.2, 1.2].map((z): [unknown, number, number, number] => [new THREE.BoxGeometry(0.6, 0.7, 0.6), x, 0.35, z])),
+      [new THREE.BoxGeometry(2.8, 0.6, 3.2), 0, 1, 0],
+      [new THREE.SphereGeometry(1.5, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.7, 1.1), 0, 1.3, 0],
+      [new THREE.SphereGeometry(0.45, 8, 6), 0, 1, 2],
+    ],
+  };
+  // None may stand over its plain shape's top.
+  const OVER: Record<string, number> = Object.fromEntries(FIVE.map((title) => [title, 0]));
+  const batch = batchOf(FIVE, PLAIN, OVER), { plain, built, tiers, along, about } = batch;
+  // The rule of the builders' table that takes a title: a song is one of the five's where its rule is one of theirs.
+  const rules = builders(false).table, ruleOf = (title: string) => rules.find(([re]) => re.test(title));
+  // A piece's breadth across the path, its depth along it and its height; its middle; whether two pieces' boxes meet or
+  // lap; and some corners of a mesh as a mesh of their own.
+  const wide = (piece: Piece) => piece.x1 - piece.x0, deep = (piece: Piece) => piece.z1 - piece.z0, tall = (piece: Piece) => piece.high - piece.low;
+  const midst = (piece: Piece) => [(piece.x0 + piece.x1) / 2, (piece.low + piece.high) / 2, (piece.z0 + piece.z1) / 2];
+  const meet = (p: Piece, q: Piece, slack = 1e-4) => p.x0 <= q.x1 + slack && q.x0 <= p.x1 + slack && p.low <= q.high + slack && q.low <= p.high + slack && p.z0 <= q.z1 + slack && q.z0 <= p.z1 + slack;
+  const only = (position: Corners, corners: number[]): Corners => ({ count: corners.length, getX: (i) => position.getX(corners[i]), getY: (i) => position.getY(corners[i]), getZ: (i) => position.getZ(corners[i]) });
+  // The pieces that have a tone on them anywhere: a painted piece is of more than one.
+  const having = ({ color, pieces }: Built, hex: number) => pieces.filter((piece) => piece.corners.some((i) => isTone(color, i, hex)));
+  // How much a piece's faces look each way, each by its area: of a closed piece nothing, and of one that is open at its foot,
+  // the way the missing foot would not look. And a closed piece's volume, which is over nought when its faces look outward.
+  const looks = (position: Corners, piece: Piece) => {
+    const sum = new THREE.Vector3();
+    let volume = 0;
+    for (let n = 0; n < piece.corners.length; n += 3) {
+      face(position, piece.corners, n);
+      sum.add(b.clone().sub(a).cross(c.clone().sub(a)).multiplyScalar(0.5));
+      volume += a.dot(b.clone().cross(c)) / 6;
+    }
+    return { sum, volume };
+  };
+  // A lit part as the tests read it, and each light as main has it but for where it stands, and the eighth of a turn the
+  // eyes' balls are given: the shapes it is made of, where its mesh stands, its colour, its glow's colour and strength, and
+  // how main.js moves it.
+  type Lit = { position: { x: number; y: number; z: number }; rotation: { x: number; y: number; z: number }; scale: { x: number; y: number; z: number }; material: { isMeshLambertMaterial?: boolean; color: { getHex(): number }; emissive: { getHex(): number }; emissiveIntensity: number }; geometry: { attributes: { position: { array: Float32Array } }; index: { array: ArrayLike<number> } } };
+  const EYE = { out: 0.68, at: 3.4, r: 0.45 }, LAMP = 9.5, AMBER = [0xe8b04b, 0xe8b04b, 0.6];
+  const eyeball = (x: number) => new THREE.SphereGeometry(EYE.r, 8, 6).rotateY(Math.PI / 8).translate(x, EYE.at, 0);
+  const LIGHTS: Record<string, { shapes: () => Lit["geometry"][]; at: number[]; glow: number[]; kind: string | null }> = {
+    [LIGHT]: { shapes: () => [new THREE.BoxGeometry(1, 1, 1)], at: [0, LAMP, 0], glow: AMBER, kind: "spin" },
+    [EYES]: { shapes: () => [eyeball(-EYE.out), eyeball(EYE.out)], at: [0, 0, 0], glow: AMBER, kind: null },
+    [MIRACLE]: { shapes: () => [new THREE.SphereGeometry(1, 8, 6)], at: [0, 4, 0], glow: [0xffffff, 0xffffff, 0.9], kind: "bob" },
+  };
+  const litOf = ({ parts, still }: Built) => parts.find((part) => part !== still) as unknown as Lit;
+  // An eight-sided footing's foot: how far out each corner of it is, and the eighths of a turn its corners stand at, each
+  // once. (Its foot has a corner at its middle too, which is no corner of its outline.)
+  const eightSided = (position: Corners, footing: Piece, sunk: number) => {
+    const ring = footRing(position, footing.corners, -sunk).filter(([x, z]) => Math.hypot(x, z) > 1e-6), eighth = ([x, z]: number[]) => Math.atan2(x, z) / (Math.PI / 4);
+    return { out: ring.map(([x, z]) => Math.hypot(x, z)), eighths: [...new Set(ring.map((corner) => (Math.round(eighth(corner)) + 8) % 8))].sort((p, q) => p - q), askew: Math.max(...ring.map((corner) => Math.abs(eighth(corner) - Math.round(eighth(corner))))) };
+  };
+
+  it("are each one still mesh, and the lamp, the two eyes and the miracle main's own lights besides, which alone glow", () => {
+    tiers((b, title, phone, where) => {
+      const { parts, moving, still } = b, mains = LIGHTS[title];
+      // One mesh in the path's one draw call. A second still mesh, or a part that wore another material, would cost a call.
+      expect(parts, where).toHaveLength(mains ? 2 : 1);
+      expect(parts.every((part) => part.isMesh), where).toBe(true);
+      expect(still.material.emissive.getHex(), where).toBe(0);
+      if (!mains) { expect(moving, where).toHaveLength(0); return; }
+      // The light is main's, bit for bit: the lamp a box of a metre, the miracle a ball of 8 by 6 faces and a metre, each
+      // eye a ball of 8 by 6 faces and 0.45 m; in main's colour, glowing as main's does; and moved as main moves it, the
+      // lamp turning, the miracle rising and falling about 4 m up, the eyes not at all. The light show was counted with
+      // these: a larger lamp, a brighter ball or a light that moved another way would change it. The two eyes are one mesh,
+      // one draw call where main spent two: left as two, the landmark would have three parts.
+      const light = litOf(b), shapes = mains.shapes();
+      expect(moving, where).toEqual(mains.kind ? [{ obj: light, kind: mains.kind }] : []);
+      expect(light.material.isMeshLambertMaterial, where).toBe(true);
+      expect([light.material.color.getHex(), light.material.emissive.getHex(), light.material.emissiveIntensity], where).toEqual(mains.glow);
+      expect([light.position.x, light.position.y, light.position.z, light.scale.x, light.scale.y, light.scale.z, light.rotation.x, light.rotation.y, light.rotation.z], where).toEqual([...mains.at, 1, 1, 1, 0, 0, 0]);
+      expect([...light.geometry.attributes.position.array], where).toEqual(shapes.flatMap((shape) => [...shape.attributes.position.array]));
+      let before = 0;
+      const faces = shapes.flatMap((shape) => { const own = Array.from(shape.index.array, (i) => i + before); before += shape.attributes.position.array.length / 3; return own; });
+      expect(Array.from(light.geometry.index.array), where).toEqual(faces);
+    });
+    // The miracle's light is 4 m up because main.js sets it there each frame, and 2.5 m up at its underside at its lowest.
+    expect(LIGHTS[MIRACLE].at[1] - 0.5 - 1).toBe(2.5);
+  });
+
+  it("builds Smokestack Lightning, Lazy Lightnin' and every map's spelling of Love Light as Lovelight is built, corner for corner", () => {
+    for (const phone of [false, true]) for (const title of ["Smokestack Lightning", "Lazy Lightnin'", "Turn on Your Love Light", "Turn On Your Love Light", "Turn on Your Lovelight"]) {
+      expect(ruleOf(title), title).toBe(ruleOf(LIGHT));
+      const { parts } = landmark(title, phone), { position } = built(LIGHT, phone);
+      expect(parts, title).toHaveLength(2);
+      const same = (parts.find((part) => part.material.emissive.getHex() === 0) as Part).geometry.attributes.position;
+      expect(same.count, title).toBe(position.count);
+      for (let i = 0; i < position.count; i++) if (cornerKey(same, i) !== cornerKey(position, i)) expect.fail(`${title}${phone ? " on a phone" : ""}: corner ${i} is not Lovelight's`);
+    }
+  });
+
+  it("keep inside the outline of the plain shapes they replace, seen from above, and under their tops, on a desktop and on a phone; and the lighthouse, the lotus bowl and the banner have main's outline itself", () => {
+    // The plain shapes are main's: how far each reached from its middle, seen from above, and how high it stood.
+    const WAS: Record<string, [number, number]> = { [LIGHT]: [1.6, 11.1], [EYES]: [1.35, 3.95], [MIRACLE]: [1, 5], [BANNER]: [1.2054, 6.5], [TERRAPIN]: [2.45, 2.35] };
+    for (const phone of [false, true]) for (const title of FIVE) {
+      const { corners, top } = plain(title, phone);
+      expect(Math.max(...corners.map(([x, , z]) => Math.hypot(x, z))), title).toBeCloseTo(WAS[title][0], 3);
+      expect(top, title).toBeCloseTo(WAS[title][1], 3);
+    }
+    keepsInside(batch);
+    // Three of them reach main's outline all round, to within 0.14 mm of it at the most, so nothing that reads an outline (where a
+    // landmark stands, where the trees keep off it, how far back its near still stands) has changed for them: an outline
+    // inside another that covers as much ground is that other. The eyes stand nearer each other than main's and the
+    // terrapin's head is not where main's was, so those two cover less.
+    const ground = (outline: number[][]) => Math.abs(outline.reduce((sum, [x, z], i) => { const [nx, nz] = outline[(i + 1) % outline.length]; return sum + x * nz - nx * z; }, 0)) / 2;
+    tiers(({ outline }, title, phone, where) => {
+      const share = ground(outline) / ground(plain(title, phone).outline);
+      if (title === EYES || title === TERRAPIN) expect(share > 0.75 && share < 0.95, `${where}: ${share} of its plain shape's ground`).toBe(true);
+      else expect(share > 0.998 && share < 1 + 1e-9, `${where}: ${share} of its plain shape's ground`).toBe(true);
+    });
+  });
+
+  it("hold the walker's view: seen from where its near still stands, the lighthouse, the banner and the terrapin cover most of their plain shapes' silhouettes, the miracle all of its, and the two eyes are larger than the plain two", () => {
+    // What each covers of its plain shape's silhouette, at the least, on a desktop and on a phone, from where ?pose=near-K
+    // stands, 14 m back; and the least its own silhouette may be of the plain one's. The lighthouse's tower is slimmer than
+    // the plain one, which was 2.4 m thick at its very top, and a phone's has eight sides; the banner's foot is cut to
+    // tongues, where the plain board's was square; the terrapin's shell is round where the plain slab was square, and its
+    // legs are under it, where the plain ones stood at the slab's corners. The miracle's light is the whole plain shape, and
+    // all that is under it is more. The eyes stand nearer each other than the plain balls did and a tenth of a metre lower,
+    // so they cover under half of where those were, and with their stalks, cups and lids are a fifth larger. A shape that
+    // kept inside its outline by shrinking, or stood elsewhere in it, would cover less.
+    const LEAST: Record<string, [number, number]> = { [LIGHT]: [0.83, 0.8], [EYES]: [0.42, 0.4], [MIRACLE]: [1, 1], [BANNER]: [0.86, 0.85], [TERRAPIN]: [0.7, 0.69] };
+    const SIZE: Record<string, [number, number]> = { [LIGHT]: [0.85, 0.82], [EYES]: [1.2, 1.2], [MIRACLE]: [2, 2], [BANNER]: [0.89, 0.88], [TERRAPIN]: [0.77, 0.75] };
+    // The plain shapes are what main's stills showed: the tower over 30 square metres of the view, the two eyes under 3.
+    expect(areaOf(silhouette(plain(LIGHT).corners))).toBeGreaterThan(30);
+    expect(areaOf(silhouette(plain(EYES).corners))).toBeLessThan(3);
+    tiers(({ corners }, title, phone, where) => {
+      const was = silhouette(plain(title, phone).corners), now = silhouette(corners), covers = sharedBy(was, now) / areaOf(was), size = areaOf(now) / areaOf(was);
+      if (covers < LEAST[title][phone ? 1 : 0] - 1e-9 || size < SIZE[title][phone ? 1 : 0]) expect.fail(`${where}: covers ${covers} of the plain shape's silhouette and is ${size} of its size`);
+    });
+  });
+
+  it("stand at their songs' points in the show that has three of them, and in no show further from a song's point than the plain shape would stand", () => {
+    // 1993-12-10 (no second set told) has Scarlet Begonias, Terrapin Station and I Need A Miracle, and each stands on its
+    // song's point, on a desktop and on a phone.
+    const tracks = tracksOf("1993-12-10"), landmarkU = layout(tracks, null, path), songs = [8, 11, 14];
+    expect(tracks.map((_, i) => i).filter((i) => FIVE.some((title) => ruleOf(title) === ruleOf(tracks[i].title)))).toEqual(songs);
+    expect(songs.map((i) => FIVE.find((title) => ruleOf(title) === ruleOf(tracks[i].title)))).toEqual([BANNER, TERRAPIN, MIRACLE]);
+    for (const phone of [false, true]) {
+      const stood = placeLandmarks(new THREE.Scene(), path, tracks, true, makeBuilders(phone), landmarkU, line) as { position: { x: number; z: number } }[];
+      for (const i of songs) {
+        const at = path.at(landmarkU[i]);
+        expect(Math.hypot(stood[i].position.x - at.x, stood[i].position.z - at.z), `song ${i}, "${tracks[i].title}"${phone ? " on a phone" : ""}`).toBeCloseTo(0, 3);
+      }
+    }
+    // And in every show there is a map of, each song of the five's: its landmark stands no further from the song's point
+    // than its plain shape would stand there, by its outline, which is all that standClear reads. Nothing here is pinned
+    // to a show: a map added tomorrow is held to the same, against the plain shape stood at its own song's point. Main's
+    // lighthouse stands 3 m off its point in one show and the terrapin 1.25 m in another, and these stand as far there.
+    let found = 0, off = 0;
+    for (const { show, tracks: songsOf } of shows) {
+      const u = layout(songsOf, null, path);
+      songsOf.forEach((track, i) => {
+        const title = FIVE.find((one) => ruleOf(one) === ruleOf(track.title));
+        if (!title) return;
+        found += 1;
+        for (const phone of [false, true]) {
+          const now: number = standAt(u[i], built(title, phone).outline).off, was: number = standAt(u[i], plain(title, phone).outline).off;
+          if (now > was + 0.001) expect.fail(`${show}, song ${i}, "${track.title}"${phone ? " on a phone" : ""}: ${now} m from its song's point, where the plain shape stands ${was} m`);
+          if (now > 0.001) off += 1;
+        }
+      });
+    }
+    // The sweep found songs to stand, and some of them off their points: it is not a sweep of nothing.
+    expect(found).toBeGreaterThan(30);
+    expect(off).toBeGreaterThan(0);
+  });
+
+  // This test stands the five's outlines at every second metre of the path: it has 20 s, not the usual 5.
+  it("go into the ground as far as it can fall away under them: a footing, a stalk, a pole and a leg each goes on down to its landmark's depth, and no foot shows on any slope of the path", { timeout: 20000 }, () => {
+    // How much deeper than the ground falls under it a broad landmark's foot may go: a hand, under 0.6 m.
+    const HAND = 0.6;
+    // What stands in the ground, of each, by its tone, and how many: the lighthouse's footing, the eyes' two stalks, the
+    // bowl's footing, the banner's pole, and the terrapin's four legs. A leg's foot is cut square to its lean, so its
+    // corners are within 7 cm of its depth: that is how far `aslant` a foot's corners may be.
+    const FOOTED: Record<string, { tone: number; count: number; aslant: number }> = {
+      [LIGHT]: { tone: STONE, count: 1, aslant: 0 }, [EYES]: { tone: TIMBER, count: 2, aslant: 0 }, [MIRACLE]: { tone: STONE, count: 1, aslant: 0 },
+      [BANNER]: { tone: TIMBER, count: 1, aslant: 0 }, [TERRAPIN]: { tone: HIDE, count: 4, aslant: 0.07 },
+    };
+    tiers((b, title, phone, where) => {
+      const { tone, count, aslant } = FOOTED[title], feet = of(b, tone).filter((piece) => piece.low < -1);
+      expect(feet, where).toHaveLength(count);
+      // Each goes down to its landmark's depth: none ends between the ground and that depth, where a slope's lower side
+      // would show daylight under it.
+      for (const piece of feet) expect(Math.abs(piece.low + SUNK[title]), where).toBeLessThan(aslant + 0.001);
+      // Nothing else comes down to the ground's level but the terrapin's four feet, which lie on it as a loose stone does,
+      // each against its leg; its claws are just over it.
+      const grounded = b.pieces.filter((piece) => piece.low < 0.01 && !feet.includes(piece));
+      expect(grounded.map((piece) => isTone(b.color, piece.corners[0], PAD)), where).toEqual(title === TERRAPIN ? [true, true, true, true] : []);
+      for (const pad of grounded) expect(pad.low > -0.1 && feet.some((leg) => meet(leg, pad)), where).toBe(true);
+      // And that depth is enough anywhere on the path, under every corner of a foot, and no deeper than the slope asks
+      // (shallowestFoot).
+      const corners = feet.flatMap((piece) => piece.corners), { covers } = shallowestFoot(along(title, phone), b.position, corners, SUNK[title], where, 4, aslant);
+      // The eyes, the bowl and the banner go to the depth every slim landmark goes to. The lighthouse and the terrapin are
+      // broad, and each has a depth of its own, which is how far the ground falls under a corner of its foot anywhere on
+      // the path, and a hand more; its builder's comment says how far that is. The rule is held here and not the figure:
+      // at every quarter metre within 2 m of the eight places where the sweep above found a foot covered least, every
+      // corner of a foot is covered still (shallowestFoot), and by under a hand. So a footing sunk no further than the
+      // slim ones' fails here as one a metre deeper than its slope asks does.
+      if (SUNK[title] === COMMON_SUNK) return;
+      const worst = covers.map((cover, k) => [cover, k * SWEEP]).sort((p, q) => p[0] - q[0]).slice(0, 8).map(([, place]) => place);
+      const { shallowest } = shallowestFoot(about(title, phone, worst, 0.25), b.position, corners, SUNK[title], where, 4, aslant);
+      expect(shallowest, where).toBeLessThan(HAND);
+    });
+    // Two of the five are sunk so: the lighthouse and the terrapin.
+    expect(FIVE.filter((title) => SUNK[title] !== COMMON_SUNK)).toEqual([LIGHT, TERRAPIN]);
+  });
+
+  it("build the same on every visit, corner for corner and colour for colour", () => {
+    buildsTheSame(batch);
+  });
+
+  it("cost what they are said to: at most 2,000 triangles each on a desktop and 1,300 on a phone, a phone's fewer than a desktop's, and under 4,700 and 3,300 between them", () => {
+    // Each one's triangles on a desktop and on a phone, with its light's: the lamp's 12, the two eyes' 160, the miracle's 80.
+    const COST: Record<string, [number, number]> = { [LIGHT]: [940, 700], [EYES]: [864, 704], [MIRACLE]: [892, 536], [BANNER]: [958, 642], [TERRAPIN]: [1006, 654] };
+    for (const title of FIVE) {
+      const [desktop, phone] = COST[title];
+      expect([triangles(built(title).parts), triangles(built(title, true).parts)], title).toEqual([desktop, phone]);
+      expect(desktop <= 2000 && phone <= 1300 && phone < desktop && phone > 100, title).toBe(true);
+    }
+    expect(FIVE.reduce((sum, title) => sum + COST[title][0], 0)).toBeLessThan(4700);
+    expect(FIVE.reduce((sum, title) => sum + COST[title][1], 0)).toBeLessThan(3300);
+  });
+
+  it("draws no post, rail, stalk or pole thinner than 13 cm, two pixels of a desktop's frame from 50 m: the gallery's stanchions and rail, the lantern's posts, the eyes' stalks, the banner's pole and its yard", () => {
+    // An upright's least breadth across the path and along it, at every 5 cm of its height over its landmark's ground, up to
+    // its top or to a height given: the renderer does not smooth an edge, so a part thinner than a pixel breaks into specks
+    // that come and go as the eye moves.
+    const least = (position: Corners, piece: Piece, top = piece.high) => {
+      let narrowest = Infinity;
+      for (let y = 0.025; y < top; y += 0.05) {
+        const across = sliced(position, piece, y), along = sliced(position, piece, y, "z");
+        if (across && along) narrowest = Math.min(narrowest, across.x1 - across.x0, along.x1 - along.x0);
+      }
+      return narrowest;
+    };
+    for (const phone of [false, true]) {
+      const where = phone ? "on a phone" : "on a desktop", posts = phone ? 6 : 8;
+      const light = built(LIGHT, phone), eyes = built(EYES, phone), banner = built(BANNER, phone);
+      // The lighthouse: a stanchion at each place round it, the lantern's six posts, and the gallery's rail, which lies level.
+      const uprights = of(light, IRON).filter((piece) => wide(piece) < 0.3 && deep(piece) < 0.3 && tall(piece) > 0.5);
+      const [rail] = of(light, IRON).filter((piece) => wide(piece) > 2.5 && piece.low > 8.5 && piece.high < 8.9);
+      expect(uprights, where).toHaveLength(posts + 6);
+      for (const upright of uprights) expect(least(light.position, upright), where).toBeGreaterThanOrEqual(0.13 - 1e-6);
+      expect(tall(rail), where).toBeGreaterThanOrEqual(0.13);
+      // The eyes' two stalks, from the ground to their cups, and the banner's pole to the foot of its brass head, which is
+      // turned to a point as main's was not, and is no pole.
+      const stalks = of(eyes, TIMBER), [pole] = of(banner, TIMBER), [yard] = of(banner, DARK_TIMBER);
+      expect(stalks, where).toHaveLength(2);
+      for (const stalk of stalks) expect(least(eyes.position, stalk), where).toBeGreaterThanOrEqual(0.13 - 1e-6);
+      expect(least(banner.position, pole, 6.26), where).toBeGreaterThanOrEqual(0.13 - 1e-6);
+      // The yard lies level, so it is its height that the walker sees: as deep as the cloth lets it be, and 13 cm tall.
+      expect(tall(yard), where).toBeGreaterThanOrEqual(0.13 - 1e-6);
+    }
+  });
+
+  it("closes each shape that is made corner by corner, with its faces outward: the eyes' lids, the bowl, the shell under the terrapin's plates, and each plate but for its foot, which is in the shell", () => {
+    for (const phone of [false, true]) {
+      const where = phone ? " on a phone" : "";
+      // A lid, the bowl and the shell are each turned from a profile that begins and ends on the upright, so each is closed:
+      // every edge is used once each way. A profile drawn the wrong way round gives a shape whose faces look inward, which
+      // is seen from inside only: its volume comes out under nought.
+      const eyes = built(EYES, phone), bowl = built(MIRACLE, phone), terrapin = built(TERRAPIN, phone);
+      const closed: [string, Built, Piece[], number][] = [["a lid", eyes, of(eyes, DARK_TIMBER), 2], ["the bowl", bowl, having(bowl, BOWL_PALE), 1], ["the shell", terrapin, having(terrapin, SEAM), 1]];
+      for (const [name, b, pieces, count] of closed) {
+        expect(pieces, name + where).toHaveLength(count);
+        for (const piece of pieces) {
+          expect(openEdges(only(b.position, piece.corners), true), name + where).toEqual([]);
+          expect(looks(b.position, piece).volume, name + where).toBeGreaterThan(0.01);
+        }
+      }
+      // A plate is open at its foot, which is inside the shell: so what its faces look, taken together, is the way its
+      // missing foot does not, out from the shell's middle. A plate wound the wrong way round would look in, and show the
+      // dark shell through it.
+      const [shell] = having(terrapin, SEAM), middle = new THREE.Vector3(...midst(shell)), plates = SCUTES.flatMap((hex) => of(terrapin, hex));
+      expect(plates, where).toHaveLength(1 + 3 * (phone ? 8 : 12));
+      for (const plate of plates) {
+        const { sum } = looks(terrapin.position, plate), out = new THREE.Vector3(...midst(plate)).sub(middle).normalize();
+        expect(sum.length(), where).toBeGreaterThan(0.01);
+        expect(sum.normalize().dot(out), where).toBeGreaterThan(0.5);
+      }
+    }
+  });
+
+  it("builds the lighthouse whole: a footing as broad as the plain tower, a tower in seven hoops with a door and windows toward the walker, a gallery with a rail, and a lantern room whose posts stand clear of main's lamp under a roof", () => {
+    for (const phone of [false, true]) {
+      const light = built(LIGHT, phone), { position, color } = light, where = phone ? "on a phone" : "on a desktop", posts = phone ? 6 : 8;
+      const from = (i: number) => Math.hypot(position.getX(i), position.getZ(i));
+      // The footing is main's tower's own foot: eight corners, 1.6 m out, and it stands half a metre over the ground.
+      const [footing] = of(light, STONE), foot = eightSided(position, footing, LIGHT_SUNK);
+      expect([foot.eighths, foot.askew < 1e-6], where).toEqual([[0, 1, 2, 3, 4, 5, 6, 7], true]);
+      for (const out of foot.out) expect(out, where).toBeCloseTo(1.6, 5);
+      expect(footing.high, where).toBeCloseTo(0.5, 5);
+      // The tower: one piece, from the step to the gallery, narrower as it rises, and painted in seven hoops, white and
+      // red turn about, the first and the last white. A hoop is its own faces: both faces of a side are in one hoop.
+      const [tower] = having(light, SCARLET), hoops: number[][] = Array.from({ length: 7 }, () => [0, 0]);
+      expect(having(light, SCARLET), where).toHaveLength(1);
+      expect([tower.low, tower.high], where).toEqual([expect.closeTo(0.74, 5), expect.closeTo(7.86, 5)]);
+      for (let n = 0; n < tower.corners.length; n += 3) {
+        const ys = [0, 1, 2].map((k) => position.getY(tower.corners[n + k]));
+        // The tower's two ends are not hoops.
+        if (Math.max(...ys) - Math.min(...ys) < 1e-6) continue;
+        const hoop = Math.floor(((ys[0] + ys[1] + ys[2]) / 3 - tower.low) / (tall(tower) / 7));
+        hoops[hoop][isTone(color, tower.corners[n], SCARLET) ? 1 : isTone(color, tower.corners[n], SNOW) ? 0 : 2] += 1;
+      }
+      expect(hoops, where).toEqual(Array.from({ length: 7 }, (_, k) => (k % 2 ? [0, phone ? 16 : 24] : [phone ? 16 : 24, 0])));
+      expect(sliced(position, tower, 1)!.x1, where).toBeGreaterThan(sliced(position, tower, 7.5)!.x1 + 0.25);
+      // The door is on the walker's side, from the tower's foot up, dark in a pale surround, and each is proud of what is
+      // behind it: the surround of the wall at its foot, and the door of the surround. The windows the same, over the door.
+      const wallAt = (y: number) => -sliced(position, tower, y, "z")!.x0, panes = of(light, PIER_NICHE).sort((p, q) => p.low - q.low), [door] = of(light, DARK_TIMBER);
+      expect(of(light, DARK_TIMBER), where).toHaveLength(1);
+      expect(panes, where).toHaveLength(phone ? 1 : 2);
+      const surrounds = of(light, PALE_STONE).filter((piece) => wide(piece) < 1 && piece.z1 < 0);
+      expect(surrounds, where).toHaveLength(1 + panes.length);
+      expect([door.low, tall(door) > 1.4, door.z1 < 0], where).toEqual([expect.closeTo(0.745, 5), true, true]);
+      for (const leaf of [door, ...panes]) {
+        const [surround] = surrounds.filter((piece) => meet(piece, leaf));
+        expect(surround.x0 < leaf.x0 - 0.05 && surround.x1 > leaf.x1 + 0.05 && surround.high > leaf.high + 0.05 && surround.low <= leaf.low + 0.01 + 1e-6, where).toBe(true);
+        expect(surround.z0 - leaf.z0, where).toBeCloseTo(0.03, 5);
+        expect(-surround.z0 - wallAt(surround.low + 0.01), where).toBeGreaterThan(0.04);
+        // And its back is in the wall at its head, where the wall has drawn in.
+        expect(-surround.z1, where).toBeLessThan(wallAt(surround.high) - 0.05);
+      }
+      // The gallery: a deck broader than the tower's head, a stanchion at each of eight places round it, six on a phone,
+      // none before the walker's line, their feet on the deck and their heads in the rail. Nothing of it is thinner than
+      // 13 cm: the renderer does not smooth an edge, and a thinner rail breaks into specks against the sky.
+      const iron = of(light, IRON), [deck] = iron.filter((piece) => wide(piece) > 2.5 && Math.abs(piece.low - 7.85) < 1e-4), [rail] = iron.filter((piece) => wide(piece) > 2.5 && piece.low > 8.5 && piece.high < 8.9);
+      const stanchions = iron.filter((piece) => Math.abs(piece.low - deck.high) < 1e-4 && wide(piece) < 0.3);
+      expect(wide(deck), where).toBeGreaterThan(2 * sliced(position, tower, 7.8)!.x1 + 0.6);
+      expect(stanchions, where).toHaveLength(posts);
+      // The deck's own outline: a stanchion stands on it whole, no corner of its foot over the deck's edge.
+      const edge = hull(deck.corners.map((i) => [position.getX(i), position.getZ(i)]));
+      for (const stanchion of stanchions) {
+        expect(Math.max(...stanchion.corners.map((i) => outside(edge, position.getX(i), position.getZ(i)))), where).toBeLessThan(-0.005);
+        expect(stanchion.high > rail.low + 0.02 && stanchion.high < rail.high, where).toBe(true);
+        expect(Math.min(wide(stanchion), deep(stanchion)), where).toBeGreaterThanOrEqual(0.13 - 1e-6);
+        expect(Math.abs(midst(stanchion)[0]), where).toBeGreaterThan(0.3);
+      }
+      expect(tall(rail), where).toBeGreaterThanOrEqual(0.13);
+      // The lantern room: a low wall, a pedestal in it, six posts from the wall to the roof's plate, and the roof. The lamp is
+      // main's box, a metre each way, which turns: its corners go round 0.707 m out. It stands on the pedestal and ends under
+      // the plate, and every post stands 10 cm or more outside its turning, so it turns clear of them; and no post stands
+      // before its middle as the walker sees it, where one would cut the light in two.
+      const lamp = litOf(light), turning = Math.hypot(0.5, 0.5);
+      const [sill] = iron.filter((piece) => Math.abs(piece.high - 9) < 1e-4), [plate] = iron.filter((piece) => piece.low > lamp.position.y + 0.5 && wide(piece) > 1.5 && tall(piece) < 0.2);
+      const bars = iron.filter((piece) => piece.low < sill.high && piece.high > plate.low && wide(piece) < 0.3);
+      expect(bars, where).toHaveLength(6);
+      // From the path, a line up at 30 degrees past the room wall's top meets the lamp's near face over its foot, and the
+      // pedestal is narrower than the lamp: so the lamp shows whole over them, where #196's showed 62 % of main's from its near
+      // still, its foot hidden behind a sill broader than it.
+      const [room] = of(light, SNOW).filter((piece) => piece.low > 7.8);
+      expect(room.high + (wide(room) / 2 - 0.5) * Math.tan(Math.PI / 6), where).toBeLessThan(sill.high);
+      expect(wide(sill), where).toBeLessThan(1.2);
+      expect([lamp.position.y - 0.5, lamp.position.y + 0.5 < plate.low], where).toEqual([expect.closeTo(sill.high, 5), true]);
+      for (const bar of bars) {
+        expect(Math.min(...bar.corners.map(from)), where).toBeGreaterThan(turning + 0.1);
+        expect(Math.min(wide(bar), deep(bar)), where).toBeGreaterThanOrEqual(0.14 - 1e-6);
+        expect(Math.abs(midst(bar)[0]), where).toBeGreaterThan(0.3);
+      }
+      const turns = bars.map((bar) => Math.atan2(midst(bar)[0], midst(bar)[2])).sort((p, q) => p - q);
+      turns.forEach((turn, k) => expect((turns[(k + 1) % turns.length] - turn + 2 * Math.PI) % (2 * Math.PI), where).toBeCloseTo((2 * Math.PI) / 6, 3));
+      // The roof is over the lamp and broader than it turns, with the brass ball on its point, under the plain tower's top.
+      // From over it, as the walker comes down onto the island at night, a line down at 45 degrees past the roof's edge
+      // meets the lamp's near face within 15 cm of its top: #196's broad roof, low over the lamp, hid half of it so.
+      const [roof] = of(light, DEEP_RED), [ball] = of(light, BRASS);
+      expect(roof.low > lamp.position.y + 0.5 && wide(roof) > 2 * turning + 0.5 && tall(roof) > 0.5, where).toBe(true);
+      expect(roof.low - (wide(roof) / 2 - 0.5), where).toBeGreaterThan(lamp.position.y + 0.5 - 0.15);
+      expect(ball.low < roof.high && ball.high > roof.high + 0.05 && ball.high <= 11.1, where).toBe(true);
+    }
+  });
+
+  it("looks at the walker with the two eyes: each a ball in a cup on a stalk, an iris and a dark pupil let into its face, and a lid over it that ends over the iris", () => {
+    for (const phone of [false, true]) {
+      const eyes = built(EYES, phone), { position } = eyes, where = phone ? "on a phone" : "on a desktop";
+      const balls = litOf(eyes).geometry.attributes.position.array, stalks = of(eyes, TIMBER).sort((p, q) => p.x0 - q.x0), lids = of(eyes, DARK_TIMBER).sort((p, q) => p.x0 - q.x0);
+      const irises = of(eyes, IRIS).sort((p, q) => p.x0 - q.x0), pupils = of(eyes, PUPIL).sort((p, q) => p.x0 - q.x0);
+      expect([stalks.length, lids.length, irises.length, pupils.length, of(eyes, BRASS).length], where).toEqual([2, 2, 2, 2, 4]);
+      [-EYE.out, EYE.out].forEach((x, side) => {
+        const [stalk, lid, iris, pupil] = [stalks[side], lids[side], irises[side], pupils[side]];
+        // This eye's ball: its corners, and how far toward the walker the foremost of them is. The ball is turned an eighth
+        // of a turn from main's, so an edge of it is foremost and not a corner: 0.416 m before its middle, where a corner
+        // would be 0.45 m, at the outline's own edge, and would stand through the pupil as a bright point.
+        const own = Array.from({ length: balls.length / 3 }, (_, i) => [balls[3 * i], balls[3 * i + 1], balls[3 * i + 2]]).filter(([bx]) => Math.sign(bx) === Math.sign(x));
+        const front = Math.min(...own.map(([, , z]) => z));
+        expect(own, where).toHaveLength(balls.length / 6);
+        expect(front, where).toBeCloseTo(-EYE.r * Math.cos(Math.PI / 8), 5);
+        // The stalk goes on down, and widens at its head to a cup whose rim is round the ball's lower half: over the ball's
+        // foot, under its middle, and broader than the ball is there.
+        expect([stalk.low, stalk.high > EYE.at - EYE.r + 0.1, stalk.high < EYE.at - 0.1], where).toEqual([expect.closeTo(-COMMON_SUNK, 5), true, true]);
+        expect(midst(stalk)[0], where).toBeCloseTo(x, 5);
+        const rim = Math.max(...stalk.corners.filter((i) => position.getY(i) > stalk.high - 1e-4).map((i) => Math.hypot(position.getX(i) - x, position.getZ(i))));
+        expect(rim, where).toBeGreaterThan(Math.sqrt(EYE.r ** 2 - (EYE.at - stalk.high) ** 2) + 0.02);
+        // The iris and the pupil are on the ball's middle, on the walker's side: the iris's face is proud of the ball's
+        // foremost edge, the pupil's of the iris's, and the pupil's is still inside the outline's front edge, 0.45 m before
+        // the middle. The pupil is the smaller, and inside the iris all round.
+        for (const disc of [iris, pupil]) expect([midst(disc)[0], midst(disc)[1]], where).toEqual([expect.closeTo(x, 5), expect.closeTo(EYE.at, 5)]);
+        expect(iris.z0 < front - 0.015 && pupil.z0 < iris.z0 - 0.005 && pupil.z0 > -EYE.r, where).toBe(true);
+        expect(wide(pupil) < wide(iris) - 0.1 && wide(iris) > 0.35 && wide(pupil) > 0.2, where).toBe(true);
+        // The lid is over the ball like a hood: its top over the ball's, under the plain ball's top; no broader than the
+        // ball; and its edge 5 cm or more over the pupil and not lower than the iris's top, so it cuts neither.
+        expect(midst(lid)[0], where).toBeCloseTo(x, 5);
+        expect(lid.high > EYE.at + EYE.r + 0.05 && lid.high <= 3.95, where).toBe(true);
+        expect(wide(lid) <= 2 * EYE.r && deep(lid) <= 2 * EYE.r, where).toBe(true);
+        expect(lid.low - pupil.high, where).toBeGreaterThanOrEqual(0.05);
+        expect(lid.low, where).toBeGreaterThanOrEqual(iris.high);
+        expect(lid.low, where).toBeLessThan(EYE.at + EYE.r - 0.14);
+        // And they leave the ball's glow showing all round the iris, where #196's eyes showed a third of main's amber: the
+        // lid's edge is a hand or more over the iris's top, and the cup's rim 30 cm or more under the ball's middle.
+        expect(lid.low - iris.high, where).toBeGreaterThanOrEqual(0.1);
+        expect(EYE.at - stalk.high, where).toBeGreaterThanOrEqual(0.3);
+      });
+    }
+  });
+
+  it("opens the lotus under the miracle: a pillar on an eight-sided footing, a bowl with water in it, and eight petals toward the outline's corners, their tips 10 cm and more under the light at its lowest", () => {
+    // The light's underside at its lowest: main.js moves its middle half a metre either way about 4 m, and it is a metre.
+    const LOWEST = 4 - 0.5 - 1;
+    for (const phone of [false, true]) {
+      const lotus = built(MIRACLE, phone), { position, color } = lotus, where = phone ? "on a phone" : "on a desktop";
+      const from = (i: number) => Math.hypot(position.getX(i), position.getZ(i));
+      // The footing has the light's own eight sides, its corners toward the outline's, 2 cm inside them.
+      const [footing] = of(lotus, STONE), foot = eightSided(position, footing, COMMON_SUNK);
+      expect([foot.eighths, foot.askew < 1e-6], where).toEqual([[0, 1, 2, 3, 4, 5, 6, 7], true]);
+      for (const out of foot.out) expect(out, where).toBeCloseTo(0.98, 5);
+      // The pillar stands from the step to the bowl, slimmer than both.
+      const [bowl] = having(lotus, BOWL_PALE), [pillar] = of(lotus, GREY).filter((piece) => piece !== bowl), [water] = of(lotus, WATER);
+      expect(pillar.low < 0.55 && pillar.high > bowl.low, where).toBe(true);
+      expect(sliced(position, pillar, 1.2)!.x1, where).toBeLessThan(0.35);
+      // The bowl's rim is its top, and the rim's top looks up and is the paler stone, as its inside is; its outside is grey.
+      const rim = bowl.high;
+      expect(rim, where).toBeCloseTo(2.27, 5);
+      let up = 0;
+      for (let n = 0; n < bowl.corners.length; n += 3) {
+        face(position, bowl.corners, n);
+        const look = b.clone().sub(a).cross(c.clone().sub(a)).normalize(), pale = isTone(color, bowl.corners[n], BOWL_PALE), out = Math.hypot((a.x + b.x + c.x) / 3, (a.z + b.z + c.z) / 3);
+        if (Math.min(a.y, b.y, c.y) > rim - 1e-4) { expect(look.y, where).toBeCloseTo(1, 5); expect(pale, where).toBe(true); up += 1; }
+        // A face that looks out from the bowl's middle and away from it is its outside: grey. One that looks in, its inside.
+        else if (look.x * (a.x + b.x + c.x) + look.z * (a.z + b.z + c.z) > 1e-6 && a.y + b.y + c.y < 3 * rim - 0.01) expect(pale, `${where}: a face of the bowl's outside, ${out} m out`).toBe(false);
+      }
+      expect(up, where).toBe(2 * (phone ? 8 : 12));
+      // The water lies level in the bowl, under its rim and over its floor, out to its wall.
+      expect([water.low, water.high], where).toEqual([expect.closeTo(2.17, 5), expect.closeTo(2.17, 5)]);
+      expect(water.high < rim - 0.05 && Math.max(...water.corners.map(from)) > 0.55 && Math.max(...water.corners.map(from)) < 0.72, where).toBe(true);
+      // The petals: eight, one toward each corner of the outline, each from the pillar's head out past the bowl's rim and
+      // up over it. Its tip is the furthest out of it, within 3 cm of the outline's corner, and 10 cm or more under the
+      // light's underside at its lowest: a petal that reached the light would cut it as it came down.
+      // Each petal is two tones, pale stone at its foot and paler toward its tip: #196's, all of one stone, read from the path as
+      // a brown stone font. Between each two, on a desktop, a shorter one leans out toward the outline's side.
+      const all = having(lotus, LOTUS_PALE), petals = all.filter((piece) => Math.max(...piece.corners.map(from)) > 0.9);
+      expect([petals.length, all.length - petals.length], where).toEqual([8, phone ? 0 : 8]);
+      for (const petal of all) expect(petal.corners.some((i) => isTone(color, i, PALE_STONE)) && petal.high > rim, where).toBe(true);
+      const tipsUp = all.filter((petal) => petal.corners.filter((i) => position.getY(i) > petal.high - 0.05).every((i) => isTone(color, i, LOTUS_PALE)));
+      expect(tipsUp, where).toHaveLength(all.length);
+      const sides = all.filter((petal) => !petals.includes(petal)).map((petal) => {
+        const tip = petal.corners.reduce((best, i) => (position.getY(i) > position.getY(best) ? i : best));
+        expect(position.getY(tip) <= LOWEST - 0.1 && from(tip) < 0.92, where).toBe(true);
+        return (Math.atan2(position.getX(tip), position.getZ(tip)) / (Math.PI / 4) + 8.5) % 8;
+      }).sort((p, q) => p - q);
+      sides.forEach((turn, k) => expect(Math.abs(turn - k - 1) < 1e-3 || Math.abs(turn - k) < 1e-3, where).toBe(true));
+      const turns = petals.map((petal) => {
+        const tip = petal.corners.reduce((best, i) => (position.getY(i) > position.getY(best) ? i : best));
+        expect([position.getY(tip) > rim + 0.05, position.getY(tip) <= LOWEST - 0.1, from(tip) > 0.95, from(tip) < 1], `${where}: a petal's tip ${position.getY(tip)} m up and ${from(tip)} m out`).toEqual([true, true, true, true]);
+        expect(petal.low < 1.62 && Math.min(...petal.corners.map(from)) < 0.5, where).toBe(true);
+        return (Math.atan2(position.getX(tip), position.getZ(tip)) / (Math.PI / 4) + 8) % 8;
+      }).sort((p, q) => p - q);
+      turns.forEach((turn, k) => expect(Math.abs(turn - k) < 1e-3 || Math.abs(turn - k - 8) < 1e-3, where).toBe(true));
+      // Nothing that is built under the light is higher than that: the light alone moves through the air over it.
+      expect(Math.max(...lotus.pieces.map((piece) => piece.high)), where).toBeLessThanOrEqual(LOWEST - 0.1);
+    }
+  });
+
+  it("hangs the banner of begonias from its yard by loops, cuts its foot to tongues with a brass drop on each, and sews the begonias on both its faces, each layer proud of the one under it", () => {
+    for (const phone of [false, true]) {
+      const banner = built(BANNER, phone), { position } = banner, where = phone ? "on a phone" : "on a desktop", tongues = phone ? 3 : 4, blossoms = phone ? 2 : 3;
+      // The pole is main's own six sides, at the collars, and goes on down; its brass head ends under the plain pole's top.
+      const [pole] = of(banner, TIMBER), [yard] = of(banner, DARK_TIMBER), [cloth] = having(banner, BANNER_RED);
+      // The cloth is the banner's own red, not the lighthouse's scarlet, which against the crimson dusk read as the sky: it is
+      // brighter, and more orange than red.
+      expect(having(banner, SCARLET), where).toHaveLength(0);
+      const red = colourOf(BANNER_RED), scarlet = colourOf(SCARLET);
+      expect(bright(red.r, red.g, red.b) > bright(scarlet.r, scarlet.g, scarlet.b) * 1.3 && red.g / red.r > 1.15 * (scarlet.g / scarlet.r), where).toBe(true);
+      expect([pole.low, pole.high > 6.4, pole.high <= 6.5, midst(pole)[0]], where).toEqual([expect.closeTo(-COMMON_SUNK, 5), true, true, expect.closeTo(-1.1, 3)]);
+      expect(wide(pole) > 0.2 && deep(pole) > 0.2 && deep(pole) <= 0.24, where).toBe(true);
+      // The yard runs from the pole's middle to within 5 cm of where the plain board ended, and the cloth hangs under it: the
+      // loops carry it, each from inside the cloth's head up over the yard's top. A loop is the cloth's own thickness, its
+      // faces the cloth's faces, so nothing steps out where the two meet: one thicker than the cloth showed its underside
+      // there, a dark dash a pixel thick that came and went. So it is the yard that is the thinner, by 7 mm before and
+      // behind, and the loops are proud of it.
+      expect([yard.x0, yard.x1 > 0.95], where).toEqual([expect.closeTo(-1.1, 5), true]);
+      expect(cloth.high, where).toBeLessThan(yard.low);
+      const loops = of(banner, TRIM).filter((piece) => piece !== cloth);
+      expect(loops, where).toHaveLength(phone ? 4 : 5);
+      for (const loop of loops) {
+        expect(loop.low < cloth.high - 0.02 && loop.high > yard.high + 0.01, where).toBe(true);
+        expect([loop.z0, loop.z1], where).toEqual([expect.closeTo(cloth.z0, 6), expect.closeTo(cloth.z1, 6)]);
+        expect([loop.z0 - yard.z0, loop.z1 - yard.z1], where).toEqual([expect.closeTo(-0.007, 5), expect.closeTo(0.007, 5)]);
+        expect(loop.x0 > cloth.x0 - 1e-6 && loop.x1 < cloth.x1 + 1e-6, where).toBe(true);
+      }
+      // The cloth's foot is cut to tongues: its lowest corners are the tongues' tips, at as many places across it, and
+      // between them, and at its two edges, the foot is 0.3 m higher, which is less than a row of its cells: a cut deeper than a
+      // row would fold the cloth's foot back over the row above it. The cloth is nearly as broad and as long as the plain
+      // board, 2 m by 3 m.
+      const foot = [...new Set(cloth.corners.filter((i) => position.getY(i) < cloth.low + 1e-4).map((i) => position.getX(i).toFixed(4)))].map(Number).sort((p, q) => p - q);
+      expect(foot, where).toHaveLength(tongues);
+      const cut = Math.min(...cloth.corners.filter((i) => Math.abs(position.getX(i) - cloth.x0) < 1e-4).map((i) => position.getY(i)));
+      expect(cut - cloth.low, where).toBeCloseTo(0.3, 5);
+      expect(cut - cloth.low, where).toBeLessThan(tall(cloth) / (phone ? 6 : 8) - 0.02);
+      expect(wide(cloth) > 1.8 && tall(cloth) > 2.7, where).toBe(true);
+      // The cloth has no underside: no face of it looks down. Along the tongues' slanting edges an underside showed from the
+      // path as dark specks, a pixel each, that came and went.
+      for (let n = 0; n < cloth.corners.length; n += 3) {
+        face(position, cloth.corners, n);
+        expect(b.clone().sub(a).cross(c.clone().sub(a)).normalize().y, where).toBeGreaterThan(-0.1);
+      }
+      // The cloth hangs in folds, one to a tongue: under its gold head, each tongue is lit on one half and in the fold's shade on
+      // the other, all the way up, where #196's cloth was one flat red and read as a board. The head is one gold: the loops lie
+      // flush on it, and a loop's gold on a gold in shade would flicker.
+      const { color } = banner, folded = (hex: number) => [16, 8, 0].reduce((sum, bit) => sum | (Math.min(255, Math.round(((hex >> bit) & 255) * BANNER_FOLD)) << bit), 0);
+      const cols = 2 * tongues, across = wide(cloth) / cols, headRow = tall(cloth) / (phone ? 6 : 8), lit = [TRIM, DEEP_RED, BANNER_RED];
+      expect(BANNER_FOLD > 0.6 && BANNER_FOLD < 0.9, where).toBe(true);
+      let seen = 0;
+      for (let n = 0; n < cloth.corners.length; n += 3) {
+        face(position, cloth.corners, n);
+        const x = (a.x + b.x + c.x) / 3, y = (a.y + b.y + c.y) / 3, at = (x - cloth.x0) / across;
+        // A face on a line between two columns (the cloth's two edges) belongs to neither.
+        if (Math.abs(at - Math.round(at)) < 1e-3) continue;
+        const col = Math.floor(at), head = y > cloth.high - headRow, tones = head ? [TRIM] : col % 2 ? lit.map(folded) : lit;
+        if (!tones.some((hex) => isTone(color, cloth.corners[n], hex))) expect.fail(`${where}: a face of the cloth at ${x.toFixed(2)}, ${y.toFixed(2)}, in column ${col}, is not ${head ? "the head's gold" : col % 2 ? "in a fold's shade" : "lit"}`);
+        seen += 1;
+      }
+      expect(seen, where).toBeGreaterThan(cols * 10);
+      expect(having(banner, folded(BANNER_RED)), where).toEqual([cloth]);
+      // A brass drop hangs from each tongue's tip, its head a few centimetres into the cloth, in the cloth's own thickness.
+      const drops = of(banner, BRASS).filter((piece) => piece.high < cloth.low + 0.1 && piece.x0 > cloth.x0).sort((p, q) => p.x0 - q.x0);
+      expect(drops, where).toHaveLength(tongues);
+      drops.forEach((drop, k) => {
+        expect(midst(drop)[0], where).toBeCloseTo(foot[k], 3);
+        expect(drop.high - cloth.low > 0.02 && drop.high - cloth.low < 0.08 && drop.z0 > cloth.z0 && drop.z1 < cloth.z1 && wide(drop) >= 0.13, where).toBe(true);
+      });
+      // The begonias: on each face of the cloth as many blossoms, each of five petals round a heart with two leaves under
+      // it. All of them lie on the cloth, over its tongues. A leaf lies 4 mm proud of the cloth's face, a petal 4 mm proud
+      // of the leaves and a heart 4 mm proud of the petals: two of them in one plane would flicker.
+      const layers: [number, number, number][] = [[BEGONIA_LEAF, 2, 1], [BEGONIA, 5, 2], [HEART, 1, 3]];
+      for (const [tone, each, layer] of layers) {
+        const sewn = of(banner, tone);
+        expect(sewn, where).toHaveLength(2 * blossoms * each);
+        for (const side of [-1, 1]) {
+          const mine = sewn.filter((piece) => Math.sign(midst(piece)[2]) === side);
+          expect(mine, where).toHaveLength(blossoms * each);
+          for (const piece of mine) {
+            expect([piece.z0, piece.z1], where).toEqual([expect.closeTo(side * (deep(cloth) / 2 + 0.004 * layer), 5), expect.closeTo(side * (deep(cloth) / 2 + 0.004 * layer), 5)]);
+            expect(piece.x0 > cloth.x0 && piece.x1 < cloth.x1 && piece.low > cut && piece.high < cloth.high, where).toBe(true);
+          }
+        }
+      }
+      // A petal is 20 cm across or more: a blossom reads as one from the path.
+      for (const petal of of(banner, BEGONIA)) expect(wide(petal), where).toBeGreaterThan(0.2);
+      // The petals stand round a blossom's middle and leave a gap there, which its heart covers: nowhere between the middle
+      // and the petals' own middles does the cloth show through. A heart a fifth of the blossom's reach across left slivers of
+      // scarlet between it and the petals, which showed as a red dot in the blossom, and came and went from the path.
+      const flat = (piece: Piece) => hull(piece.corners.map((i) => [position.getX(i), position.getY(i)]));
+      for (const heart of of(banner, HEART)) {
+        const [hx, hy, hz] = midst(heart), petals = of(banner, BEGONIA).filter((petal) => Math.sign(midst(petal)[2]) === Math.sign(hz) && Math.hypot(midst(petal)[0] - hx, midst(petal)[1] - hy) < 0.25);
+        expect(petals, where).toHaveLength(5);
+        const covers = [heart, ...petals].map(flat), ring = Math.hypot(midst(petals[0])[0] - hx, midst(petals[0])[1] - hy);
+        for (let out = 0; out <= ring; out += 0.005) for (let turn = 0; turn < 72; turn++) {
+          const x = hx + out * Math.cos((turn / 72) * 2 * Math.PI), y = hy + out * Math.sin((turn / 72) * 2 * Math.PI);
+          if (!covers.some((cover) => outside(cover, x, y) <= 0)) expect.fail(`${where}: the cloth shows ${out} m from a blossom's middle, between its heart and its petals`);
+        }
+      }
+      // A drop is 20 cm broad for most of its length: a slimmer one broke into specks from 45 m on a phone.
+      for (const drop of drops) expect(sliced(position, drop, drop.low + 0.2)!.x1 - sliced(position, drop, drop.low + 0.2)!.x0, where).toBeGreaterThan(0.19);
+    }
+  });
+
+  it("builds the terrapin whole: a shell of plates, none the shade of a plate beside it, four legs from inside the shell on down with a foot at each, and its head raised before it on a neck, toward the walker and inside the plain shape's reach", () => {
+    for (const phone of [false, true]) {
+      const terrapin = built(TERRAPIN, phone), { position, color } = terrapin, where = phone ? "on a phone" : "on a desktop", sectors = phone ? 8 : 12;
+      const [shell] = having(terrapin, SEAM), plates = SCUTES.flatMap((hex) => of(terrapin, hex)), [mx, , mz] = midst(shell);
+      // The shell is dark over its edge and pale under it, and stands back of the landmark's middle.
+      expect([shell.high, mz > 0.5], where).toEqual([expect.closeTo(2.28, 5), true]);
+      // Its belly hangs under its edge, lowest at its middle: a belly turned up into the shell would leave it hollow from under.
+      const lowest = shell.corners.reduce((best, i) => (position.getY(i) < position.getY(best) ? i : best));
+      expect([shell.low < 0.9 - 0.25, Math.hypot(position.getX(lowest) - mx, position.getZ(lowest) - mz) < 1e-6], where).toEqual([true, true]);
+      for (let n = 0; n < shell.corners.length; n += 3) {
+        const y = (position.getY(shell.corners[n]) + position.getY(shell.corners[n + 1]) + position.getY(shell.corners[n + 2])) / 3;
+        expect(isTone(color, shell.corners[n], y < 0.9 ? BELLY : SEAM), where).toBe(true);
+      }
+      // The plates: a crown, and three rings of them under it, the lowest at the shell's edge. Each is raised from the
+      // shell: its top stands off the shell's own top there. Round a ring no plate has the shade of the next, and none
+      // has the shade of the plate over it.
+      const shade = (plate: Piece) => SCUTES.findIndex((hex) => isTone(color, plate.corners[0], hex)), turn = (plate: Piece) => (Math.round((Math.atan2(midst(plate)[0] - mx, midst(plate)[2] - mz) / (2 * Math.PI)) * sectors * 2 + 4 * sectors) % (2 * sectors));
+      const crown = plates.filter((plate) => plate.high > shell.high), rings = [0, 1, 2].map(() => [] as Piece[]);
+      expect(crown, where).toHaveLength(1);
+      expect(crown[0].high, where).toBeCloseTo(shell.high + 0.05, 5);
+      expect(crown[0].high, where).toBeLessThanOrEqual(2.35);
+      for (const plate of plates) if (plate !== crown[0]) rings[plate.high > 2 ? 0 : plate.high > 1.6 ? 1 : 2].push(plate);
+      expect(rings.map((ring) => ring.length), where).toEqual([sectors, sectors, sectors]);
+      rings.forEach((ring, k) => {
+        ring.sort((p, q) => turn(p) - turn(q));
+        expect(ring.map(turn), `${where}, ring ${k}`).toEqual(Array.from({ length: sectors }, (_, n) => 2 * n + 1));
+        ring.forEach((plate, n) => {
+          expect(shade(plate), `${where}, ring ${k}`).not.toBe(shade(ring[(n + 1) % sectors]));
+          expect(shade(plate), `${where}, ring ${k}`).not.toBe(shade(k ? rings[k - 1][n] : crown[0]));
+        });
+      });
+      // Every shade is on the shell, each on a fifth of the plates or more.
+      for (const hex of SCUTES) expect(of(terrapin, hex).length, where).toBeGreaterThanOrEqual(plates.length / 5);
+      // The legs: each from its foot under the ground up into the shell, its head over the shell's belly and inside its
+      // edge; and a foot lies on the ground against each. The fore legs lean forward and the hind ones back.
+      const hide = of(terrapin, HIDE), legs = hide.filter((piece) => piece.low < -1).sort((p, q) => p.z0 - q.z0 || p.x0 - q.x0), pads = of(terrapin, PAD);
+      expect([legs.length, pads.length], where).toEqual([4, 4]);
+      for (const leg of legs) {
+        const head = leg.corners.filter((i) => position.getY(i) > leg.high - 0.15);
+        expect(leg.high > 0.95 && leg.high < 1.3, where).toBe(true);
+        for (const i of head) expect(((position.getX(i) - mx) / (wide(shell) / 2)) ** 2 + ((position.getZ(i) - mz) / (deep(shell) / 2)) ** 2, where).toBeLessThan(0.95);
+        expect(pads.filter((pad) => meet(pad, leg)), where).toHaveLength(1);
+        // A leg is stout, and stouter at its foot than where it goes up into the shell: 8 cm broader, 2 m under the ground,
+        // than half a metre over it.
+        const through = (y: number) => { const cut = sliced(position, leg, y) as Span; return cut.x1 - cut.x0; };
+        expect(through(0.5) > 0.6 && through(-2) - through(0.5) > 0.07, `${where}: a leg ${through(0.5)} m through over the ground and ${through(-2)} m under it`).toBe(true);
+      }
+      expect(legs.map((leg) => Math.sign(midst(leg)[2] - mz)), where).toEqual([-1, -1, 1, 1]);
+      // The claws: three before each forefoot on a desktop, pale, each against its foot; a phone has none.
+      const claws = of(terrapin, CLAW), fore = pads.filter((pad) => midst(pad)[2] < mz);
+      expect(claws, where).toHaveLength(phone ? 0 : 6);
+      for (const claw of claws) expect(fore.filter((pad) => meet(pad, claw) && claw.z0 < pad.z0), where).toHaveLength(1);
+      // The head is toward the walker and raised: before the shell, over the shell's edge, and its nose within the 1.6 m
+      // the plain shape reached that way. The neck comes from inside the shell to inside the head, and an eye is set in
+      // each side of the head, half in it.
+      const upper = hide.filter((piece) => piece.low > 0).sort((p, q) => p.z0 - q.z0), [head, neck, tail] = [upper[0], upper[1], upper[upper.length - 1]], eyes = of(terrapin, PUPIL);
+      expect(upper, where).toHaveLength(3);
+      expect(head.z0 > -1.6 && head.z0 < -1.5 && head.z1 < shell.z0 + 0.25 && head.high > 1.95 && head.low > 1.3, where).toBe(true);
+      expect(neck.z1 > shell.z0 + 0.3 && neck.low < 1.1 && neck.z0 > head.z0 + 0.2 && neck.high > head.low + 0.2, where).toBe(true);
+      expect(eyes, where).toHaveLength(2);
+      for (const eye of eyes) expect(meet(eye, head) && Math.abs(midst(eye)[0]) > 0.15 && midst(eye)[2] < midst(head)[2] && midst(eye)[1] > midst(head)[1], where).toBe(true);
+      // The tail hangs behind, from inside the shell's hind end, within the plain head's reach.
+      expect(tail.z0 < shell.z1 && tail.z1 > shell.z1 + 0.2 && tail.z1 < 2.45 && tail.high < 1.1, where).toBe(true);
+    }
+  });
+
+  // The tones, the shades and the lean that the builders' comments say make each part read: each held as the relation or the
+  // bound that says so, so a tone moved to where it no longer reads fails here, and not only one taken off its part.
+  it("tone and lean each as it is said to read: a dark pupil on a teal iris, pale petals over pale stone, leaning out less between, a pale bowl in grey, a scarlet banner with a gold head and a dark foot, pale begonias on gold hearts over green leaves, a white and red tower under a red roof, and a shell of three shades over dark seams on a pale belly, with pale claws", () => {
+    const lum = (hex: number) => { const c = colourOf(hex); return bright(c.r, c.g, c.b); }, rgb = (hex: number) => colourOf(hex);
+    const neutral = (hex: number) => { const c = rgb(hex); return Math.max(c.r, c.g, c.b) - Math.min(c.r, c.g, c.b); };
+    // The eyes: a pupil near black, and an iris of teal, green and blue over red, bright enough to read as a colour.
+    const iris = rgb(IRIS);
+    expect([lum(PUPIL) < 0.02, lum(PUPIL) < 0.15 * lum(IRIS), iris.g > 2 * iris.r, iris.b > 2 * iris.r, lum(IRIS) > 0.06], "the eyes").toEqual([true, true, true, true, true]);
+    // The lotus: its petals pale stone at the foot and paler toward the tip; the bowl's inside and rim paler than its grey;
+    // and its water a pale blue.
+    const water = rgb(WATER);
+    expect([lum(LOTUS_PALE) > 1.6 * lum(PALE_STONE), neutral(LOTUS_PALE) < 0.15, lum(BOWL_PALE) > 1.5 * lum(GREY), water.b > water.r && water.g > water.r, lum(WATER) > 0.4], "the lotus").toEqual([true, true, true, true, true]);
+    // The banner: a gold band at its head, gold and brighter than the red, and a dark one over its foot, red and darker; the
+    // begonias' petals pale and pink, their hearts gold, their leaves green.
+    const [trim, deep, petal, heart, leaf] = [TRIM, DEEP_RED, BEGONIA, HEART, BEGONIA_LEAF].map(rgb);
+    expect([trim.r > trim.g && trim.g > trim.b, lum(TRIM) > 1.3 * lum(BANNER_RED), deep.r > 5 * deep.g && deep.r > 5 * deep.b, lum(DEEP_RED) < 0.6 * lum(BANNER_RED)], "the banner's bands").toEqual([true, true, true, true]);
+    expect([lum(BEGONIA) > 2 * lum(BANNER_RED), petal.r > petal.g && petal.r > petal.b, heart.r > heart.g && heart.g > heart.b && heart.b < 0.3 * heart.r, lum(HEART) > 0.4, leaf.g > 2 * leaf.r && leaf.g > 2 * leaf.b], "the begonias").toEqual([true, true, true, true, true]);
+    // The lighthouse: white hoops and red ones, turn about, the white four times as bright and more, and its roof red.
+    const scarlet = rgb(SCARLET);
+    expect([lum(SNOW) > 0.7, neutral(SNOW) < 0.1, scarlet.r > 4 * scarlet.g && scarlet.r > 4 * scarlet.b, lum(SNOW) > 4 * lum(SCARLET)], "the lighthouse").toEqual([true, true, true, true]);
+    // The terrapin: three shades of plate, each a step from the next, over seams darker than any; a belly paler than any
+    // plate; and claws that read pale against the pads they stand on.
+    const plates = SCUTES.map(lum).sort((p, q) => p - q);
+    expect([plates[1] > 1.15 * plates[0], plates[2] > 1.15 * plates[1], lum(SEAM) < 0.4 * plates[0], lum(BELLY) > 1.8 * plates[2], lum(CLAW) > 2 * lum(PAD)], "the terrapin").toEqual([true, true, true, true, true]);
+    // The lotus's petals lean out from upright, each at its petal's lean, measured from its own corners: its long axis runs
+    // between the two corners furthest apart, its tip outward. The eight long ones lean out the more, and on a desktop the
+    // eight shorter ones between them lean out less, by 0.08 rad and more.
+    for (const phone of [false, true]) {
+      const lotus = built(MIRACLE, phone), { position } = lotus, where = phone ? "on a phone" : "on a desktop";
+      const petals = having(lotus, LOTUS_PALE).map((piece) => {
+        let [far, p, q] = [0, 0, 0];
+        for (const i of piece.corners) for (const j of piece.corners) { const d = Math.hypot(position.getX(i) - position.getX(j), position.getY(i) - position.getY(j), position.getZ(i) - position.getZ(j)); if (d > far) [far, p, q] = [d, i, j]; }
+        const [low, high] = position.getY(p) < position.getY(q) ? [p, q] : [q, p], out = (i: number) => Math.hypot(position.getX(i), position.getZ(i));
+        return { long: far, tilt: Math.acos((position.getY(high) - position.getY(low)) / far), outward: out(high) > out(low) };
+      });
+      const long = petals.filter((petal) => petal.long > 0.87), between = petals.filter((petal) => petal.long <= 0.87);
+      expect([long.length, between.length, petals.every((petal) => petal.outward)], where).toEqual([8, phone ? 0 : 8, true]);
+      const tilts = (some: typeof petals) => some.map((petal) => petal.tilt);
+      expect(Math.max(...tilts(long)) - Math.min(...tilts(long)), where).toBeLessThan(0.01);
+      expect(Math.min(...tilts(long)) > 0.3 && Math.max(...tilts(long)) < 0.8, where).toBe(true);
+      if (phone) continue;
+      expect(Math.max(...tilts(between)) - Math.min(...tilts(between)), where).toBeLessThan(0.01);
+      expect(Math.max(...tilts(between)), where).toBeLessThan(Math.min(...tilts(long)) - 0.08);
+    }
+  });
+});
+
+describe("the box of rain, the wheel, the dark star, the dewdrop, the fingerpost and the still pool", () => {
+  // The six, by a title of each.
+  const RAINBOX = "Box Of Rain", WHEEL = "The Wheel", STAR = "Dark Star", DEW = "Morning Dew", SATURDAY = "One More Saturday Night", POOL = "Ripple";
+  const SIX = [RAINBOX, WHEEL, STAR, DEW, SATURDAY, POOL];
+  // Main's builders for the six, as main had them, its wheel turning as main.js turns it: what each replaced. Their outlines,
+  // as path.js reads them, a part that turns as the circle it goes round, and their tops.
+  const plainLook = new THREE.MeshLambertMaterial();
+  type Group = { add(...parts: unknown[]): void };
+  const MAIN: Record<string, (g: Group, moving: { obj: unknown; kind: string }[]) => void> = {
+    [RAINBOX]: (g) => {
+      for (const z of [-1.5, 1.5]) g.add(mesh(new THREE.BoxGeometry(3.2, 2.6, 0.2), plainLook, 0, 1.3, z));
+      for (const x of [-1.5, 1.5]) g.add(mesh(new THREE.BoxGeometry(0.2, 2.6, 2.8), plainLook, x, 1.3, 0));
+    },
+    [WHEEL]: (g, moving) => { const w = mesh(new THREE.TorusGeometry(3.2, 0.4, 6, 16), plainLook, 0, 3.6, 0); g.add(w); moving.push({ obj: w, kind: "spin" }); },
+    [STAR]: (g) => g.add(mesh(new THREE.BoxGeometry(2, 1.2, 2), plainLook, 0, 0.6, 0), mesh(new THREE.SphereGeometry(1.4, 12, 8), plainLook, 0, 2.6, 0)),
+    [DEW]: (g) => g.add(mesh(new THREE.DodecahedronGeometry(2.2), plainLook, 0, 1.8, 0)),
+    [SATURDAY]: (g) => {
+      g.add(mesh(new THREE.CylinderGeometry(0.15, 0.15, 5, 6), plainLook, 0, 2.5, 0));
+      for (const [x, y, ry] of [[0.9, 4.2, 0.4], [-0.9, 3.5, -0.5]]) { const board = mesh(new THREE.BoxGeometry(2.2, 0.5, 0.1), plainLook, x, y, 0); board.rotation.y = ry; g.add(board); }
+    },
+    [POOL]: (g) => {
+      g.add(mesh(new THREE.CircleGeometry(3, 24).rotateX(-Math.PI / 2), plainLook, 0, 0.12, 0));
+      const ring = mesh(new THREE.TorusGeometry(3.2, 0.15, 6, 32), plainLook, 0, 0.15, 0);
+      ring.rotation.x = -Math.PI / 2;
+      g.add(ring);
+    },
+  };
+  const main = (title: string) => {
+    const g = new THREE.Group(), moving: { obj: unknown; kind: string }[] = [];
+    MAIN[title](g, moving);
+    return { outline: outline(g, moving) as number[][], top: bounds(g).max.y as number, corners: (g as unknown as { children: unknown[] }).children.flatMap(cornersOf) };
+  };
+  // Corners laid end to end, three to a face, read as a mesh's corners are.
+  const asCorners = (list: number[][]): Corners => ({ count: list.length, getX: (i) => list[i][0], getY: (i) => list[i][1], getZ: (i) => list[i][2] });
+  const only = (position: Corners, corners: number[]): Corners => ({ count: corners.length, getX: (i) => position.getX(corners[i]), getY: (i) => position.getY(corners[i]), getZ: (i) => position.getZ(corners[i]) });
+  // One of the six as path.js builds it: its parts; what main.js moves; its still mesh, and that mesh's corners in the
+  // landmark's frame, their colours and its pieces; its parts but the still mesh, each with its corners in that frame; and its
+  // outline as path.js reads it.
+  type Own = { part: Part & { position: { x: number; y: number; z: number }; rotation: { x: number; y: number; z: number }; material: Record<string, unknown> & { color: { getHex(): number } } }; position: Corners; pieces: Piece[] };
+  type Six = { g: unknown; parts: Part[]; moving: { obj: unknown; kind?: string }[]; still: Part; position: Corners; color: Corners; pieces: Piece[]; own: Own[]; outline: number[][]; rim: Rim };
+  const sixes = new Map<string, Six>();
+  const six = (title: string, phone = false): Six => {
+    const key = `${phone}:${title}`;
+    if (!sixes.has(key)) {
+      const { g, parts, moving } = landmark(title, phone), moved = (part: Part) => moving.some((m) => m.obj === part);
+      const still = parts.find((part) => !moved(part) && (part.material as { isMeshLambertMaterial?: boolean }).isMeshLambertMaterial && part.material.emissive.getHex() === 0) as Part;
+      const position = asCorners(cornersOf(still)), framed = (part: Part) => { const corners = asCorners(cornersOf(part)); return { part, position: corners, pieces: piecesOf(corners) } as Own; };
+      sixes.set(key, { g, parts, moving, still, position, color: still.geometry.attributes.color, pieces: piecesOf(position), own: parts.filter((part) => part !== still).map(framed), outline: outline(g, moving), rim: g.userData.rim });
+    }
+    return sixes.get(key) as Six;
+  };
+  const tiers = (visit: (s: Six, title: string, phone: boolean, where: string) => void) => { for (const phone of [false, true]) for (const title of SIX) visit(six(title, phone), title, phone, `${title}${phone ? " on a phone" : ""}`); };
+  // A still mesh's pieces of a tone, by a piece's first corner.
+  const toned = ({ color, pieces }: Six, ...hexes: number[]) => pieces.filter((piece) => hexes.some((hex) => isTone(color, piece.corners[0], hex)));
+  const wide = (piece: Piece) => piece.x1 - piece.x0, deep = (piece: Piece) => piece.z1 - piece.z0, midst = (piece: Piece) => [(piece.x0 + piece.x1) / 2, (piece.low + piece.high) / 2, (piece.z0 + piece.z1) / 2];
+  const meet = (p: Piece, q: Piece, slack = 1e-4) => p.x0 <= q.x1 + slack && q.x0 <= p.x1 + slack && p.low <= q.high + slack && q.low <= p.high + slack && p.z0 <= q.z1 + slack && q.z0 <= p.z1 + slack;
+  // A closed piece's volume, over nought when its faces look outward.
+  const volumeOf = (position: Corners, piece: Piece) => {
+    let volume = 0;
+    for (let n = 0; n < piece.corners.length; n += 3) { face(position, piece.corners, n); volume += a.dot(b.clone().cross(c)) / 6; }
+    return volume;
+  };
+  // Where the upright line through (x, z) meets a piece's faces, at its highest.
+  const topAt = (position: Corners, piece: Piece, x: number, z: number) => {
+    let best = -Infinity;
+    for (let n = 0; n < piece.corners.length; n += 3) {
+      face(position, piece.corners, n);
+      const w0 = (b.x - x) * (c.z - z) - (c.x - x) * (b.z - z), w1 = (c.x - x) * (a.z - z) - (a.x - x) * (c.z - z), w2 = (a.x - x) * (b.z - z) - (b.x - x) * (a.z - z), w = w0 + w1 + w2;
+      if (Math.abs(w) < 1e-12 || ((w0 < 0 || w1 < 0 || w2 < 0) && (w0 > 0 || w1 > 0 || w2 > 0))) continue;
+      best = Math.max(best, (w0 * a.y + w1 * b.y + w2 * c.y) / w);
+    }
+    return best;
+  };
+  // An upright's least breadth across the path and along it, at every 5 cm of its height from `from` to `to`.
+  const least = (position: Corners, piece: Piece, from = 0, to = piece.high) => {
+    let narrowest = Infinity;
+    for (let y = from + 0.025; y < to; y += 0.05) {
+      const across = sliced(position, piece, y), along = sliced(position, piece, y, "z");
+      if (across && along) narrowest = Math.min(narrowest, across.x1 - across.x0, along.x1 - along.x0);
+    }
+    return narrowest;
+  };
+
+  it("are each one still mesh, with main's own turning wheel, its unlit star and its shiny dew besides, and the fingerpost's lantern, which glows and does not move", () => {
+    tiers(({ parts, moving, still, own }, title, phone, where) => {
+      // The still parts are one mesh in the path's one draw call: a second, or a part in another material, would cost one.
+      expect(parts.every((part) => part.isMesh), where).toBe(true);
+      expect([still.material.vertexColors, still.material.emissive.getHex()], where).toEqual([true, 0]);
+      expect(own, where).toHaveLength(title === RAINBOX || title === POOL ? 0 : 1);
+      const other = own[0]?.part, material = other?.material;
+      // The wheel is main's turning, the one thing of these six that moves, about the upright through its middle 3.6 m up, as
+      // main's did; a wheel left still, or merged with its stand, would not turn.
+      if (title === WHEEL) {
+        expect(moving, where).toEqual([{ obj: other, kind: "spin" }]);
+        expect([other.position.x, other.position.y, other.position.z, other.rotation.x, other.rotation.y, other.rotation.z], where).toEqual([0, 3.6, 0, 0, 0, 0]);
+        expect([material.isMeshLambertMaterial, (material.emissive as { getHex(): number }).getHex()], where).toEqual([true, 0]);
+      } else expect(moving, where).toEqual([]);
+      // The star is main's unlit near-black, as main drew it. The dew is shiny as main's stone was, with main's white highlight
+      // and its sharpness, and its own draw call; but it is water now, its tones its corners' own and shaded round, and it has a
+      // cool depth of its own that keeps it from going black at night. Main's grey, flat-shaded, read as a grey spire.
+      if (title === STAR) expect([material.type, material.color.getHex()], where).toEqual(["MeshBasicMaterial", 0x0b0b0d]);
+      if (title === DEW) expect([material.type, material.color.getHex(), material.vertexColors, (material.emissive as { getHex(): number }).getHex(), (material.specular as { getHex(): number }).getHex(), material.shininess, material.flatShading, material.transparent], where).toEqual(["MeshPhongMaterial", 0xffffff, true, DEW_DEEP, 0xffffff, 80, false, false]);
+      // The lantern glows in the shared amber, as the lamp and the eyes do, and does not pulse or move.
+      if (title === SATURDAY) expect([material.isMeshLambertMaterial, material.color.getHex(), (material.emissive as { getHex(): number }).getHex(), material.emissiveIntensity], where).toEqual([true, 0xe8b04b, 0xe8b04b, 0.6]);
+    });
+  });
+
+  it("keep inside main's outlines seen from above, as path.js reads them, the wheel's and main's each the circle it turns through, and under main's tops", () => {
+    // Main's: how far each outline reaches from its middle, and how high each stood.
+    const WAS: Record<string, [number, number]> = { [RAINBOX]: [2.263, 2.6], [WHEEL]: [3.6, 7.2], [STAR]: [1.414, 4], [DEW]: [2.2, 3.855], [SATURDAY]: [1.97, 5], [POOL]: [3.35, 0.28] };
+    tiers(({ g, outline: now }, title, phone, where) => {
+      const was = main(title);
+      expect([Math.max(...was.outline.map(([x, z]) => Math.hypot(x, z))), was.top], title).toEqual([expect.closeTo(WAS[title][0], 3), expect.closeTo(WAS[title][1], 3)]);
+      const out = Math.max(...now.map(([x, z]) => outside(was.outline, x, z))), top = bounds(g).max.y;
+      if (out > 1e-6 || top > was.top + 1e-6) expect.fail(`${where}: ${out} m outside main's outline, ${top} m up where main's stood ${was.top}`);
+    });
+  });
+
+  it("hold the walker's view: seen from where a near still stands, each covers what it is said to of main's shape's silhouette, and is not much the smaller", () => {
+    // What each covers of main's shape's silhouette, at the least, on a desktop and on a phone, from 14 m back as ?pose=near-K
+    // stands; and the least its own silhouette may be of main's. The wheel and the pool are main's shapes made over, and
+    // cover most of them. The box's walls are 0.75 m where main's were 2.6 m, so that a cloud stands over it under main's top
+    // and rain shows between them; the star's body is under its spikes, where main's ball was round to its edge; the dew's drop
+    // is 2.4 m across and 2.3 m tall where main's boulder was 4.4 m and 4.1 m, round with a short tip, since a drop as broad as
+    // the boulder would be a dome and one as tall a spire; and the fingerpost's boards point along the path where main's two stood
+    // off its middle, each one way, so it covers half of where those stood and is as large. A shape that kept inside its outline
+    // by shrinking, or stood elsewhere in it, would cover less.
+    const LEAST: Record<string, [number, number]> = { [RAINBOX]: [0.62, 0.58], [WHEEL]: [0.79, 0.76], [STAR]: [0.63, 0.61], [DEW]: [0.44, 0.43], [SATURDAY]: [0.46, 0.46], [POOL]: [0.94, 0.92] };
+    const SIZE: Record<string, [number, number]> = { [RAINBOX]: [0.62, 0.58], [WHEEL]: [1.09, 1.06], [STAR]: [0.63, 0.61], [DEW]: [0.54, 0.53], [SATURDAY]: [1.03, 1.03], [POOL]: [0.96, 0.93] };
+    tiers(({ parts }, title, phone, where) => {
+      const was = silhouette(main(title).corners), now = silhouette(parts.flatMap(cornersOf)), covers = sharedBy(was, now) / areaOf(was), size = areaOf(now) / areaOf(was);
+      if (covers < LEAST[title][phone ? 1 : 0] - 1e-9 || size < SIZE[title][phone ? 1 : 0]) expect.fail(`${where}: covers ${covers} of main's silhouette and is ${size} of its size`);
+    });
+  });
+
+  it("stand in no show further from their songs' points than main's shapes did, and the fingerpost on its point in the show that has two of them", () => {
+    const rules = builders(false).table, ruleOf = (title: string) => rules.find(([re]) => re.test(title));
+    // 1973-03-30 has Box Of Rain and One More Saturday Night; the fingerpost stands on its song's point, on both tiers.
+    const tracks = tracksOf("1973-03-30"), u = layout(tracks, null, path);
+    expect(tracks.map((_, i) => i).filter((i) => SIX.some((title) => ruleOf(title) === ruleOf(tracks[i].title)))).toEqual([5, 25]);
+    for (const phone of [false, true]) expect(standAt(u[25], six(SATURDAY, phone).outline).off).toBeCloseTo(0, 3);
+    // And in every show there is a map of, each song of the six's stands no further from its point than main's shape would.
+    let found = 0;
+    for (const { show, tracks: songs } of shows) {
+      const at = layout(songs, null, path);
+      songs.forEach((track, i) => {
+        const title = SIX.find((one) => ruleOf(one) === ruleOf(track.title));
+        if (!title) return;
+        found += 1;
+        const was: number = standAt(at[i], main(title).outline).off;
+        for (const phone of [false, true]) {
+          const now: number = standAt(at[i], six(title, phone).outline).off;
+          if (now > was + 0.001) expect.fail(`${show}, song ${i}, "${track.title}"${phone ? " on a phone" : ""}: ${now} m from its song's point, where main's stood ${was} m`);
+        }
+      });
+    }
+    expect(found).toBeGreaterThan(20);
+  });
+
+  // This test stands the six's outlines at every second metre of the path: it has 30 s, not the usual 5.
+  it("go on down into the ground as far as it can fall away under them, and 5 cm more at the most; and nothing else ends under the ground but the stones laid on the pool's kerb", { timeout: 30000 }, () => {
+    // How far under its own ground each one's feet go, and how many parts of each stand in the ground: the box's four walls,
+    // four posts and its water; the wheel's footing; the star's plinth; the dew's leaf; the fingerpost's post; the pool and its
+    // kerb. How much deeper than the ground falls under it a broad landmark's foot may go: a hand, under 0.6 m.
+    const SUNK: Record<string, number> = { [RAINBOX]: RAIN_SUNK, [WHEEL]: WHEEL_SUNK, [STAR]: COMMON_SUNK, [DEW]: DEW_SUNK, [SATURDAY]: COMMON_SUNK, [POOL]: POOL_SUNK };
+    const FEET: Record<string, number> = { [RAINBOX]: 9, [WHEEL]: 1, [STAR]: 1, [DEW]: 1, [SATURDAY]: 1, [POOL]: 2 }, HAND = 0.6;
+    const sweeps = new Map<string, Stand[]>(), along = (outline: number[][], rim: Rim, phone: boolean, step = SWEEP, places?: number[]) => {
+      const key = `${step}:${places}:${JSON.stringify(outline)}:${rim ? `${phone}:${JSON.stringify(rim)}` : ""}`;
+      if (!sweeps.has(key)) {
+        const at = places ? [...new Set(places.flatMap((place) => Array.from({ length: Math.round((2 * SWEEP) / step) + 1 }, (_, n) => Math.round((place - SWEEP) / step + n) * step)))] : Array.from({ length: Math.ceil(path.curveLength / step) }, (_, n) => n * step);
+        sweeps.set(key, at.map((d) => standAt(d / path.curveLength, outline, rim, phone)));
+      }
+      return sweeps.get(key) as Stand[];
+    };
+    tiers(({ position, color, pieces, outline: own, rim }, title, phone, where) => {
+      const sunk = SUNK[title], feet = pieces.filter((piece) => piece.low < -1);
+      expect(feet, where).toHaveLength(FEET[title]);
+      for (const piece of feet) expect(piece.low <= -sunk + 1e-6 && piece.low >= -sunk - 0.05 - 1e-6, `${where}: a foot ${piece.low} m down`).toBe(true);
+      // A part that ended between the ground and that depth would show daylight under it on a slope. The pool's kerb has
+      // stones laid on it, a loose stone's way, each in the kerb.
+      const shallow = pieces.filter((piece) => piece.low < 0 && !feet.includes(piece)), [kerb] = toned(six(POOL, phone), STONE);
+      expect(shallow.length, where).toBe(title === POOL ? (phone ? 8 : 10) : 0);
+      for (const piece of shallow) expect(piece.low > -0.2 && meet(piece, kerb) && isTone(color, piece.corners[0], GREY) !== isTone(color, piece.corners[0], PALE_STONE), where).toBe(true);
+      // That depth is enough anywhere on the path, under every corner of a foot (shallowestFoot). The box and the pool are
+      // broad and have each a depth of their own, which is how far the ground falls under a corner of its foot anywhere on the
+      // path and a hand more: at every quarter metre within 2 m of the eight places where the sweep found a foot covered
+      // least, every corner of a foot is covered still, and by under a hand.
+      const corners = feet.flatMap((piece) => piece.corners), { covers } = shallowestFoot(along(own, rim, phone), position, corners, sunk, where, 4, 0.05);
+      if (sunk === COMMON_SUNK) return;
+      const worst = covers.map((cover, k) => [cover, k * SWEEP]).sort((p, q) => p[0] - q[0]).slice(0, 8).map(([, place]) => place);
+      expect(shallowestFoot(along(own, rim, phone, 0.25, worst), position, corners, sunk, where, 4, 0.05).shallowest, where).toBeLessThan(HAND);
+    });
+    // Four of the six are sunk so: the box, the wheel, the dew and the pool, which stand higher where the ground rises under
+    // their rims (path.js rimLift).
+    expect(SIX.filter((title) => SUNK[title] !== COMMON_SUNK)).toEqual([RAINBOX, WHEEL, DEW, POOL]);
+  });
+
+  it("build the same on every visit, corner for corner and colour for colour", () => {
+    tiers(({ parts }, title, phone, where) => {
+      const again = landmark(title, phone).parts;
+      expect(again, where).toHaveLength(parts.length);
+      parts.forEach((part, k) => {
+        const [one, other] = [part, again[k]].map((p) => asCorners(cornersOf(p))), [hue, hue2] = [part, again[k]].map((p) => p.geometry.attributes.color);
+        expect(other.count, where).toBe(one.count);
+        for (let i = 0; i < one.count; i++) if (cornerKey(one, i) !== cornerKey(other, i) || (hue && cornerKey(hue, i) !== cornerKey(hue2, i))) expect.fail(`${where}: part ${k}, corner ${i} differs on a second build`);
+      });
+    });
+  });
+
+  it("cost what they are said to: at most 2,000 triangles each on a desktop and 1,300 on a phone, a phone's fewer, and under 4,800 and 2,800 between them", () => {
+    const COST: Record<string, [number, number]> = { [RAINBOX]: [1184, 764], [WHEEL]: [636, 444], [STAR]: [442, 242], [DEW]: [1016, 364], [SATURDAY]: [540, 452], [POOL]: [920, 520] };
+    for (const title of SIX) {
+      const [desktop, phone] = COST[title];
+      expect([triangles(six(title).parts), triangles(six(title, true).parts)], title).toEqual([desktop, phone]);
+      expect(desktop <= 2000 && phone <= 1300 && phone < desktop, title).toBe(true);
+    }
+    expect(SIX.reduce((sum, title) => sum + COST[title][0], 0)).toBeLessThan(4800);
+    expect(SIX.reduce((sum, title) => sum + COST[title][1], 0)).toBeLessThan(2800);
+  });
+
+  it("draw no post, spoke or streak of rain thinner than 13 cm, two pixels of a desktop's frame from 50 m: the fingerpost's post, the wheel's ten spokes and the rain", () => {
+    for (const phone of [false, true]) {
+      const where = phone ? "on a phone" : "on a desktop", post = six(SATURDAY, phone), [shaft] = toned(post, TIMBER), rain = toned(six(RAINBOX, phone), RAIN);
+      expect(least(post.position, shaft), where).toBeGreaterThanOrEqual(0.13 - 1e-6);
+      // Each streak is cut level at every 5 cm of its length: it leans, so it is broader so cut than it is through.
+      expect(rain.length, where).toBeGreaterThan(phone ? 6 : 10);
+      for (const streak of rain) expect(least(six(RAINBOX, phone).position, streak, streak.low + 0.01, streak.high - 0.035), where).toBeGreaterThanOrEqual(0.13 - 1e-6);
+      // A spoke is a beam: the shortest of the edges of its corners is its breadth.
+      const wheel = six(WHEEL, phone).own[0], spokes = wheel.pieces.filter((piece) => piece.corners.length === 36);
+      expect(spokes, where).toHaveLength(10);
+      for (const spoke of spokes) {
+        const corners = [...new Set(spoke.corners.map((i) => cornerKey(wheel.position, i)))].map((key) => key.split(",").map(Number));
+        const edges = corners.flatMap((p, i) => corners.slice(i + 1).map((q) => Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2])));
+        expect([corners.length, Math.min(...edges)], where).toEqual([8, expect.closeTo(0.16, 3)]);
+      }
+    }
+  });
+
+  it("close each part, edge for edge, with its faces outward", () => {
+    tiers(({ parts }, title, phone, where) => {
+      parts.forEach((part, k) => {
+        const position = asCorners(cornersOf(part));
+        for (const piece of piecesOf(position)) {
+          const open = openEdges(only(position, piece.corners)), volume = volumeOf(position, piece);
+          if (open.length || !(volume > 0)) expect.fail(`${where}: part ${k}, a piece from ${piece.low} m to ${piece.high} m has ${open.length} open edges and ${volume} cubic metres`);
+        }
+      });
+    });
+  });
+
+  it("build the box of rain: a box of planks, no two that meet of one tone, on four posts, with its water under its brim; and a cloud over it, pale over and grey under, that rains into it", () => {
+    for (const phone of [false, true]) {
+      const box = six(RAINBOX, phone), { position, color } = box, where = phone ? "on a phone" : "on a desktop";
+      const walls = toned(box, ...RAIN_PLANKS), posts = toned(box, DARK_TIMBER), [water] = toned(box, RAIN_WATER), streaks = toned(box, RAIN);
+      const puffs = box.pieces.filter((piece) => piece.corners.some((i) => isTone(color, i, CLOUD) || isTone(color, i, CLOUD_OVER) || isTone(color, i, CLOUD_UNDER)));
+      // Four walls of three courses, the bottom one going on down. A wall's courses are three tones, none the one under it;
+      // and where two walls meet at a corner, no course is the tone of the course beside it.
+      expect(walls, where).toHaveLength(4);
+      const courses = walls.map((wall) => {
+        const tones: Set<string>[] = [new Set(), new Set(), new Set()];
+        for (let n = 0; n < wall.corners.length; n += 3) {
+          face(position, wall.corners, n);
+          if (Math.max(a.y, b.y, c.y) - Math.min(a.y, b.y, c.y) < 1e-6) continue;
+          tones[Math.max(0, Math.min(2, Math.floor((a.y + b.y + c.y) / 3 / 0.25)))].add(RAIN_PLANKS.find((hex) => isTone(color, wall.corners[n], hex))!.toString(16));
+        }
+        expect(tones.map((set) => set.size), where).toEqual([1, 1, 1]);
+        return tones.map((set) => [...set][0]);
+      });
+      expect(new Set(courses.flat()).size, where).toBeGreaterThanOrEqual(3);
+      for (const course of courses) expect(course[0] !== course[1] && course[1] !== course[2], where).toBe(true);
+      for (const [p, q] of [[0, 1], [0, 2], [3, 1], [3, 2]]) for (let k = 0; k < 3; k++) expect(courses[p][k] !== courses[q][k] || !meet(walls[p], walls[q], 0.1), where).toBe(true);
+      // The posts stand at the corners, a hand proud of the walls; the walls' outer faces are inside the posts'.
+      const brim = Math.max(...walls.map((wall) => wall.high));
+      expect(posts, where).toHaveLength(4);
+      for (const post of posts) expect(post.high - brim > 0.05 && Math.abs(midst(post)[0]) > 1.3 && Math.abs(midst(post)[2]) > 1.3, where).toBe(true);
+      // The water lies level a little under the brim, from wall to wall.
+      expect([water.high, brim - water.high > 0.15, wide(water) > 2.8, deep(water) > 2.8], where).toEqual([expect.closeTo(0.55, 5), true, true, true]);
+      // The cloud: its puffs pale where they look up and grey where they look down, its top under main's walls' top.
+      expect(puffs, where).toHaveLength(phone ? 4 : 7);
+      for (const puff of puffs) {
+        expect(puff.corners.filter((i) => position.getY(i) > puff.high - 1e-4).every((i) => isTone(color, i, CLOUD_OVER)), where).toBe(true);
+        expect(puff.corners.filter((i) => position.getY(i) < puff.low + 1e-4).every((i) => isTone(color, i, CLOUD_UNDER)), where).toBe(true);
+      }
+      // The rain: streaks inside the walls, each under the cloud, in columns that fall into the water; a streak beside the
+      // cloud, or one that ended over the water or passed through a wall, would be rain from nowhere or rain leaking.
+      const columns = new Map<number, Piece[]>();
+      for (const streak of streaks) {
+        expect(Math.max(...streak.corners.map((i) => Math.max(Math.abs(position.getX(i)), Math.abs(position.getZ(i))))), where).toBeLessThan(water.x1 - 0.01);
+        const top = streak.corners.reduce((best, i) => (position.getY(i) > position.getY(best) ? i : best)), [x, z] = [position.getX(top), position.getZ(top)];
+        expect(puffs.some((puff) => x > puff.x0 && x < puff.x1 && z > puff.z0 && z < puff.z1 && puff.high > streak.high), `${where}: a streak at ${x}, ${z}`).toBe(true);
+        const key = Math.round(midst(streak)[2] * 100);
+        columns.set(key, [...(columns.get(key) ?? []), streak]);
+      }
+      expect(columns.size, where).toBe(phone ? 4 : 7);
+      // A metre of rain shows between the brim and the cloud, and every column falls through it: from the path the near wall
+      // hides what falls inside the box, and under a cloud over walls a metre tall the rain showed as stubs.
+      const under = Math.min(...puffs.map((puff) => puff.low));
+      expect(under - brim, where).toBeGreaterThanOrEqual(1);
+      for (const column of columns.values()) expect(column.some((streak) => streak.low > brim && streak.high < under), where).toBe(true);
+      for (const column of columns.values()) {
+        const lowest = column.reduce((p, q) => (q.low < p.low ? q : p));
+        expect(lowest.low < water.high && lowest.low > water.high - 0.1, where).toBe(true);
+      }
+    }
+  });
+
+  it("build the wheel: ten spokes from inside the hub to inside the tyre, none upright, an iron rim, all of it turning as one 3.6 m up; and under it a footing a hand short of its rim, with a pivot whose tip is in the rim", () => {
+    for (const phone of [false, true]) {
+      const { own, pieces, color } = six(WHEEL, phone), [wheel] = own, where = phone ? "on a phone" : "on a desktop", at = (i: number) => [wheel.position.getX(i), wheel.position.getY(i) - 3.6, wheel.position.getZ(i)];
+      const spokes = wheel.pieces.filter((piece) => piece.corners.length === 36);
+      expect(spokes, where).toHaveLength(10);
+      const turns = spokes.map((spoke) => {
+        const out = spoke.corners.map((i) => Math.hypot(at(i)[0], at(i)[1]));
+        // Each from inside the hub, 0.46 m round, to inside the tyre, 2.95 to 3.3 m out.
+        expect(Math.min(...out) < 0.46 && Math.max(...out) > 2.96 && Math.max(...out) < 3.28, where).toBe(true);
+        const [x, y] = [(spoke.x0 + spoke.x1) / 2, midst(spoke)[1] - 3.6];
+        return ((Math.atan2(x, y) * 180) / Math.PI + 360) % 360;
+      }).sort((p, q) => p - q);
+      turns.forEach((turn, k) => expect(turn, where).toBeCloseTo(18 + 36 * k, 3));
+      // Nothing of it is further than the rim's 3.45 m from the axle, or more than 35 cm from the wheel's plane.
+      const corners = Array.from({ length: wheel.position.count }, (_, i) => at(i));
+      expect(Math.max(...corners.map(([x, y]) => Math.hypot(x, y))), where).toBeLessThanOrEqual(3.45 + 1e-6);
+      expect(Math.max(...corners.map(([, , z]) => Math.abs(z))), where).toBeLessThanOrEqual(0.35);
+      // The tyre is in felloes of two tones, turn about, under an iron rim.
+      const tyre = wheel.pieces.filter((piece) => piece.corners.length > 36 && wide(piece) > 6);
+      expect(tyre, where).toHaveLength(2);
+      // The footing stands under the rim's foot, 1 to 10 cm short of it, and the brass pivot on it reaches up into the rim.
+      const [footing] = pieces.filter((piece) => isTone(color, piece.corners[0], STONE)), [pivot] = pieces.filter((piece) => isTone(color, piece.corners[0], BRASS));
+      const foot = 3.6 - 3.45;
+      expect(foot - footing.high > 0.01 && foot - footing.high < 0.1 && footing.low <= -COMMON_SUNK + 1e-6, where).toBe(true);
+      expect(pivot.low < footing.high + 1e-6 && pivot.high > foot + 0.03 && pivot.high < 3.6 - 3.28, where).toBe(true);
+      expect(Math.hypot(midst(pivot)[0], midst(pivot)[2]), where).toBeLessThan(1e-6);
+    }
+  });
+
+  it("build the dark star: a ball with a spike from each of its twelve corners and, on a desktop, a shorter one from each of its twenty faces, rooted in it; resting on one, a hand into a rough plinth", () => {
+    for (const phone of [false, true]) {
+      const { own, pieces } = six(STAR, phone), [star] = own, where = phone ? "on a phone" : "on a desktop", [plinth] = pieces;
+      const at = (i: number) => new THREE.Vector3(star.position.getX(i), star.position.getY(i) - 2.5, star.position.getZ(i));
+      // Every corner is the ball's, 0.9 m out, a spike's root, inside the ball, or a spike's tip, 1.4 m or 1.15 m out: no
+      // spike stands off the ball, and none is longer or shorter than the others of its kind.
+      const RINGS = [0.8, Math.hypot(0.8, 0.22), 0.9, 1.4, ...(phone ? [] : [Math.hypot(0.8, 0.16), 1.15])];
+      for (let i = 0; i < star.position.count; i++) if (!RINGS.some((r) => Math.abs(at(i).length() - r) < 1e-4)) expect.fail(`${where}: a corner ${at(i).length()} m out`);
+      const tipsAt = (r: number) => [...new Map(Array.from({ length: star.position.count }, (_, i) => at(i)).filter((v) => Math.abs(v.length() - r) < 1e-4).map((v) => [v.toArray().map((n: number) => n.toFixed(4)).join(), v])).values()];
+      const long = tipsAt(1.4), short = tipsAt(1.15);
+      expect([long.length, short.length], where).toEqual([12, phone ? 0 : 20]);
+      // The long ones point to an icosahedron's corners: each has its nearest five at 63.4 degrees, and one points down.
+      for (const tip of long) {
+        const near = long.filter((other) => other !== tip).map((other) => tip.dot(other) / 1.96).sort((p, q) => q - p);
+        expect(near.slice(0, 5).every((cos) => Math.abs(cos - 1 / Math.sqrt(5)) < 1e-4) && near[5] < 0.4, where).toBe(true);
+      }
+      expect(long.some((tip) => tip.y < -1.4 + 1e-4), where).toBe(true);
+      // A short one points to the middle of a face: three long ones are each 37.4 degrees from it.
+      for (const tip of short) expect(long.filter((other) => Math.abs(tip.dot(other) / (1.15 * 1.4) - 0.7947) < 1e-3), where).toHaveLength(3);
+      // The lowest tip is 5 to 15 cm into the plinth's top.
+      expect(plinth.high - (2.5 - 1.4), where).toBeGreaterThan(0.05);
+      expect(plinth.high - (2.5 - 1.4), where).toBeLessThan(0.15);
+    }
+  });
+
+  it("build the dewdrop: a great drop and two small ones of water, each full and round at its foot with a short tip, shaded round, paler at its foot and catching the sky at its rim, standing a few centimetres into a broad leaf, all of the drops over the leaf, which is green with a pale midrib", () => {
+    for (const phone of [false, true]) {
+      const dew = six(DEW, phone), { own, pieces, position, color } = dew, [drops] = own, where = phone ? "on a phone" : "on a desktop", [leaf] = pieces;
+      expect(pieces, where).toHaveLength(1);
+      for (const tone of [LEAF_FACE, LEAF_RIM, LEAF_RIB, LEAF_UNDER]) expect(leaf.corners.some((i) => isTone(color, i, tone)), where).toBe(true);
+      const edge = hull(leaf.corners.filter((i) => position.getY(i) > 0).map((i) => [position.getX(i), position.getZ(i)]));
+      expect(drops.pieces, where).toHaveLength(3);
+      for (const drop of drops.pieces) {
+        // Its lowest corner, and the leaf's face under it: the drop stands into the leaf by 6 cm at the most.
+        const foot = drop.corners.reduce((best, i) => (drops.position.getY(i) < drops.position.getY(best) ? i : best));
+        const under = topAt(position, leaf, drops.position.getX(foot), drops.position.getZ(foot));
+        expect(under - drop.low > 0.01 && under - drop.low < 0.06, `${where}: a drop ${under - drop.low} m into the leaf`).toBe(true);
+        expect(Math.max(...drop.corners.map((i) => outside(edge, drops.position.getX(i), drops.position.getZ(i)))), where).toBeLessThan(-0.005);
+      }
+      const [great, ...small] = [...drops.pieces].sort((p, q) => q.high - p.high);
+      expect(Math.hypot(midst(great)[0], midst(great)[2]), where).toBeLessThan(1e-3);
+      // The great drop is broad across the path, as the walker sees it, and narrower along it, where the leaf is narrow. The small
+      // ones stand clear of it.
+      expect([wide(great) > 2.2, wide(great) > 1.15 * deep(great)], `${where}: the great drop ${wide(great)} m across the path and ${deep(great)} m along it`).toEqual([true, true]);
+      for (const drop of small) expect(meet(drop, great), where).toBe(false);
+      // Each is a drop of water: full and round at its foot and drawn up to a short tip. Cut level at every hundredth of its
+      // height, how far it reaches along the path from its own axis, through its tip: its widest is in its lower half; a twentieth
+      // of the way up it reaches more than half as far, and a fifth of the way up nine tenths as far; its tip stands over its
+      // widest by no more than 1.7 times that reach; and 85 hundredths of the way up it reaches under 0.35 as far. The first drop
+      // of this phase, a tall spire, stood its tip 2.2 of its reach over its widest and reached 0.88 as far a fifth of the way up.
+      for (const drop of drops.pieces) {
+        const tip = drop.corners.reduce((p, q) => (drops.position.getY(q) > drops.position.getY(p) ? q : p)), axis = drops.position.getZ(tip), tall = drop.high - drop.low;
+        const reach = Array.from({ length: 99 }, (_, k) => sliced(drops.position, drop, drop.low + ((k + 1) / 100) * tall, "z")!.x1 - axis);
+        const most = Math.max(...reach), widest = (reach.indexOf(most) + 1) / 100;
+        expect([widest > 0.25 && widest < 0.5, reach[4] / most > 0.55, reach[19] / most > 0.9, ((1 - widest) * tall) / most < 1.7, reach[84] / most < 0.35], `${where}: a drop widest ${widest} of the way up, reaching ${reach[4] / most} as far a twentieth of the way up and ${reach[19] / most} a fifth, its tip ${((1 - widest) * tall) / most} of its reach over its widest and ${reach[84] / most} at 85 hundredths`).toEqual([true, true, true, true, true]);
+      }
+      // They are shaded round, their corners shared by the faces about them: a faceted drop read as cut stone. And they are water:
+      // bluish all over, paler at the foot, where the light the drop gathers comes out, than at the tip.
+      const geometry = (drops.part as unknown as { geometry: { index: unknown; toNonIndexed(): { attributes: { color: Corners } } } }).geometry, tones = geometry.toNonIndexed().attributes.color;
+      expect([geometry.index !== null, drops.part.material.flatShading], where).toEqual([true, false]);
+      for (const drop of drops.pieces) {
+        const lowest = drop.corners.reduce((p, q) => (drops.position.getY(q) < drops.position.getY(p) ? q : p)), highest = drop.corners.reduce((p, q) => (drops.position.getY(q) > drops.position.getY(p) ? q : p));
+        expect([isTone(tones, lowest, DEW_FOOT), isTone(tones, highest, DEW_TIP)], where).toEqual([true, true]);
+      }
+      const [foot, tip] = [colourOf(DEW_FOOT), colourOf(DEW_TIP)];
+      expect([foot.b > foot.r, tip.b > tip.r, bright(foot.r, foot.g, foot.b) > 1.3 * bright(tip.r, tip.g, tip.b)], where).toEqual([true, true, true]);
+    }
+    // Its rim catches the sky: three's shiny shader, as it is written at the pinned version, takes the sky's light at the drops'
+    // edges, the hemisphere light's colour from above, more as the face turns from the eye. It adds light, as a reflection does.
+    const material = six(DEW).own[0].part.material as unknown as { onBeforeCompile(shader: { fragmentShader: string; vertexShader: string }): void };
+    const shader = { fragmentShader: THREE.ShaderLib.phong.fragmentShader, vertexShader: THREE.ShaderLib.phong.vertexShader };
+    expect(shader.fragmentShader.split("#include <opaque_fragment>")).toHaveLength(2);
+    material.onBeforeCompile(shader);
+    expect(shader.fragmentShader).toContain("outgoingLight += hemisphereLights[ 0 ].skyColor * RECIPROCAL_PI * 1.20 * pow( 1.0 - saturate( dot( normal, normalize( vViewPosition ) ) ), 3.0 );");
+    expect(shader.fragmentShader.indexOf("outgoingLight +=")).toBeLessThan(shader.fragmentShader.indexOf("#include <opaque_fragment>"));
+    expect(shader.vertexShader).toBe(THREE.ShaderLib.phong.vertexShader);
+  });
+
+  it("build the fingerpost: a turned post with a lantern on its head and two boards under it that point their two ways, each held in an iron collar, with a pale band along it on both its faces", () => {
+    for (const phone of [false, true]) {
+      const post = six(SATURDAY, phone), { own, position } = post, where = phone ? "on a phone" : "on a desktop", [lantern] = own;
+      const [shaft] = toned(post, TIMBER), boards = toned(post, FINGER_BOARD), bands = toned(post, FINGER_BORDER), [glass] = lantern.pieces;
+      const [px, , pz] = midst(shaft), axis = (i: number) => Math.hypot(position.getX(i) - px, position.getZ(i) - pz);
+      // The lantern stands on the post's head, on its iron foot, its glass on the post's axis.
+      expect([midst(glass)[0], midst(glass)[2]], where).toEqual([expect.closeTo(px, 5), expect.closeTo(pz, 5)]);
+      expect(glass.low - shaft.high > 0.02 && glass.low - shaft.high < 0.12, where).toBe(true);
+      const iron = toned(post, IRON), [foot] = iron.filter((piece) => piece.low < shaft.high && piece.low > shaft.high - 0.02 && Math.abs(piece.high - glass.low) < 1e-4), cap = iron.filter((piece) => piece.low >= glass.high - 1e-4);
+      expect(foot && cap.length === 2 && cap.every((piece) => wide(piece) > wide(glass)), where).toBe(true);
+      // The boards: each from inside the post to its tip, one each way, under the lantern by 10 cm and more; each in a
+      // collar, with two pale bands along it.
+      expect([boards.length, bands.length], where).toEqual([2, 4]);
+      const tips = boards.map((board) => {
+        expect(Math.min(...board.corners.map(axis)), where).toBeLessThan(0.13);
+        expect(glass.low - board.high, where).toBeGreaterThan(0.1);
+        expect(bands.filter((band) => meet(band, board)), where).toHaveLength(2);
+        expect(iron.filter((piece) => meet(piece, board) && piece.low < board.low && piece.high > board.high), where).toHaveLength(1);
+        return board.corners.reduce((best, i) => (axis(i) > axis(best) ? i : best));
+      });
+      expect(tips.map((i) => Math.sign(position.getX(i))).sort(), where).toEqual([-1, 1]);
+      for (const tip of tips) expect(axis(tip) > 1.6, where).toBe(true);
+    }
+  });
+
+  it("build the still pool: water that takes the sky's light in a kerb, and on it three pale ripples about its middle, lit as the water is, each smaller and lower than the one round it, their crests up", () => {
+    // The water is pale enough to take the sky's light, as the sea takes the sky's tone: rose at dusk and blue at night, and
+    // bluer than it is red. A near-black pool, as main's and this phase's first were, took none and read as a hole, a drain.
+    // The ripples are paler than the water by their own tone, twice as bright and more: on the dark water they read from the
+    // path as dark rings, a record.
+    const ripple = colourOf(RIPPLE), water = colourOf(POOL_WATER);
+    expect([bright(water.r, water.g, water.b) > 0.2, water.b > water.r], "the water").toEqual([true, true]);
+    expect(bright(ripple.r, ripple.g, ripple.b)).toBeGreaterThan(2 * bright(water.r, water.g, water.b));
+    for (const phone of [false, true]) {
+      const pool = six(POOL, phone), { position } = pool, where = phone ? "on a phone" : "on a desktop", [water] = toned(pool, POOL_WATER), [kerb] = toned(pool, STONE);
+      const ridges = toned(pool, RIPPLE).sort((p, q) => q.x1 - p.x1), normal = pool.still.geometry.attributes.normal;
+      expect([water.high, kerb.high], where).toEqual([expect.closeTo(0.08, 5), expect.closeTo(0.2, 5)]);
+      expect(ridges, where).toHaveLength(3);
+      // The kerb stands 12 cm over the water, where at 2 cm it showed only in slivers.
+      ridges.forEach((ridge) => {
+        // A ripple is lit as the water round it is: every normal of it is tipped up, within 32 degrees of the sky's. Lit as its
+        // own slopes, its near side caught the low sun and its foot went dark, a groove on each side of a pale crest.
+        for (const i of ridge.corners) if (normal.getY(i) < 0.85) expect.fail(`${where}: a ripple's normal ${normal.getY(i)} up`);
+        // And it is 9 cm either side of its crest, so that between two of them more water shows than ripple.
+        const foot = ridge.corners.filter((i) => position.getY(i) < 0.08 + 1e-6).map((i) => Math.hypot(position.getX(i), position.getZ(i)));
+        expect(Math.max(...foot) - Math.min(...foot), where).toBeCloseTo(0.18, 3);
+      });
+      ridges.forEach((ridge, k) => {
+        const crest = ridge.corners.filter((i) => position.getY(i) > ridge.high - 1e-6), out = crest.map((i) => Math.hypot(position.getX(i), position.getZ(i)));
+        expect([midst(ridge)[0], midst(ridge)[2]].map((v) => Math.abs(v) < 1e-3), where).toEqual([true, true]);
+        for (const r of out) expect(r, where).toBeCloseTo([2.1, 1.45, 0.8][k], 3);
+        expect([ridge.low, ridge.high], where).toEqual([expect.closeTo(0.08, 5), expect.closeTo([0.2, 0.17, 0.14][k], 5)]);
+        // Each face at the crest looks up: a profile drawn the wrong way round looks down into the water.
+        for (let n = 0; n < ridge.corners.length; n += 3) {
+          face(position, ridge.corners, n);
+          if (Math.max(a.y, b.y, c.y) < ridge.high - 1e-6) continue;
+          const look = b.clone().sub(a).cross(c.clone().sub(a));
+          if (look.length() > 1e-9) expect(look.normalize().y, where).toBeGreaterThan(0.5);
+        }
+      });
+    }
+  });
+
+  // What each of the six is said to read as, held as a bound or a relation on what is drawn: a tone by its brightness and its hue,
+  // the shading by the normals, a lean by the corners. A test that a part wears a constant passes whatever the constant comes to
+  // be; these say what it must be. A tone's brightness is its relative luminance in three's linear working space (`bright`), and a
+  // painted piece's tones are its faces', each face's its first corner's.
+  const lum = (c: { r: number; g: number; b: number }) => bright(c.r, c.g, c.b);
+  const facesOf = (color: Corners, corners: number[]) => {
+    const count = new Map<string, number>();
+    for (let n = 0; n < corners.length; n += 3) { const key = [color.getX(corners[n]), color.getY(corners[n]), color.getZ(corners[n])].map((v) => v.toFixed(4)).join(); count.set(key, (count.get(key) ?? 0) + 1); }
+    return [...count].map(([key, n]) => { const [r, g, b] = key.split(",").map(Number); return { r, g, b, n }; });
+  };
+  const neutral = (c: { r: number; g: number; b: number }) => Math.max(c.r, c.g, c.b) - Math.min(c.r, c.g, c.b);
+
+  it("tone, shade and lean each as it is said to read: the box's planks warm and a step apart, its rain pale over pale water, its cloud grey, darker under than over and shaded round, its rain leaning with the wind; the wheel's spokes pale, its felloes two tones turn about, its rim iron and its cap brass; the star's plinth rough and in two shades; the dew's depth blue; its leaf green with a pale midrib; the fingerpost's border pale on a dark board", () => {
+    // The box's planks: four warm timber tones, none near-black, each a step from the next in brightness, so that its courses
+    // read as four.
+    const planks = RAIN_PLANKS.map(colourOf), steps = planks.map(lum).sort((p, q) => p - q);
+    for (const c of planks) expect([c.r > c.g && c.g > c.b, lum(c) > 0.05, lum(c) < 0.2], "a plank").toEqual([true, true, true]);
+    for (let k = 1; k < steps.length; k++) expect(steps[k] - steps[k - 1], "two planks' tones").toBeGreaterThan(0.015);
+    // Its rain is pale and blue, and twice as bright as the water it falls into and more, so a streak shows against it; the water is
+    // bluer than red, and pale enough to show at night.
+    const rain = colourOf(RAIN), water = colourOf(RAIN_WATER);
+    expect([rain.b > rain.r, lum(rain) > 0.4, lum(rain) > 2 * lum(water), water.b > water.r, lum(water) > 0.12], "the rain and its water").toEqual([true, true, true, true, true]);
+    // Its cloud is grey, pale over and darker under, a step each way from its middle: one grey read as a rock.
+    const [over, mid, under] = [CLOUD_OVER, CLOUD, CLOUD_UNDER].map(colourOf);
+    for (const c of [over, mid, under]) expect(neutral(c), "a grey of the cloud").toBeLessThan(0.1);
+    expect([lum(over) > 1.3 * lum(mid), lum(mid) > 1.3 * lum(under), lum(under) < 0.5 * lum(over)], "the cloud").toEqual([true, true, true]);
+    // The leaf: its face green, by half again over red and over blue; its midrib pale, near twice as bright as the face and more;
+    // its veins a little lighter than the face and darker than the rib; its curled rim lighter than the face; and dark where its
+    // edge goes down.
+    const [leaf, rib, vein, rim, edge] = [LEAF_FACE, LEAF_RIB, LEAF_VEIN, LEAF_RIM, LEAF_UNDER].map(colourOf);
+    expect([leaf.g > 1.5 * leaf.r && leaf.g > 1.5 * leaf.b, lum(rib) > 1.8 * lum(leaf), lum(vein) > 1.15 * lum(leaf) && lum(vein) < 0.8 * lum(rib), lum(rim) > 1.2 * lum(leaf), lum(edge) < 0.5 * lum(leaf)], "the leaf").toEqual([true, true, true, true, true]);
+    // The fingerpost's boards are dark and warm, and their border pale, eight times as bright and more: it is what reads as a sign.
+    const [board, border] = [FINGER_BOARD, FINGER_BORDER].map(colourOf);
+    expect([lum(board) < 0.06, board.r > board.b, lum(border) > 0.4, lum(border) > 8 * lum(board)], "the fingerboards").toEqual([true, true, true, true]);
+    for (const phone of [false, true]) {
+      const where = phone ? "on a phone" : "on a desktop";
+      // The cloud's puffs are shaded round: where a puff's faces meet at a corner they share its normal, and it looks out of the
+      // puff. Flat-shaded, each face its own normal, they read as stones.
+      const box = six(RAINBOX, phone), normal = box.still.geometry.attributes.normal, P = box.position;
+      const puffs = box.pieces.filter((piece) => piece.corners.some((i) => isTone(box.color, i, CLOUD_OVER)));
+      expect(puffs, where).toHaveLength(phone ? 4 : 7);
+      for (const puff of puffs) {
+        const first = new Map<string, number>(), [mx, my, mz] = midst(puff);
+        for (const i of puff.corners) {
+          const key = cornerKey(P, i), j = first.get(key) ?? i;
+          first.set(key, j);
+          const apart = Math.abs(normal.getX(i) - normal.getX(j)) + Math.abs(normal.getY(i) - normal.getY(j)) + Math.abs(normal.getZ(i) - normal.getZ(j));
+          const out = (P.getX(i) - mx) * normal.getX(i) + (P.getY(i) - my) * normal.getY(i) + (P.getZ(i) - mz) * normal.getZ(i);
+          if (apart > 1e-4 || !(out > 0)) expect.fail(`${where}: a puff's corner has normals ${apart} apart, and one looks ${out} out of the puff`);
+        }
+      }
+      // The rain leans a little with the wind, every streak the same way, 3 to 14 degrees from upright: its upper end's middle
+      // against its lower end's.
+      const mean = (list: number[], get: (i: number) => number) => list.reduce((sum, i) => sum + get(i), 0) / list.length;
+      const leans = toned(box, RAIN).map((streak) => {
+        const half = (streak.low + streak.high) / 2, [top, foot] = [true, false].map((up) => streak.corners.filter((i) => P.getY(i) > half === up));
+        return Math.atan2(mean(top, (i) => P.getX(i)) - mean(foot, (i) => P.getX(i)), mean(top, (i) => P.getY(i)) - mean(foot, (i) => P.getY(i)));
+      });
+      expect(new Set(leans.map(Math.sign)).size, where).toBe(1);
+      for (const lean of leans) if (!(Math.abs(lean) > 0.05 && Math.abs(lean) < 0.25)) expect.fail(`${where}: a streak of rain leans ${lean} rad`);
+      // The wheel. Its spokes are one tone, a quarter of a step over a floor that a darker wood's spoke, two pixels wide, went
+      // near-black at night under, and paler than the tyre's pale felloes. The tyre's felloes are two tones, turn about from one
+      // spoke's gap to the next, the pale one half as bright again as the other and its inner face the pale one all round: in two
+      // tones the inner face broke into dark slivers from under the wheel. The rim is a dark neutral iron, and the cap brass.
+      const wheel = six(WHEEL, phone).own[0], hue = wheel.part.geometry.attributes.color, W = wheel.position, x = (i: number) => W.getX(i), y = (i: number) => W.getY(i) - 3.6;
+      const spokes = wheel.pieces.filter((piece) => piece.corners.length === 36), [tyre, ring] = wheel.pieces.filter((piece) => piece.corners.length > 36 && wide(piece) > 6).sort((p, q) => wide(p) - wide(q));
+      const spokeTones = facesOf(hue, spokes.flatMap((spoke) => spoke.corners));
+      expect(spokeTones, where).toHaveLength(1);
+      const inner = new Set<string>(), sectors = new Map<number, Set<string>>(), toneKey = (i: number) => [hue.getX(i), hue.getY(i), hue.getZ(i)].map((v) => v.toFixed(4)).join();
+      for (let n = 0; n < tyre.corners.length; n += 3) {
+        const corners = tyre.corners.slice(n, n + 3), fx = mean(corners, x), fy = mean(corners, y);
+        if (Math.hypot(fx, fy) < 3) { inner.add(toneKey(corners[0])); continue; }
+        const sector = Math.floor((Math.atan2(fx, fy) / (2 * Math.PI) + 1) * 10) % 10;
+        sectors.set(sector, (sectors.get(sector) ?? new Set()).add(toneKey(corners[0])));
+      }
+      expect([inner.size, sectors.size, [...sectors.values()].every((set) => set.size === 1)], where).toEqual([1, 10, true]);
+      const felloe = (k: number) => [...(sectors.get(k) as Set<string>)][0], toneOf = (key: string) => { const [r, g, b] = key.split(",").map(Number); return { r, g, b }; };
+      for (let k = 0; k < 10; k++) expect(felloe(k) !== felloe((k + 1) % 10) && felloe(k) === felloe((k + 2) % 10), `${where}: the felloes about spoke ${k}`).toBe(true);
+      const pale = toneOf([...inner][0]), dark = toneOf([0, 1].map(felloe).find((key) => key !== [...inner][0]) as string);
+      expect([[0, 1].map(felloe).includes([...inner][0]), lum(pale) > 1.5 * lum(dark), lum(spokeTones[0]) > 0.18, lum(spokeTones[0]) > 1.2 * lum(pale)], `${where}: the tyre and the spokes`).toEqual([true, true, true, true]);
+      const [iron] = facesOf(hue, ring.corners), [cap] = wheel.pieces.filter((piece) => deep(piece) > 0.6 && wide(piece) < 0.6).map((piece) => facesOf(hue, piece.corners));
+      expect([facesOf(hue, ring.corners).length, neutral(iron) < 0.03, lum(iron) < 0.15], `${where}: the rim`).toEqual([1, true, true]);
+      expect([cap.length, cap[0].r > cap[0].g && cap[0].g > cap[0].b, cap[0].r > 1.4 * cap[0].g, lum(cap[0]) > 0.2], `${where}: the cap`).toEqual([1, true, true, true]);
+      // The star's plinth is in two shades of its stone, by chance but the same on every visit, a fifth of its faces or more in
+      // each, the darker 10 to 40 % the darker; and it is rough: the corners round its top stand 4 cm and more apart in how far out.
+      const star = six(STAR, phone), [plinth] = star.pieces, shades = facesOf(star.color, plinth.corners).sort((p, q) => lum(q) - lum(p)), faces = plinth.corners.length / 3;
+      expect([shades.length, shades.every((shade) => shade.n > 0.2 * faces), lum(shades[1]) / lum(shades[0]) > 0.6, lum(shades[1]) / lum(shades[0]) < 0.9], `${where}: the star's plinth`).toEqual([2, true, true, true]);
+      const out = plinth.corners.filter((i) => star.position.getY(i) > plinth.high - 1e-4).map((i) => Math.hypot(star.position.getX(i), star.position.getZ(i))).filter((r) => r > 0.5);
+      expect(Math.max(...out) - Math.min(...out), where).toBeGreaterThan(0.04);
+      // The dew's drops have a cool depth of their own, which keeps them blue at night and not black: bluer than green and greener
+      // than red, and a depth, not a glow. Its leaf has veins as well as a midrib.
+      const depth = (six(DEW, phone).own[0].part.material as unknown as { emissive: { r: number; g: number; b: number } }).emissive, dew = six(DEW, phone);
+      expect([depth.b > depth.g && depth.g > depth.r, lum(depth) > 0.015, lum(depth) < 0.06], `${where}: the dew's depth`).toEqual([true, true, true]);
+      expect(dew.pieces[0].corners.some((i) => isTone(dew.color, i, LEAF_VEIN)), where).toBe(true);
+    }
+  });
+});
+
+describe("every landmark, at every stand a map gives it and at every song's place on the path", () => {
+  // A title of each builder's, in the builders' order; then a title of each kind of standing stone, the first any map has.
+  const BUILT = ["Tuning", "Playin' In The Band", "Truckin'", "Sugar Magnolia", "Ripple", "Eyes Of The World", "Scarlet Begonias", "Terrapin Station", "Dark Star", "Morning Dew", "Box Of Rain", "Not Fade Away", "One More Saturday Night", "Jack Straw", "Dupree's Diamond Blues", "C C Rider", "Tennessee Jed", "My Brother Esau", "Touch Of Grey", "Cold Rain And Snow", "Fire On The Mountain", "Samson And Delilah", "The Wheel", "I Need A Miracle", "Uncle John's Band", "Drums", "Space", "Good Lovin'", "Goin' Down The Road Feeling Bad", "Turn On Your Lovelight", "Walkin' Blues"];
+  const table = builders(false).table, kindOf = (title: string) => { const k = table.findIndex(([re]) => re.test(title)); return k < 0 ? table.length + stoneKind(title) : k; };
+  const STONES: string[] = [];
+  for (const { tracks } of shows) for (const { title } of tracks) if (kindOf(title) >= table.length && STONES[kindOf(title) - table.length] === undefined) STONES[kindOf(title) - table.length] = title;
+  const TITLES = [...BUILT, ...STONES];
+  // Those whose parts may lie under the ground, and why: each was built to, or lies on the ground as it falls, and none is built
+  // level on a footing or a floor, which is what a rim holds (path.js rimLift). The bales settle into it; the rough stones, the
+  // peaks and the tree stand in the hill as stone and trees do; the temple's fallen drums and rubble lie where they fell, and
+  // lifted with the standing column they would hang in the air; the drums keep their hoops over the ground on all but 7 % of the
+  // path, as their builder says; Space's disc is half under it by the owner's choice; the trestle's deck runs into the hill; and
+  // the terrapin stands on its four feet where they meet the ground, the high ones in it on a slope. No map stands the terrapin
+  // where the hill reaches its shell; at the steepest of any song's places it takes a fifth of its plates.
+  const SINKS: Record<string, string> = {
+    "Jack Straw": "settles", "My Brother Esau": "stone", "Touch Of Grey": "stone", "Cold Rain And Snow": "stone", "Fire On The Mountain": "stone",
+    "Sugar Magnolia": "tree", "Samson And Delilah": "ruin", Drums: "hoops", Space: "disc", "Goin' Down The Road Feeling Bad": "deck", "Terrapin Station": "creature",
+  };
+  // A post's foot, which stands into the ground where the post is: the fingerpost's collar, up to 0.65 m, its post standing off
+  // the landmark's middle.
+  const FEET: Record<string, (tone: number, y: number) => boolean> = { "One More Saturday Night": (tone, y) => tone === TIMBER && y < 0.65 };
+  // Those that stand level and say no rim, and go into the hill on a slope: each held to how far it goes in now, as a ratchet. At a
+  // map's places and at any song's, on a desktop and then on a phone: the most of any of its tones' area more than DEEP under the
+  // ground, true or drawn (%), and the deepest any of it lies (m), each rounded up. A change that sinks one further fails here.
+  // Every other that stands level, with a rim or not, has nothing more than a centimetre under the ground (SHOWS).
+  type Held = Record<"a map's" | "any song's", [[number, number], [number, number]]>;
+  const HELD: Record<string, Held> = {
+    // Fixed by the follow-up PR: its footing's top, on its upper side.
+    Tuning: { "a map's": [[23.7, 1.01], [29.8, 1.02]], "any song's": [[24.1, 1.02], [30.9, 1.05]] },
+    // Kept: a rim would sink the plinth, and its rough corners are placed by where they lie in it, so every star's would change.
+    // A phone's coarse ground covers its top at the steepest of any song's places only.
+    "Dark Star": { "a map's": [[0, 0], [0, 0]], "any song's": [[1.4, 0.07], [2.8, 0.12]] },
+    // Fixed by the follow-up PR: the pier's plinth.
+    "Not Fade Away": { "a map's": [[31.2, 0.29], [45.6, 0.48]], "any song's": [[33.6, 0.33], [40.7, 0.49]] },
+    // Fixed by the follow-up PR: its footing.
+    "Dupree's Diamond Blues": { "a map's": [[11.2, 0.47], [16, 0.51]], "any song's": [[25.1, 1.49], [30.4, 1.49]] },
+    // Fixed by the follow-up PR: the footing, the porch, the step and the iron.
+    "Tennessee Jed": { "a map's": [[100, 2.16], [100, 2.16]], "any song's": [[100, 3.79], [100, 3.79]] },
+    // Fixed by the follow-up PR: the bowl's footing; at any song's places its pale stone and the grey too. The lotus is clear.
+    "I Need A Miracle": { "a map's": [[6, 0.16], [21.5, 0.16]], "any song's": [[31.6, 0.83], [42.9, 0.89]] },
+    // Fixed by the follow-up PR: the footing and its pale course. Re-held for the maps of 1967-10-22 and 1986-04-13, whose
+    // places stand it on steeper ground; no code moved it.
+    "Turn On Your Lovelight": { "a map's": [[37.5, 1.39], [45.9, 1.39]], "any song's": [[40.7, 1.44], [48, 1.44]] },
+  };
+  const SHOWS = 0.01;
+  // What of a landmark must show: a face that looks up and lies over its own ground, unless it is inside a part, as a board's
+  // top is under the board over it or a plank's end is in a post; and every face of a part that turns, at sixteen of its turns.
+  // Each is read every SPACING m over its face, by its tone, with its share of the face's area. A part is faces joined corner
+  // to corner, and a place is inside one when a line straight up from it crosses that part's faces an odd number of times:
+  // from just over the face, and a hair in from its edge, so that a line never runs down an edge.
+  type Sample = [number, number, number, number, number];
+  const SPACING = 0.2, DEEP = 0.05, CELL = 0.5;
+  const shown = (title: string, phone: boolean) => {
+    const { g, moving } = landmark(title, phone), group = g as unknown as THREE.Group, out: Sample[] = [];
+    const faces: { corners: THREE.Vector3[]; tone: number; spin: boolean }[] = [], cells = new Map<string, number[]>();
+    for (const m of group.children as THREE.Mesh[]) {
+      if (!m.isMesh) continue;
+      m.updateMatrix();
+      const geo = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry, P = geo.attributes.position, material = m.material as THREE.MeshLambertMaterial, tones = material.vertexColors ? geo.attributes.color : null;
+      const spin = moving.some((e) => e.obj === m && (e as { kind?: string }).kind === "spin");
+      for (let i = 0; i < P.count; i += 3) {
+        const corners = [0, 1, 2].map((k) => new THREE.Vector3().fromBufferAttribute(P, i + k).applyMatrix4(m.matrix));
+        faces.push({ corners, tone: tones ? new THREE.Color(tones.getX(i), tones.getY(i), tones.getZ(i)).getHex() : material.color.getHex(), spin });
+        const xs = corners.map((v) => Math.floor(v.x / CELL)), zs = corners.map((v) => Math.floor(v.z / CELL));
+        for (let cx = Math.min(...xs); cx <= Math.max(...xs); cx++) for (let cz = Math.min(...zs); cz <= Math.max(...zs); cz++) { const key = `${cx},${cz}`; if (!cells.has(key)) cells.set(key, []); (cells.get(key) as number[]).push(faces.length - 1); }
+      }
+    }
+    const root = faces.map((_, i) => i), first = new Map<string, number>(), part = (i: number): number => (root[i] === i ? i : (root[i] = part(root[i])));
+    const keyOf = (v: THREE.Vector3) => `${v.x.toFixed(4)},${v.y.toFixed(4)},${v.z.toFixed(4)}`;
+    faces.forEach(({ corners }, i) => { for (const v of corners) { const key = keyOf(v); if (first.has(key)) root[part(i)] = part(first.get(key) as number); else first.set(key, i); } });
+    // Only a closed part has an inside: one whose every edge two of its faces share. A roof open underneath, or a sheet, hides
+    // nothing under it, though a line up from there crosses it once.
+    const edges = new Map<string, number>(), open = new Set<number>();
+    faces.forEach(({ corners }, i) => corners.forEach((v, k) => { const pair = [keyOf(v), keyOf(corners[(k + 1) % 3])].sort().join("|") + "@" + part(i); edges.set(pair, (edges.get(pair) ?? 0) + 1); }));
+    for (const [pair, n] of edges) if (n % 2 === 1) open.add(Number(pair.slice(pair.indexOf("@") + 1)));
+    const inside = (x: number, y: number, z: number) => {
+      const crossed = new Map<number, number>();
+      for (const f of cells.get(`${Math.floor(x / CELL)},${Math.floor(z / CELL)}`) ?? []) {
+        if (open.has(part(f))) continue;
+        const [a, b, c] = faces[f].corners, d = (b.z - c.z) * (a.x - c.x) + (c.x - b.x) * (a.z - c.z);
+        if (Math.abs(d) < 1e-12) continue;
+        const u = ((b.z - c.z) * (x - c.x) + (c.x - b.x) * (z - c.z)) / d, v = ((c.z - a.z) * (x - c.x) + (a.x - c.x) * (z - c.z)) / d, w = 1 - u - v;
+        if (u >= 0 && v >= 0 && w >= 0 && u * a.y + v * b.y + w * c.y > y) crossed.set(part(f), (crossed.get(part(f)) ?? 0) + 1);
+      }
+      return [...crossed.values()].some((n) => n % 2 === 1);
+    };
+    const look = new THREE.Vector3();
+    for (const { corners: [a, b, c], tone, spin } of faces) {
+      look.subVectors(b, a).cross(new THREE.Vector3().subVectors(c, a));
+      const area = look.length() / 2;
+      if (area < 1e-8 || (!spin && (look.normalize().y < 0.5 || Math.min(a.y, b.y, c.y) < 0.005))) continue;
+      const k = Math.max(1, Math.ceil(Math.max(a.distanceTo(b), b.distanceTo(c), c.distanceTo(a)) / SPACING)), here: [number, number, number][] = [];
+      for (let p = 0; p <= k; p++) for (let q = 0; p + q <= k; q++) here.push([(a.x * p + b.x * q + c.x * (k - p - q)) / k, (a.y * p + b.y * q + c.y * (k - p - q)) / k, (a.z * p + b.z * q + c.z * (k - p - q)) / k]);
+      const mx = (a.x + b.x + c.x) / 3, mz = (a.z + b.z + c.z) / 3;
+      for (const [x, y, z] of here) {
+        if (spin) for (let s = 0; s < 16; s++) { const r = Math.hypot(x, z), at = Math.atan2(x, z) + (s * Math.PI) / 8; out.push([r * Math.sin(at), y, r * Math.cos(at), area / here.length / 16, tone]); }
+        else if (!inside(x + (mx - x) * 0.01 + 1.37e-6, y + 0.001, z + (mz - z) * 0.01 + 2.71e-6) && !FEET[title]?.(tone, y)) out.push([x, y, z, area / here.length, tone]);
+      }
+    }
+    return { samples: out, outline: outline(g, moving), rim: group.userData.rim as Rim };
+  };
+  // The places a song stands on the path: at every map's songs, with no second set and with one from each song the notes could
+  // name (sets.ts), by the builder each song's title names; and every one of those places, any song's, for every builder.
+  const real = new Map<number, Map<number, number>>(), forced = new Map<number, number>(), step = 0.25 / path.curveLength;
+  for (const { tracks } of shows) {
+    const n = tracks.length;
+    for (const set2 of [null, ...Array.from({ length: Math.max(0, n - 5) }, (_, j) => j + 3)]) {
+      const u = layout(tracks, set2, path);
+      tracks.forEach((track, i) => {
+        const key = Math.round(u[i] / step), kind = kindOf(track.title);
+        if (!real.has(kind)) real.set(kind, new Map());
+        (real.get(kind) as Map<number, number>).set(key, u[i]);
+        forced.set(key, u[i]);
+      });
+    }
+  }
+  // How much of each tone's shown area lies more than DEEP under the ground, the true ground or as the tier draws it, at the most,
+  // and how deep its deepest point lies: at each of a map's places for it, and at any song's place where the ground rises most
+  // under it (the RISEN places where its outline's corners and a grid over it a metre apart lie highest over where it stands).
+  const RISEN = 24;
+  const worst = (title: string, phone: boolean) => {
+    const { samples, outline: own, rim } = shown(title, phone), total = new Map<number, number>(), ground = DRAWN[`${phone}`];
+    for (const s of samples) total.set(s[4], (total.get(s[4]) ?? 0) + s[3]);
+    const xs = own.map(([x]) => x), zs = own.map(([, z]) => z), probe = [...own];
+    for (let x = Math.min(...xs); x <= Math.max(...xs); x += 1) for (let z = Math.min(...zs); z <= Math.max(...zs); z += 1) if (outside(own, x, z) < 0) probe.push([x, z]);
+    const stood = (u: number) => { const stand = standAt(u, own, rim, phone); return { stand, at: (x: number, z: number) => [stand.x + x * stand.cos + z * stand.sin, stand.z - x * stand.sin + z * stand.cos] }; };
+    const risen = [...forced.values()].map((u) => { const { stand, at } = stood(u); return [u, Math.max(...probe.map(([x, z]) => { const [gx, gz] = at(x, z); return height(gx, gz); })) - stand.own]; }).sort((p, q) => q[1] - p[1]).slice(0, RISEN).map(([u]) => u);
+    return Object.fromEntries((["a map's", "any song's"] as const).map((which) => {
+      const most = new Map<number, { share: number; deep: number }>();
+      for (const u of which === "a map's" ? (real.get(kindOf(title)) ?? new Map()).values() : risen) {
+        const { stand, at } = stood(u), under = new Map<number, number>(), deepest = new Map<number, number>();
+        for (const [x, y, z, w, tone] of samples) {
+          const [gx, gz] = at(x, z), over = Math.max(height(gx, gz), ground(gx, gz)) - stand.own - y;
+          if (over > DEEP) under.set(tone, (under.get(tone) ?? 0) + w);
+          if (over > 0) deepest.set(tone, Math.max(deepest.get(tone) ?? 0, over));
+        }
+        for (const [tone, sum] of total) {
+          const was = most.get(tone) ?? { share: 0, deep: 0 };
+          most.set(tone, { share: Math.max(was.share, (under.get(tone) ?? 0) / sum), deep: Math.max(was.deep, deepest.get(tone) ?? 0) });
+        }
+      }
+      return [which, most];
+    })) as Record<"a map's" | "any song's", Map<number, { share: number; deep: number }>>;
+  };
+  it("are named here each by a title of its own", () => {
+    expect([BUILT.map(kindOf), STONES.map(kindOf)]).toEqual([BUILT.map((_, k) => k), Array.from({ length: STONE_KINDS }, (_, k) => table.length + k)]);
+  });
+  // This test stands 31 landmarks and 8 stones, on both tiers, at every place a map gives each and at the most risen of any
+  // song's places: it has 150 s, not the usual 5.
+  it("show what must show: of one that stands level, with a rim or none that HELD names, no part lies under the ground, true or drawn, by more than a centimetre; and one that HELD names goes no further into it than it does now", { timeout: 150000 }, () => {
+    const failed: string[] = [];
+    for (const phone of [false, true]) for (const title of TITLES) {
+      if (title in SINKS) continue;
+      const rim = (landmark(title, phone).g as unknown as THREE.Group).userData.rim as Rim;
+      if (rim && title in HELD) failed.push(`${title} has a rim, and is held to going into the hill`);
+      for (const [which, most] of Object.entries(worst(title, phone)) as [keyof Held, Map<number, { share: number; deep: number }>][]) {
+        const share = 100 * Math.max(0, ...[...most.values()].map((v) => v.share)), deep = Math.max(0, ...[...most.values()].map((v) => v.deep));
+        const [heldShare, heldDeep] = HELD[title]?.[which][phone ? 1 : 0] ?? [0, SHOWS];
+        if (share > heldShare + 1e-9 || deep > heldDeep + 1e-9) failed.push(`${title}${phone ? " on a phone" : ""}, at ${which} places: ${share.toFixed(2)} % more than 5 cm under the ground and ${deep.toFixed(3)} m at the deepest, where ${heldShare} % and ${heldDeep} m are held`);
+      }
+    }
+    expect(failed).toEqual([]);
+  });
+  // And what a rim says is held: at every place a map gives one that has a rim, and at the most risen of any song's places, the
+  // ground under each of its outlines, true and drawn, read every 0.1 m along its edges and every 0.2 m inside it. Where the
+  // landmark has risen, it lies 8 cm or more under that outline's height: RIM_CLEAR is 10 cm, read a little more sparsely
+  // (path.js). Where it has not, it stood right: it lies under that height, within a centimetre for what may fall between two
+  // of rimLift's readings (none does: the least is 0 to 0.3 m).
+  it("hold each rim's ground 8 cm under it where it rises, and under it where it stands right, wherever it stands", { timeout: 60000 }, () => {
+    const failed: string[] = [];
+    for (const phone of [false, true]) for (const title of TITLES) {
+      const { g, moving } = landmark(title, phone), rim = (g as unknown as THREE.Group).userData.rim as Rim, own = outline(g, moving), ground = DRAWN[`${phone}`];
+      if (!rim) continue;
+      const read = rim.map(([poly, y]) => {
+        const edge = hull(poly), points: number[][] = [];
+        edge.forEach(([ax, az], i) => { const [bx, bz] = edge[(i + 1) % edge.length], n = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / 0.1)); for (let k = 0; k < n; k++) points.push([ax + ((bx - ax) * k) / n, az + ((bz - az) * k) / n]); });
+        const xs = edge.map(([x]) => x), zs = edge.map(([, z]) => z);
+        for (let x = Math.min(...xs) + 0.1; x < Math.max(...xs); x += 0.2) for (let z = Math.min(...zs) + 0.1; z < Math.max(...zs); z += 0.2) if (outside(edge, x, z) < 0) points.push([x, z]);
+        return { points, y };
+      });
+      const corners = own.map(([x, z]) => [x, z]);
+      const risen = [...forced.values()].map((u) => { const stand = standAt(u, own, rim, phone); return [u, Math.max(...corners.map(([x, z]) => height(stand.x + x * stand.cos + z * stand.sin, stand.z - x * stand.sin + z * stand.cos))) - stand.own]; }).sort((p, q) => q[1] - p[1]).slice(0, RISEN).map(([u]) => u);
+      // And the clearest a risen one's rims stood at its middle's ground: under it, or it would not have risen.
+      const least = { risen: Infinity, stood: Infinity }, wasClear = { most: -Infinity };
+      for (const u of [...(real.get(kindOf(title)) ?? new Map()).values(), ...risen]) {
+        const stand = standAt(u, own, rim, phone), mid = height(stand.x, stand.z), which = stand.own > mid ? "risen" : "stood";
+        let was = Infinity;
+        for (const { points, y } of read) for (const [x, z] of points) {
+          const gx = stand.x + x * stand.cos + z * stand.sin, gz = stand.z - x * stand.sin + z * stand.cos, over = Math.max(height(gx, gz), ground(gx, gz));
+          least[which] = Math.min(least[which], y - (over - stand.own));
+          was = Math.min(was, y - (over - mid));
+        }
+        if (which === "risen") wasClear.most = Math.max(wasClear.most, was);
+      }
+      if (wasClear.most > 0.01) failed.push(`${title}${phone ? " on a phone" : ""}: risen where its rims stood ${wasClear.most.toFixed(3)} m clear`);
+      if (least.risen < 0.08) failed.push(`${title}${phone ? " on a phone" : ""}, risen: the ground ${least.risen.toFixed(3)} m under a rim`);
+      if (least.stood < -0.01) failed.push(`${title}${phone ? " on a phone" : ""}, where it stands right: the ground ${(-least.stood).toFixed(3)} m over a rim`);
+    }
+    expect(failed).toEqual([]);
   });
 });

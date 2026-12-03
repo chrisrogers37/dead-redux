@@ -75,7 +75,8 @@ const PLACEHOLDER_TITLE = /\.(?:mp3|flac|shn|wav|ogg|m4a|aiff?)$|^track \d+$/i;
  * their files' names ("4-26-69d1t01.mp3") or bare numbers ("Track 7") as track titles.
  */
 export function isPlaceholderTitle(title: string): boolean {
-  return PLACEHOLDER_TITLE.test(title.trim());
+  const trimmed = title.trim();
+  return trimmed.length === 0 || PLACEHOLDER_TITLE.test(trimmed);
 }
 
 // The named entities source text uses; numeric ones are decoded by code point.

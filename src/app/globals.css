@@ -72,10 +72,39 @@ body { background-color: var(--page); color: var(--ink); }
 }
 .shelf-tab svg { transition: transform 200ms ease-out; }
 .shelf-tab[data-side="left"][aria-expanded="false"] svg, .shelf-tab[data-side="right"][aria-expanded="true"] svg { transform: rotate(180deg); }
+/* A shelf whose place waits on the screen's width (shelves.ts "narrow-in": nothing stored, and the page not yet hydrated) is away on a
+   phone, its tab where an away shelf's stands and its chevron the way an away shelf's points, so a phone's first paint has it away
+   and nothing slides once the page knows; wider, the rules above leave it out. */
+@media (width < 40rem) {
+  .shelf[data-shelf="narrow-in"] > .shelf-body { visibility: hidden; }
+  .shelf[data-shelf="narrow-in"][data-side="left"] > .shelf-body { transform: translateX(calc(-100% - 96px)); }
+  .shelf[data-shelf="narrow-in"][data-side="right"] > .shelf-body { transform: translateX(calc(100% + 96px)); }
+  .shelf[data-shelf="narrow-in"] > .shelf-tab[data-shelf-tab="title"] { top: 0; }
+  .shelf[data-shelf="narrow-in"] > .shelf-tab[data-side="left"] svg { transform: rotate(180deg); }
+  .shelf[data-shelf="narrow-in"] > .shelf-tab[data-side="right"] svg { transform: none; }
+}
+/* The now-plate's card folded into its strip on a phone (shelves.ts cardPlace, Transport.tsx): one line of the play disc, the song,
+   the time and the card's control, which opens the rest. The controls' row lends the line its disc, the time and the control; the
+   track line, the skips, Details, a failed track's sentence and the seek slider wait in the card. The time, or the sentence that
+   stands for it, is always whole; the song gives way to it, as far as it must, to an ellipsis. The control's chevron points up while
+   the card is folded and down once it is open. */
+.strip-time { display: none; }
+.card-toggle svg { transition: transform 200ms ease-out; }
+.card-toggle[aria-expanded="true"] svg { transform: rotate(180deg); }
+@media (width < 40rem) {
+  .plate:is([data-card="in"], [data-card="narrow-in"]) { display: flex; align-items: center; gap: 12px; padding: 8px; }
+  .plate:is([data-card="in"], [data-card="narrow-in"]) > :is(.card-line, .card-failed, .seek) { display: none; }
+  .plate:is([data-card="in"], [data-card="narrow-in"]) > .card-row { display: contents; }
+  .plate:is([data-card="in"], [data-card="narrow-in"]) > .card-row > :not([data-action="play"], .strip-time, .card-toggle) { display: none; }
+  .plate:is([data-card="in"], [data-card="narrow-in"]) [data-action="play"] { order: 1; flex: none; }
+  .plate:is([data-card="in"], [data-card="narrow-in"]) > .card-title { order: 2; flex: 1 1 auto; min-width: 0; margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .plate:is([data-card="in"], [data-card="narrow-in"]) .strip-time { display: block; order: 3; flex: none; white-space: nowrap; }
+  .plate:is([data-card="in"], [data-card="narrow-in"]) .card-toggle { order: 4; margin-left: 0; }
+}
 /* The chip that names the next show fades in; a reduced-motion visitor sees it at once (the rule below turns animations off). */
 .chip { animation: chip-in 240ms ease-out; }
 @keyframes chip-in { from { opacity: 0; } }
-/* Lean-back hides the cursor after 3 s without input. */
+/* A ride that has settled hides the cursor with the HUD (ride.ts). */
 .cursor-off, .cursor-off * { cursor: none; }
 
 /* The stick (phone): a plate on a hairline, a chevron at each end of its two lines, and a knob that follows the thumb (input.js sets
@@ -95,9 +124,9 @@ body { background-color: var(--page); color: var(--ink); }
 .stick[data-held] { border-color: var(--muted); }
 .stick[data-held] .knob { transition: background-color 120ms ease-out; }
 
-/* The seek slider: a 44-px band to touch, with a 6-px track (8 in lean-back), filled with the accent up to the playing position (--p),
-   and a 16-px accent thumb ringed in the page colour. The padding makes the band: it starts where the control row ends, so the two
-   never share a touch, and the track lies 12 px into it (16 under lean-back's line), with the rest below. A block, so the margin
+/* The seek slider: a 44-px band to touch, with a 6-px track (8 in a settled ride), filled with the accent up to the playing position
+   (--p), and a 16-px accent thumb ringed in the page colour. The padding makes the band: it starts where the control row ends, so the
+   two never share a touch, and the track lies 12 px into it (16 under a settled ride's line), with the rest below. A block, so the margin
    alone takes the padding back: 7 px stays under the track, as it did. */
 .seek { --p: 0%; appearance: none; display: block; box-sizing: content-box; height: 6px; padding: 12px 0 26px; margin: 0 0 -19px; background: none; }
 .seek::-webkit-slider-runnable-track { height: 6px; border-radius: 3px; background: linear-gradient(to right, var(--accent) var(--p), var(--line) var(--p)); }
@@ -110,10 +139,10 @@ body { background-color: var(--page); color: var(--ink); }
 .seek:focus-visible { outline-color: transparent; }
 .seek:focus-visible::-webkit-slider-runnable-track { box-shadow: 0 0 0 3px var(--page), 0 0 0 6px var(--accent); }
 .seek:focus-visible::-moz-range-track { box-shadow: 0 0 0 3px var(--page), 0 0 0 6px var(--accent); }
-[data-mode="leanback"] .seek { height: 8px; padding: 16px 0 20px; margin: 0 0 -13px; }
-[data-mode="leanback"] .seek::-webkit-slider-runnable-track { height: 8px; }
-[data-mode="leanback"] .seek::-moz-range-track { height: 8px; }
-[data-mode="leanback"] .seek::-webkit-slider-thumb { margin-top: -4px; }
+[data-ride="settled"] .seek { height: 8px; padding: 16px 0 20px; margin: 0 0 -13px; }
+[data-ride="settled"] .seek::-webkit-slider-runnable-track { height: 8px; }
+[data-ride="settled"] .seek::-moz-range-track { height: 8px; }
+[data-ride="settled"] .seek::-webkit-slider-thumb { margin-top: -4px; }
 
 /* The designed still for a browser without WebGL 2: a sky, the hill, its two caves, the ring. */
 .world-fallback { display: none; position: fixed; inset: 0; overflow: hidden; }

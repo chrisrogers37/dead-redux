@@ -1,10 +1,11 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { BODY_REACH } from "../../../public/world/collide.js";
-import { BOUND, height, STAGE, STAGE_COLUMN, STAGE_REACH } from "../../../public/world/ground.js";
+import { BODY_REACH, outside, ring } from "../../../public/world/collide.js";
+import { BOUND, FACING, height, STAGE, STAGE_REACH, stageColumn } from "../../../public/world/ground.js";
 import { DEAD, REACH } from "../../../public/world/input.js";
 import { BEAR_GAP, DESCENT_S } from "../../../public/world/modes.js";
 import { DEEP, HOUR_RATE, lookAt, newLook } from "../../../public/world/night.js";
-import { CRANE, DESCENT_FROM, postPose } from "../../../public/world/pose.js";
+import { CRANE, cranePose, DESCENT_FROM, postPose, ridePose, RIG_EASE_S } from "../../../public/world/pose.js";
+import { worldScene } from "../../../public/world/scenes.js";
 import { WINDOW } from "../../../public/world/quality.js";
 
 // public/world/main.js runs here as a page runs it, frame by frame, with the modules it imports: what keeps a walk in bounds (confine,
@@ -60,7 +61,10 @@ const fake = vi.hoisted(() => {
   type Stage = {
     light: { visible: boolean; intensity: number };
     rig: { show: Float32Array; mesh: { visible: boolean; renderOrder?: number } };
-    move: (dt: number, t: number, beats: number) => void;
+    move: (dt: number, t: number, beats: number) => number;
+    fit: (perPx: number) => void;
+    lightBand: (dark: number) => void;
+    reach: number[][];
   };
   type CrowdMesh = { renderOrder?: number };
   type Sky = { uniforms: Record<string, { value: number | Vec }> };
@@ -68,13 +72,15 @@ const fake = vi.hoisted(() => {
   // What the world main.js built: its scene, its camera, every bear it made (a downgrade drops some from the scene), and where the
   // visitor's bear last stepped; the landmarks' moving parts, one of each kind (a fire landmark's flame and its light, a ball that
   // pulses, a wheel that turns and a miracle that bobs), the stage, the crowd's mesh, the sky, its sun and the meshes main.js makes
-  // itself (the beam); and the figures' phase in beats, as the last frame gave it to the stage, the crowd's pose, as the last frame gave
+  // itself (the beam); and the figures' phase in beats, as the last frame gave it to the stage, and the count the stage gave back; the crowd's pose, as the last frame gave
   // it to the crowd, and whether its last parting stood the figures at once.
   // `line` is the bears' line each test gives it, and `onset` the time of the last onset the analyser heard, which each test sets (null
   // for none). `keptY` is how high in the frame the last frame asked that the visitor's bear be kept, from -1 at the frame's foot to 1
   // at its top: on a phone, its feet.
   const world = {
     line: undefined as unknown as Line,
+    // The reach round the stage that the stand-in stage hands main.js, which each test sets.
+    stageReach: [] as number[][],
     scene: undefined as unknown as Scene,
     camera: undefined as unknown as Camera,
     bears: [] as Bear[],
@@ -88,16 +94,24 @@ const fake = vi.hoisted(() => {
     // the island was given to ask of the trunks, and each time the placing was asked whether a tree stands near a place, as [x, z, r];
     // each time the trees were asked for the trunks near a place, the same; and every property of the built trees main.js has read.
     treeSpots: [] as Point[],
-    treesAsked: [] as { count: number; loop: unknown[]; line: number[][]; landmarks: { x: number; z: number; rot: number; poly: unknown }[]; eyes: unknown; views: unknown }[],
+    treesAsked: [] as { count: number; loop: unknown[]; line: number[][]; landmarks: { x: number; z: number; rot: number; poly: unknown }[]; eyes: unknown; views: unknown; groves?: unknown }[],
     waysAsked: [] as { line: unknown; height: unknown; phone: boolean; bears: number[]; marks: unknown[] }[],
     treesBuilt: [] as { spots: Point[]; lit: unknown; phone: boolean }[],
     made: [] as string[],
     trunks: undefined as unknown,
+    recipe: undefined as unknown,
     // The lit bands (path.js bandMask, island.js): the mask the path's stand-in hands back, which a test sets (null for a show none
     // of whose songs runs into the next), each time it was asked for one and with what, and what the island was given to wear.
     mask: null as object | null,
     masksAsked: [] as { path: unknown; tracks: { title: string; segueOut?: boolean }[]; landmarkU: number[]; size: number }[],
     bands: undefined as { map: { value: unknown }; glow: { value: number } } | null | undefined,
+    // The crowd: the seed it was built for, whether the island was built yet, the ground it handed back; and what the island was given
+    // to wear of it.
+    crowdSeed: undefined as unknown,
+    crowdDate: undefined as unknown,
+    crowdBeforeIsland: false,
+    crowdGround: undefined as unknown,
+    islandCrowd: undefined as unknown,
     nearAsks: [] as number[][],
     trunkAsks: [] as number[][],
     treeReads: new Set<string>(),
@@ -132,7 +146,14 @@ const fake = vi.hoisted(() => {
     sun: undefined as unknown as { castShadow: boolean },
     meshes: [] as { material: unknown; position: Vec; visible: boolean }[],
     beats: NaN,
+    count: NaN,
     posed: { beats: NaN, dance: NaN, rise: NaN, sit: NaN },
+    // The night's darkness the last frame lit the crowd by, the music's factor on the sky's light it took back out, and how many
+    // frames lit it; and the sky's light (sky.js hemi).
+    rim: NaN,
+    music: NaN,
+    rims: 0,
+    hemi: null as null | { color: unknown; intensity: number },
     partedAtOnce: null as boolean | null,
     onset: null as number | null,
     // The renderer's shadow map; the hour of the look the last frame handed the sky, and the steady share of the stage's light in it;
@@ -150,6 +171,20 @@ const fake = vi.hoisted(() => {
     // handful of them, as the draw-call sweep does.
     thinned: null as boolean | null,
     sparse: false,
+    // How many frames the renderer has drawn; and each time the crane's aim was turned down for a phone's now-plate (avatar.js's tilt),
+    // how high in the frame it was asked to keep the visitor's bear.
+    drawn: 0,
+    tilted: [] as number[],
+    // The canvas's pixel, in rad of the view's height, the stage last fitted the band's thin parts to (band.js `fit`); and the show's
+    // date the stage was built for, whose line-up it stands (lineup.js).
+    perPx: NaN,
+    stageShow: null as string | null,
+    // Each `dark` the frames have handed the band's own light (band.js `light`), in order.
+    bandDark: [] as number[],
+    // The grid the island was built on; and the ground the landmarks were stood on, which the island's stand-in made for a grid.
+    islandGrid: NaN,
+    stoodOn: null as { grid: number } | null,
+    crowdSurface: null as unknown,
   };
   class Scene {
     shown = new Set<unknown>();
@@ -167,9 +202,11 @@ const fake = vi.hoisted(() => {
     position = new Vec();
     // Where it last looked.
     target = new Vec();
-    // Its near plane, from the arguments it is made with: field of view, aspect, near and far.
+    // Its field of view and near plane, from the arguments it is made with: field of view, aspect, near and far.
+    fov: number;
     near: number;
-    constructor(_fov?: number, _aspect?: number, near = NaN) {
+    constructor(fov = NaN, _aspect?: number, near = NaN) {
+      this.fov = fov;
       this.near = near;
       world.camera = this;
     }
@@ -197,8 +234,9 @@ const fake = vi.hoisted(() => {
       Object.assign(this, values);
     }
   }
-  // How far a third-person view turns down to keep the visitor's bear in the frame (avatar.js's turnDown).
-  const TURN = 0.05;
+  // How far a third-person view turns down to keep the visitor's bear in the frame (avatar.js's turnDown), and how far the stand-in's
+  // tilt lowers the point a phone's crane looks at, in m.
+  const TURN = 0.05, TILT = 1.5;
   // The stand-ins' own: the light the island hands on, a landmark's outline, the cameras' ways, a tree's column, how near a walk comes
   // to a trunk and how far from one anything grows.
   const LIT = (material: unknown) => material, OUTLINE = [[0, 0], [1, 0], [0, 1]], WAYS = { eyes: [[1, 2, 3]], views: [{ from: [0, 0], to: [1, 1], half: 5 }] };
@@ -215,6 +253,7 @@ const fake = vi.hoisted(() => {
       setPixelRatio() {}
       setSize() {}
       render(_scene: unknown, camera: unknown) {
+        world.drawn += 1;
         world.drew.push("render");
         world.drewFrom.push(camera);
       }
@@ -231,13 +270,18 @@ const fake = vi.hoisted(() => {
     DoubleSide: 2,
   };
   const modules = {
-    // The island draws the night's look on its sea and its ground itself (island.js), which the frames here do not read.
+    // The island draws the night's look on its sea and its ground itself (island.js), which the frames here do not read; and the
+    // ground as a tier draws it, which the landmarks here, the path's stand-ins, are not stood on.
     island: {
       BAND_GLOW,
-      buildIsland: (_scene: unknown, _grid: number, _phone: boolean, _loop: unknown, trunks: unknown, bands: typeof world.bands) => {
+      surfaceOf: (grid: number) => Object.assign(() => 0, { grid }),
+      buildIsland: (_scene: unknown, grid: number, _phone: boolean, _loop: unknown, trunks: unknown, bands: typeof world.bands, crowd: unknown, recipe: unknown) => {
         world.made.push("island");
+        world.islandGrid = grid;
         world.trunks = trunks;
         world.bands = bands;
+        world.islandCrowd = crowd;
+        world.recipe = recipe;
         return { caves: [], shade: (_look: unknown, time: number, calm: number) => { world.tide = time; world.calm = calm; }, flora: { thin: (half: boolean) => { world.thinned = half; }, sparse: () => { world.sparse = true; } }, lit: LIT };
       },
     },
@@ -275,8 +319,9 @@ const fake = vi.hoisted(() => {
         world.laidOut = tracks.map((t) => t.title);
         return Array.from({ length: tracks.length + 1 }, (_, i) => 0.5 + 0.1 * i);
       },
-      placeLandmarks: (_scene: unknown, _path: unknown, tracks: { title: string }[]) => {
+      placeLandmarks: (_scene: unknown, _path: unknown, tracks: { title: string }[], ...rest: unknown[]) => {
         world.placed = tracks.map((t) => t.title);
+        world.stoodOn = (rest[rest.length - 1] ?? null) as { grid: number } | null;
         return world.landmarks;
       },
       // Where ?pose=near-K stands the visitor. path.js's own answer is tested with path.js; here song k's is the spot a test names, and a
@@ -343,6 +388,11 @@ const fake = vi.hoisted(() => {
           world.keptY = ndcY;
           return TURN;
         },
+        // Turns an aim down about the camera: here it only lowers the point looked at.
+        tilt: (_camera: Camera, aim: Vec, _point: Vec, ndcY: number) => {
+          world.tilted.push(ndcY);
+          aim.y -= TILT;
+        },
       }),
     },
     sky: {
@@ -364,7 +414,7 @@ const fake = vi.hoisted(() => {
         world.sun = { castShadow: false };
         return {
           skyMat: world.sky,
-          hemi: { color: new Vec() },
+          hemi: (world.hemi = { color: new Vec(), intensity: 1.1 * Math.PI }),
           sun: world.sun,
           // The stage panel's material, whose gain each frame writes.
           panelMat: { uniforms: { uGain: { value: Float32Array.of(1) } } },
@@ -382,15 +432,30 @@ const fake = vi.hoisted(() => {
     },
     stage: {
       // With shadows, the desktop's, the stage has the sun cast its shadow, as stage.js does.
-      buildStage: (_scene: Scene, sun: { castShadow: boolean }, shadows: boolean) => {
+      buildStage: (_scene: Scene, sun: { castShadow: boolean }, shadows: boolean, _panel: unknown, _colors: unknown, showDate: string) => {
         if (shadows) sun.castShadow = true;
+        world.stageShow = showDate;
         world.stage = {
           light: { visible: true, intensity: 60 },
           // The rig's five numbers, as the last frame wrote them, and whether it is drawn.
           rig: { show: new Float32Array(5), mesh: { visible: false } },
+          // The band's count, which the crowd dances to: here half the figures' beat and a quarter on, so a crowd posed to the beat
+          // itself is told from one posed to the count.
           move: (_dt, _t, beats) => {
             world.beats = beats;
+            world.count = beats / 2 + 0.25;
+            return world.count;
           },
+          // The canvas's pixel, in rad of the view's height, the band's thin parts are fitted to.
+          fit: (perPx: number) => {
+            world.perPx = perPx;
+          },
+          // The band's own light: the stand-in keeps what each frame hands it.
+          lightBand: (dark: number) => {
+            world.bandDark.push(dark);
+          },
+          // The walk's reach round it (stage.js reachRound).
+          reach: world.stageReach,
         };
         return world.stage;
       },
@@ -399,9 +464,14 @@ const fake = vi.hoisted(() => {
     crowd: {
       // As many figures as the tier asks for, of which the downgrade may have only the first half drawn, the pose each frame gives
       // them, its parting, and its own word on whether a camera has a figure in view.
-      buildCrowd: (_scene: Scene, { count, plain }: { count: number; plain: boolean }) => {
+      buildCrowd: (_scene: Scene, { count, plain, seed, surface, date }: { count: number; plain: boolean; seed: number; surface?: unknown; date?: string }) => {
         let shown = count;
+        world.crowdSeed = seed;
+        world.crowdDate = date;
+        world.crowdSurface = surface ?? null;
+        world.crowdBeforeIsland = !world.made.includes("island");
         return {
+        ground: (world.crowdGround = { seed }),
         mesh: (world.crowd = ((world.crowdPlain = plain), {})),
         count,
         get shown() {
@@ -418,6 +488,11 @@ const fake = vi.hoisted(() => {
         pose: (beats: number, dance: number, rise: number, sit: number) => {
           world.posed = { beats, dance, rise, sit };
         },
+        light: (dark: number, music: number) => {
+          world.rim = dark;
+          world.music = music;
+          world.rims += 1;
+        },
         part: (_dt: number, _feet: Vec, _head: Vec, reduced: boolean) => {
           world.partedAtOnce = reduced;
         },
@@ -429,7 +504,7 @@ const fake = vi.hoisted(() => {
       },
     },
   };
-  return { world, three, modules, TURN, LIT, OUTLINE, WAYS, SLIDE, CEILING, TREE_REACH, TRUNK_ROOM, BAND_GLOW, PATH };
+  return { world, three, modules, TURN, TILT, LIT, OUTLINE, WAYS, SLIDE, CEILING, TREE_REACH, TRUNK_ROOM, BAND_GLOW, PATH };
 });
 
 vi.mock("three", () => fake.three);
@@ -469,6 +544,9 @@ const LINE: Line = {
 const along = (p: Point) => (p.x - stage.x) * toCentre.x + (p.z - stage.z) * toCentre.z - START;
 const across = (p: Point) => (p.x - stage.x) * toCentre.z - (p.z - stage.z) * toCentre.x;
 const fromCentre = (p: Point) => Math.hypot(p.x, p.z);
+// The reach the stand-in stage hands main.js: an outline 2 m further out than the platform's own, which a walk with no stage's reach
+// given keeps to (ground.js PLATFORM_REACH), so a walk that stops on it stops where the stage said and nowhere else.
+const STAGE_OUTLINE = ring(stage.x, stage.z, STAGE_REACH + 2, 64, FACING);
 
 // The show the page plays: one track, from one recording.
 const SHOW = "1986-07-04";
@@ -505,6 +583,7 @@ type Hill = {
   tier: string;
   scale: number;
   mode: string;
+  ride: { lean: number; yaw: number } | null;
   near: { index: number; title: string; clear: boolean } | null;
   rung: number;
   still: boolean;
@@ -534,9 +613,10 @@ type Hud = { plate?: number | null; away?: boolean; stick?: number | null; hint?
 // query, on a preview, or anywhere else with `hooks` false; `reduced` asks for reduced motion; `title` names the track, the first of
 // `songs`, each with one of the `landmarks`; `trees` is where the trees stand; `view` is "third" or "first" person; and a day with no
 // `recording` has no tracks. `segues` are the songs that run into the next, by their place in the show, and `mask` what the path's
-// stand-in hands back as the mask of the show's lit bands (null, as for a show with none). A page with a map waits until the world has
-// read it.
-async function startWorld({ playing = false, routing = "webaudio", search = "", hooks = true, reduced = false, map = null as object | null, title = TRACK.title, songs = 1, landmarks = [] as { position: Point3; rotation: { y: number } }[], trees = [] as Point[], view = "third", recording = true, screen = DESKTOP, hud = {} as Hud, segues = [] as number[], mask = null as object | null } = {}) {
+// stand-in hands back as the mask of the show's lit bands (null, as for a show with none). `ride` is what the page says of the ride
+// as the world loads ("awake" or "settled", as a visitor carried over from the day before arrives). A page with a map waits until
+// the world has read it.
+async function startWorld({ playing = false, routing = "webaudio", search = "", hooks = true, reduced = false, map = null as object | null, title = TRACK.title, songs = 1, landmarks = [] as { position: Point3; rotation: { y: number } }[], trees = [] as Point[], view = "third", recording = true, screen = DESKTOP, hud = {} as Hud, segues = [] as number[], mask = null as object | null, ride = null as "awake" | "settled" | null, sceneId = undefined as string | undefined } = {}) {
   let now = 0;
   let queued: FrameRequestCallback | null = null;
   const container = Object.assign(new EventTarget(), {
@@ -546,7 +626,9 @@ async function startWorld({ playing = false, routing = "webaudio", search = "", 
     appendChild: () => {},
     getBoundingClientRect: () => ({ top: 0 }),
   });
-  const main: { dataset: Record<string, string> } = { dataset: { state: playing ? "playing" : "paused", routing, view, ...(search && hooks ? { testHooks: "1" } : {}) } };
+  const main: { dataset: Record<string, string> } = { dataset: { state: playing ? "playing" : "paused", routing, view, ...(search && hooks ? { testHooks: "1" } : {}), ...(ride ? { ride } : {}) } };
+  // The modes the world told the page it entered, in order.
+  const told: string[] = [];
   // What main.js asked to be told of <main>'s changes with.
   const observers: (() => void)[] = [];
   const { plate: plateTop = null, away = false, stick: stickTop = 0, hint: hintTop = null } = hud;
@@ -565,7 +647,7 @@ async function startWorld({ playing = false, routing = "webaudio", search = "", 
   const play = plate && { closest: (selector: string) => (selector === ".plate" ? plate : null) };
   const hint = hintTop === null ? null : { getBoundingClientRect: () => ({ top: hintTop, height: 52 }) };
   const found: Record<string, unknown> = { main, "[data-stick]": stick, "[data-action='play']": play, "[data-hint]": hint };
-  const data = { showDate: SHOW, identifier: recording ? RECORDING : null, tracks: recording ? Array.from({ length: songs }, (_, k) => ({ ...TRACK, title: k ? `${title} ${k + 1}` : title, ...(segues.includes(k) ? { segueOut: true } : {}) })) : [], seed: 7 };
+  const data = { showDate: SHOW, scene: sceneId, identifier: recording ? RECORDING : null, tracks: recording ? Array.from({ length: songs }, (_, k) => ({ ...TRACK, title: k ? `${title} ${k + 1}` : title, ...(segues.includes(k) ? { segueOut: true } : {}) })) : [], seed: 7 };
   const byId: Record<string, unknown> = { world: container, "world-data": { textContent: JSON.stringify(data) } };
   const media = (query: string) => ({ matches: query === "(max-width: 639px)" ? screen.width < 640 : reduced && query === "(prefers-reduced-motion: reduce)" });
   const asked: string[] = [];
@@ -588,6 +670,7 @@ async function startWorld({ playing = false, routing = "webaudio", search = "", 
       }),
     }),
   );
+  document.addEventListener("world:mode", (e) => told.push((e as CustomEvent<{ mode: string }>).detail.mode));
   vi.stubGlobal("window", Object.assign(new EventTarget(), { matchMedia: media, devicePixelRatio: 1 }));
   vi.stubGlobal("matchMedia", media);
   vi.stubGlobal("innerWidth", screen.width);
@@ -606,12 +689,18 @@ async function startWorld({ playing = false, routing = "webaudio", search = "", 
   vi.stubGlobal("ResizeObserver", class { observe() {} });
   vi.stubGlobal("MutationObserver", class { constructor(told: () => void) { observers.push(told); } observe() {} });
   fake.world.line = LINE;
+  fake.world.stageReach = STAGE_OUTLINE;
   fake.world.landmarks = landmarks;
   fake.world.treeSpots = trees;
   fake.world.treesAsked = [];
   fake.world.waysAsked = [];
   fake.world.treesBuilt = [];
   fake.world.made = [];
+  fake.world.crowdSeed = undefined;
+  fake.world.crowdDate = undefined;
+  fake.world.crowdBeforeIsland = false;
+  fake.world.crowdGround = undefined;
+  fake.world.islandCrowd = undefined;
   fake.world.mask = mask;
   fake.world.masksAsked = [];
   fake.world.bands = undefined;
@@ -622,6 +711,11 @@ async function startWorld({ playing = false, routing = "webaudio", search = "", 
   fake.world.meshes = [];
   fake.world.onset = null;
   fake.world.keyTurned = false;
+  fake.world.drawn = 0;
+  fake.world.tilted = [];
+  fake.world.rim = NaN;
+  fake.world.music = NaN;
+  fake.world.rims = 0;
   vi.resetModules();
   await import("../../../public/world/main.js");
   if (map && !reduced) await vi.waitFor(() => expect(hill().map).not.toBeNull());
@@ -643,9 +737,12 @@ async function startWorld({ playing = false, routing = "webaudio", search = "", 
     run(seconds, { each });
     key("keyup", code);
   };
-  // Holds the stick pushed (dx, dy) px from its centre through `seconds` of frames, then lets go.
+  // Holds the stick pushed (dx, dy) px from its centre through `seconds` of frames, then lets go. Each event goes from the stick on to the
+  // window, as a browser's does.
   const push = (dx: number, dy: number, seconds: number) => {
-    const at = (type: string) => stick.dispatchEvent(Object.assign(new Event(type), { pointerId: 1, clientX: 56 + dx, clientY: 56 + dy }));
+    const at = (type: string) => {
+      for (const target of [stick, window]) target.dispatchEvent(Object.assign(new Event(type), { pointerId: 1, clientX: 56 + dx, clientY: 56 + dy }));
+    };
     at("pointerdown");
     run(seconds);
     at("pointerup");
@@ -669,8 +766,18 @@ async function startWorld({ playing = false, routing = "webaudio", search = "", 
     beam: () => fake.world.meshes[0].material as { opacity: number; color: number },
     // The page's clock, in ms.
     now: () => now,
-    // Turns lean-back on or off, as the page does on <main>.
-    lean: (on: boolean) => { main.dataset.mode = on ? "leanback" : ""; for (const told of observers) told(); },
+    // What the page says of the ride, as it marks it on <main>: "awake", "settled", or null out of one. `read` has the world read
+    // <main> again with nothing changed, as when the player's state changes.
+    ride: (state: "awake" | "settled" | null) => { if (state) main.dataset.ride = state; else delete main.dataset.ride; for (const tell of observers) tell(); },
+    read: () => { for (const tell of observers) tell(); },
+    // The modes the world has told the page of.
+    told,
+    // Whether a frame is waiting to be drawn, and how many have been.
+    waiting: () => queued !== null,
+    drawn: () => fake.world.drawn,
+    // A press on the world at (x, y) px, and the same pointer moved or lifted.
+    drag: (type: string, x: number, y: number) => (type === "pointerdown" ? container : window).dispatchEvent(Object.assign(new Event(type), { pointerId: 3, clientX: x, clientY: y })),
+    key,
   };
 }
 
@@ -703,11 +810,11 @@ describe("main.js's frames", () => {
     expect(across(page.stepped())).toBeCloseTo(0, 9);
   });
 
-  it("keeps a walk out of the stage's reach: a walk back down the line into the stage stops STAGE_REACH from its centre", async () => {
+  it("keeps a walk out of the reach the stage hands it: a walk back down the line, the stage's axis, into the stage stops on that reach, square to its front edge", async () => {
     const page = await afterDescent();
-    expect(distance(page.stepped(), stage)).toBeGreaterThan(STAGE_REACH);
-    page.hold("ArrowDown", 4, () => expect(distance(page.stepped(), stage)).toBeGreaterThan(STAGE_REACH - 1e-9));
-    expect(distance(page.stepped(), stage)).toBeCloseTo(STAGE_REACH, 9);
+    expect(distance(page.stepped(), stage)).toBeGreaterThan(STAGE_REACH + 2);
+    page.hold("ArrowDown", 4, () => expect(outside(STAGE_OUTLINE, page.stepped().x, page.stepped().z)).toBeGreaterThan(-1e-9));
+    expect(distance(page.stepped(), stage)).toBeCloseTo(STAGE_REACH + 2, 9);
     expect(across(page.stepped())).toBeCloseTo(0, 9);
   });
 
@@ -789,6 +896,22 @@ describe("main.js's frames", () => {
     expect([hill().tier, fake.world.crowdPlain]).toEqual(["tv", true]);
   });
 
+  it("stands the landmarks and the crowd on the ground as the tier draws it: its rims clear of the island's own cells (path.js rimLift)", async () => {
+    const grids: number[] = [];
+    for (const tier of ["desktop", "phone", "tv"]) {
+      fake.world.stoodOn = null;
+      fake.world.crowdSurface = null;
+      await startWorld({ search: `?tier=${tier}` });
+      const stoodOn = fake.world.stoodOn as { grid: number } | null;
+      expect(stoodOn?.grid, tier).toBe(fake.world.islandGrid);
+      // The crowd stands on that same ground, the one the landmarks were stood on, not the hill's own height (crowd.js buildCrowd).
+      expect(fake.world.crowdSurface, tier).toBe(stoodOn);
+      grids.push(fake.world.islandGrid);
+    }
+    // Each tier draws its own: a desktop's ground on 80 cells a side, a phone's on 52 and a TV's on 64 (quality.js).
+    expect(grids).toEqual([80, 52, 64]);
+  });
+
   it("draws a handful of the land's tufts for the draw-call sweep, whose frames are counted and never looked at, and all of them otherwise", async () => {
     fake.world.sparse = false;
     await startWorld();
@@ -798,6 +921,18 @@ describe("main.js's frames", () => {
     await startWorld({ search: "?pose=sweep" });
     expect(fake.world.sparse).toBe(true);
   });
+
+  it.each(["quadrangle-v1", "summer-stadium-v1", "arena-arrival-v1", "unknown"])(
+    "gives the island and tree placement the same allowlisted edition %s under reduced motion",
+    async (sceneId) => {
+      await startWorld({ reduced: true, sceneId });
+      const recipe = worldScene(sceneId);
+      const received = fake.world.recipe as ReturnType<typeof worldScene>;
+      expect(received?.low).toBe(recipe?.low);
+      expect(received?.pattern(2, 4)).toBe(recipe?.pattern(2, 4));
+      expect(fake.world.treesAsked[0].groves).toBe(received?.groves);
+    },
+  );
 
   describe("the trees", () => {
     // A point `a` m along the bears' line and `c` m to one side of it.
@@ -831,6 +966,11 @@ describe("main.js's frames", () => {
       expect(fake.world.waysAsked[0].marks).toBe(asked.landmarks);
       expect(fake.world.waysAsked[0].phone).toBe(false);
       expect(fake.world.waysAsked[0].bears).toEqual([5, 3, 1]);
+      // The crowd is the day's gathering, its show's seed's, built before the island, which wears the ground it hands back: its seats,
+      // its blankets and its aisle.
+      expect(fake.world.crowdSeed).toBe(7);
+      expect(fake.world.crowdBeforeIsland).toBe(true);
+      expect(fake.world.islandCrowd).toBe(fake.world.crowdGround);
       // The island is given the placing's own word on whether a trunk stands within TRUNK_ROOM of a place, and the trees take its
       // light; a desktop's are not a phone's.
       const trunks = fake.world.trunks as (x: number, z: number) => boolean;
@@ -867,7 +1007,7 @@ describe("main.js's frames", () => {
       expect(fake.world.made).toEqual(["places", "island", "trees"]);
     });
 
-    it("flies the cameras the trees are placed clear of: the descent from DESCENT_FROM m over the island's middle, the bears BEAR_GAP m apart, and lean-back's crane as pose.js's CRANE has it", async () => {
+    it("flies the cameras the trees are placed clear of: the descent from DESCENT_FROM m over the island's middle, the bears BEAR_GAP m apart, and a settled ride's crane as pose.js's CRANE has it", async () => {
       const page = await startWorld();
       page.run(0.02);
       // One frame in, the descent has hardly left where it starts; and it comes down a straight line, which a second place on it
@@ -887,9 +1027,9 @@ describe("main.js's frames", () => {
       for (let k = 1; k < bears.length; k++) expect(bears[k - 1] - bears[k]).toBeCloseTo(BEAR_GAP, 9);
       // The visitor's bear, one gap behind the last.
       expect(bears[bears.length - 1] - along(page.stepped())).toBeCloseTo(BEAR_GAP, 9);
-      // Lean-back: the crane hangs CRANE.back m behind the visitor's bear on the line, 9 m up, to one side by its sway, and looks
-      // at the line CRANE.ahead m on from there, 8 m up.
-      page.lean(true);
+      // A ride that is settled as it begins lands on the crane: it hangs CRANE.back m behind the visitor's bear on the line, 9 m up,
+      // to one side by its sway, and looks at the line CRANE.ahead m on from there, 8 m up.
+      page.ride("settled");
       let widest = 0;
       page.run(30, {
         ms: 50,
@@ -930,29 +1070,34 @@ describe("main.js's frames", () => {
       expect(Math.abs(across(open.stepped()))).toBeGreaterThan(30);
     });
 
-    it("move the walk's camera only by the slide and the ceiling the visitor's bear is built with: its boom has the stage's column alone, and no frame hands it a tree", async () => {
+    it("move the walk's camera only by the slide and the ceiling the visitor's bear is built with: its boom has the stage's column alone, round the reach the stage hands main.js, and no frame hands it a tree", async () => {
       const page = await startWorld({ search: "?pose=stage" });
       page.run(0.2);
       expect(page.mode()).toBe("walk");
-      // The trees' own two, as they were built; and of columns, which draw the boom in, the stage's and no tree's.
+      // The trees' own two, as they were built; and of columns, which draw the boom in, the stage's and no tree's: the prism round
+      // the walk's reach that the stand-in stage hands main.js, 2 m further out than the platform's, and not the platform's own.
       expect(fake.world.avatarAsk.slide).toBe(fake.SLIDE);
       expect(fake.world.avatarAsk.ceiling).toBe(fake.CEILING);
-      expect(fake.world.columnsAtBoom).toEqual([STAGE_COLUMN]);
+      const column = stageColumn(STAGE_OUTLINE);
+      expect(fake.world.columnsAtBoom).toEqual([column]);
+      expect(Math.min(...column.poly.map(([x, z]: number[]) => Math.hypot(x - STAGE[0], z - STAGE[1])))).toBeGreaterThan(STAGE_REACH + 1.9);
       page.hold("ArrowUp", 0.5);
-      expect(fake.world.columnsAtBoom).toEqual([STAGE_COLUMN]);
+      expect(fake.world.columnsAtBoom).toEqual([column]);
       expect(fake.world.avatarAsk.columns).toHaveLength(1);
     });
 
     it("stand still: a frame hands them no time and asks them only for what a walk and its camera keep out of", async () => {
-      // The opening, a walk in third person and in first, lean-back, and a walk under reduced motion: main.js reads their count for
-      // the stats, the trunks a walk keeps out of, and the slide and the ceiling it hands the walk's camera, and nothing else of them,
-      // so nothing it does can move them.
+      // The opening, a walk in third person and in first, a ride on both its rigs, and a walk under reduced motion: main.js reads their
+      // count for the stats, the trunks a walk keeps out of, and the slide and the ceiling it hands the walk's camera, and nothing else
+      // of them, so nothing it does can move them.
       const page = await startWorld({ trees: [off(15, 20)] });
       page.run(DESCENT_S + 0.1);
       page.hold("ArrowUp", 0.5);
-      page.lean(true);
+      page.ride("awake");
       page.run(1);
-      page.lean(false);
+      page.ride("settled");
+      page.run(RIG_EASE_S + 1);
+      page.ride(null);
       page.run(0.2);
       expect((hill() as unknown as { trees: number }).trees).toBe(1);
       expect([...fake.world.treeReads].sort()).toEqual(["ceiling", "count", "slide", "trunks"]);
@@ -1303,7 +1448,7 @@ describe("main.js's frames", () => {
       plain.run(1);
       expect(fake.world.bears.filter((b) => b.g.visible === false)).toEqual([]);
       expect(fake.world.beats).toBeGreaterThan(0);
-      expect(fake.world.posed.beats).toBe(fake.world.beats);
+      expect(fake.world.posed.beats).toBe(fake.world.count);
       expect(fake.world.posed.dance).toBe(1);
     });
 
@@ -1464,6 +1609,26 @@ describe("main.js's frames", () => {
     expect(hill().crowd.drawn).toBe(made);
   });
 
+  it("builds the stage for the show's date, so the band is the line-up that played it (lineup.js), and the crowd for it, so it wears its era's clothes", async () => {
+    await startWorld();
+    expect(fake.world.stageShow).toBe(SHOW);
+    expect(fake.world.crowdDate).toBe(SHOW);
+  });
+
+  it("fits the band's thin parts (its crashes' poles, its microphones' stands, its lifted hands and its necks' tips) to the canvas's pixel once the stage is built, and again as each rung shrinks the canvas", async () => {
+    // A pixel of the canvas, in rad of the view's height at its middle: the view's height at 1 m over the canvas's rows, which are
+    // the frame's at the render scale (desktop: a 60° view, a 720-px frame and a pixel ratio of 1).
+    const pixel = (scale: number) => (2 * Math.tan(Math.PI / 6)) / Math.round(720 * scale);
+    const page = await startWorld();
+    expect(fake.world.perPx).toBeCloseTo(pixel(1), 12);
+    page.run(DESCENT_S, { ms: 50 });
+    for (const scale of [0.8, 0.64, 0.512, 0.5]) {
+      for (let k = 0; k < 30 && hill().scale !== scale; k++) page.run((WINDOW * 50) / 1000, { ms: 50 });
+      expect(hill().scale).toBe(scale);
+      expect(fake.world.perPx).toBeCloseTo(pixel(scale), 12);
+    }
+  });
+
   it("turns off the sun's shadow and the stage light on the way down the downgrade's ladder: at its foot neither is left", async () => {
     const page = await startWorld();
     // The desktop's stage has the sun cast its shadow, and its light is on.
@@ -1477,6 +1642,11 @@ describe("main.js's frames", () => {
     }
     expect(fake.world.sun.castShadow).toBe(false);
     expect(fake.world.stage.light.visible).toBe(false);
+    // The band's own light is no rung of the ladder: each frame still hands it the look's darkness.
+    fake.world.bandDark.length = 0;
+    page.run(0.5, { ms: 50 });
+    expect(fake.world.bandDark).toHaveLength(10);
+    expect(fake.world.bandDark.at(-1)).toBe(fake.world.dark);
   });
 
   it("steps nothing down while the world loads: 50-ms frames to just short of DESCENT_S leave it at rung 0", async () => {
@@ -1492,7 +1662,9 @@ describe("main.js's frames", () => {
     song.run(0.6);
     expect(fake.world.posed).toMatchObject({ dance: 1, sit: 0 });
     expect(fake.world.partedAtOnce).toBe(false);
-    expect(fake.world.posed.beats).toBe(fake.world.beats);
+    // to the band's count, which band.js holds under HALF_OVER a second, and not to the figures' beat
+    expect(fake.world.posed.beats).toBe(fake.world.count);
+    expect(fake.world.posed.beats).not.toBe(fake.world.beats);
     const space = await startWorld({ playing: true, title: "Space" });
     space.run(0.6);
     expect(fake.world.posed.sit).toBeCloseTo(0.4, 9);
@@ -1607,6 +1779,32 @@ describe("main.js's frames", () => {
     expect(leads.at(-1)! - leads[0]).toBeGreaterThan(0);
   });
 
+  it("reckons the bears' cameras each frame from the world as it then stands: the view the page asks for, and the bears a downgrade leaves", async () => {
+    type Page = Awaited<ReturnType<typeof startWorld>>;
+    const deps = (page: Page, third: boolean) => ({ third, phone: false, bearD: along(page.shown()[0].g.position), count: page.shown().length, gap: BEAR_GAP, line: LINE, height, keepInView: () => fake.TURN });
+    // In first person the opening's camera stands on the line behind the last bear, as postPose has it there.
+    const first = await startWorld({ view: "first" });
+    first.run(DESCENT_S + 0.1);
+    expect(first.mode()).toBe("attract");
+    expectNear(fake.world.camera.position, postPose(deps(first, false), 0, 0).pos);
+    expectNear(fake.world.camera.target, postPose(deps(first, false), 0, 0).look);
+    expect(distance(fake.world.camera.position, postPose(deps(first, true), 0, 0).pos)).toBeGreaterThan(5);
+    // Frames of 50 ms step the world down until bears go: both cameras then stand for the bears that are left.
+    const page = await startWorld();
+    const made = fake.world.bears.length;
+    for (let k = 0; k < 1500 && page.shown().length === made; k++) page.run(0.05, { ms: 50 });
+    const left = page.shown().length;
+    expect(left).toBeLessThan(made);
+    page.run(0.1);
+    expect(page.mode()).toBe("attract");
+    expectNear(fake.world.camera.position, postPose(deps(page, true), 0, 0).pos);
+    expect(distance(fake.world.camera.position, postPose({ ...deps(page, true), count: made }, 0, 0).pos)).toBeGreaterThan(5);
+    page.ride("settled");
+    page.run(0.02);
+    expect(page.shown()).toHaveLength(left);
+    expectNear(fake.world.camera.position, cranePose(deps(page, true), page.now() / 1000).pos);
+  });
+
   it("draws the beam as added light in one pass that writes no depth, stands it on the song's landmark, and hides it without a recording", async () => {
     const page = await startWorld();
     page.run(0.02);
@@ -1640,6 +1838,304 @@ describe("main.js's frames", () => {
   it("makes the camera's near plane 0.5 m, which a bear's snout stays clear of in first person (collide.js)", async () => {
     await startWorld();
     expect(fake.world.camera.near).toBe(0.5);
+  });
+});
+
+// The ride (modes.js): the page says whether the visitor rides and whether it has settled (<main data-ride>, which `page.ride` writes),
+// and the camera stands on the rig that walks with the bears, on the crane, or on its way between them (pose.js). The frames here are
+// 20 ms, so the world's time is the page's clock, and the lead bear stands where the stand-in's own bears do.
+describe("main.js's ride", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  type Page = Awaited<ReturnType<typeof startWorld>>;
+  const FRAME_S = 0.02;
+  const camera = () => fake.world.camera;
+  const deps = (page: Page) => ({ third: true, phone: false, bearD: along(page.shown()[0].g.position), count: page.shown().length, gap: BEAR_GAP, line: LINE, height });
+  // Where pose.js puts each rig for the bears as they stand: the one that walks with them, its look turned by `yaw` and `pitch`, and
+  // the crane.
+  const post = (page: Page, yaw = 0, pitch = 0) => postPose({ ...deps(page), keepInView: () => fake.TURN }, yaw, pitch);
+  const crane = (page: Page) => cranePose(deps(page), page.now() / 1000);
+  const onRig = (rig: { pos: Point3; look: Point3 }) => {
+    expectNear(camera().position, rig.pos);
+    expectNear(camera().target, rig.look);
+  };
+  const apart = (a: Point3, b: Point3) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
+  // How far the visitor's bear stands behind the last of the five: one gap, while a camera other than a walk's has it.
+  const behindLast = (page: Page) => along(page.shown().at(-1)!.g.position) - along(page.stepped());
+
+  it("starts with the bears as the page turns the ride on, from the opening, from a walk and from the descent: on their rig at once, the look level, and the page told", async () => {
+    for (const from of ["attract", "walk", "descent"]) {
+      const page = await startWorld({ playing: true });
+      if (from !== "descent") page.run(DESCENT_S + 0.1);
+      // A walk that has turned and looked up: the ride frames the bears again, level.
+      if (from === "walk") { page.hold("ArrowLeft", 0.3); page.hold("KeyT", 0.3); }
+      expect(page.mode(), from).toBe(from);
+      expect(hill().ride).toBe(null);
+      page.ride("awake");
+      page.run(FRAME_S);
+      expect(page.mode(), from).toBe("follow");
+      expect(page.told.at(-1), from).toBe("follow");
+      onRig(post(page));
+      expect(hill().ride).toEqual({ lean: 0, yaw: 0 });
+      expect(behindLast(page)).toBeCloseTo(BEAR_GAP, 9);
+    }
+  });
+
+  it("eases to the crane as the page settles, each frame where pose.js puts it for the time passed, and never cuts: the visitor's bear keeps its place in the line, and no frame moves the camera a fifth of a metre where a cut would move it six", async () => {
+    const page = await afterDescent({ playing: true });
+    page.ride("awake");
+    page.run(1);
+    page.ride("settled");
+    expect(page.mode()).toBe("drift");
+    expect(page.told.at(-1)).toBe("drift");
+    let frames = 0, most = 0, rigs = Infinity;
+    const was = { ...camera().position };
+    page.run(RIG_EASE_S, {
+      each: () => {
+        frames += 1;
+        const from = post(page), to = crane(page);
+        onRig(ridePose(from, to, Math.min(1, (frames * FRAME_S) / RIG_EASE_S)));
+        rigs = Math.min(rigs, apart(from.pos, to.pos));
+        most = Math.max(most, apart(camera().position, was));
+        Object.assign(was, camera().position);
+        // The settling moves the camera alone: the bear stays in the line, where the sound's listener is (#98).
+        expect(behindLast(page)).toBeCloseTo(BEAR_GAP, 9);
+        expect(page.mode()).toBe("drift");
+      },
+    });
+    expect(frames).toBe(RIG_EASE_S / FRAME_S);
+    expect(rigs).toBeGreaterThan(6);
+    expect(most).toBeLessThan(0.2);
+    page.run(0.1);
+    onRig(crane(page));
+    expect(hill().ride).toEqual({ lean: 1, yaw: 0 });
+  });
+
+  it("stays on the crane when the page wakes, and comes back to the bears' rig on a look control, easing, with the look where the visitor left it and turned on from there", async () => {
+    const page = await afterDescent({ playing: true });
+    page.ride("awake");
+    // The visitor turns the look left for half a second and up for 0.3 s: 1.6 rad a second and 1.2.
+    page.hold("ArrowLeft", 0.5);
+    page.hold("KeyT", 0.3);
+    const yaw = 1.6 * 0.5, pitch = 1.2 * 0.3;
+    onRig(post(page, yaw, pitch));
+    page.ride("settled");
+    page.run(RIG_EASE_S + 0.1);
+    onRig(crane(page));
+    // The page wakes, as for a pointer that moves: the crane keeps the view, swaying as it does.
+    page.ride("awake");
+    page.run(1, { each: () => { expect(page.mode()).toBe("drift"); onRig(crane(page)); } });
+    // A drag on the world, 100 px to the left, turns the look half a radian more: the camera sets off for the rig it turns.
+    page.drag("pointerdown", 400, 300);
+    expect(page.mode()).toBe("follow");
+    page.drag("pointermove", 300, 300);
+    page.drag("pointerup", 300, 300);
+    let frames = 0;
+    page.run(RIG_EASE_S, {
+      each: () => {
+        frames += 1;
+        onRig(ridePose(post(page, yaw + 0.5, pitch), crane(page), Math.max(0, 1 - (frames * FRAME_S) / RIG_EASE_S)));
+      },
+    });
+    page.run(0.1);
+    onRig(post(page, yaw + 0.5, pitch));
+    expect(hill().ride).toEqual({ lean: 0, yaw: 1.3 });
+    // And a look key from the crane does the same, while the page still says it is settled: the world hears the key first.
+    page.ride("settled");
+    page.run(0.5);
+    page.hold("ArrowRight", 0.3);
+    page.read();
+    page.run(0.1);
+    expect(page.mode()).toBe("follow");
+    expect(hill().ride!.yaw).toBeCloseTo(1.3 - 1.6 * 0.3, 3);
+    // So does a drag that starts on a settled page.
+    page.ride("awake");
+    page.ride("settled");
+    page.run(0.5);
+    expect(page.mode()).toBe("drift");
+    page.drag("pointerdown", 400, 300);
+    page.drag("pointerup", 400, 300);
+    expect(page.mode()).toBe("follow");
+  });
+
+  it("frames the bears level again each time a ride begins: the look turned in one ride is not the next one's, whether that one ended with the bears or on the crane", async () => {
+    const page = await afterDescent({ playing: true });
+    page.ride("awake");
+    page.hold("ArrowLeft", 0.5);
+    page.hold("KeyT", 0.3);
+    onRig(post(page, 1.6 * 0.5, 1.2 * 0.3));
+    // A step leaves the ride, and the page with it; the ride begun again looks at the lead bear, level.
+    page.hold("ArrowDown", 0.1);
+    expect(page.mode()).toBe("walk");
+    page.ride(null);
+    page.ride("awake");
+    page.run(FRAME_S);
+    expect(page.mode()).toBe("follow");
+    onRig(post(page));
+    expect(hill().ride).toEqual({ lean: 0, yaw: 0 });
+    // Turned again, settled, and left from the crane by the page: the next ride is level too, and so is one that begins on the crane
+    // and is brought back by a look.
+    page.hold("ArrowRight", 0.5);
+    page.ride("settled");
+    page.run(RIG_EASE_S + 0.1);
+    page.ride(null);
+    page.run(FRAME_S);
+    page.ride("settled");
+    page.run(FRAME_S);
+    onRig(crane(page));
+    page.ride("awake");
+    page.drag("pointerdown", 400, 300);
+    page.drag("pointerup", 400, 300);
+    page.run(RIG_EASE_S + 0.1);
+    expect(page.mode()).toBe("follow");
+    onRig(post(page));
+    expect(hill().ride).toEqual({ lean: 0, yaw: 0 });
+  });
+
+  it("turns back mid-way where a look control comes while the camera is still on its way out, from where it has got to", async () => {
+    const page = await afterDescent({ playing: true });
+    page.ride("awake");
+    page.run(0.5);
+    page.ride("settled");
+    page.run(1);
+    // A second of the three: a third of the time out. The stat is rounded to a thousandth.
+    const out = hill().ride!.lean;
+    expect(out).toBeCloseTo(1 / RIG_EASE_S, 3);
+    const before = { ...camera().position };
+    page.key("keydown", "KeyG");
+    page.run(FRAME_S);
+    page.key("keyup", "KeyG");
+    // One frame on it has gone back by a frame's share, and stands a few centimetres from where it was.
+    expect(page.mode()).toBe("follow");
+    expect(hill().ride!.lean).toBeCloseTo(out - FRAME_S / RIG_EASE_S, 2);
+    expect(hill().ride!.lean).toBeLessThan(out);
+    expect(apart(camera().position, before)).toBeLessThan(0.2);
+  });
+
+  it("leaves the ride for a walk on a step, from the bears' rig and from the crane: where the visitor's bear last stood in a walk, with the camera cut there, and the page told", async () => {
+    for (const settled of [false, true]) {
+      const page = await afterDescent();
+      // A walk a few metres off the line, to come back to.
+      page.hold("KeyE", 0.5);
+      const stood = { ...page.stepped() };
+      expect(Math.abs(across(stood))).toBeGreaterThan(5);
+      page.ride("awake");
+      page.run(0.5);
+      if (settled) { page.ride("settled"); page.run(RIG_EASE_S + 0.1); }
+      expect(page.mode()).toBe(settled ? "drift" : "follow");
+      expect(across(page.stepped())).toBeCloseTo(0, 9);
+      page.told.length = 0;
+      page.key("keydown", "ArrowDown");
+      page.run(FRAME_S);
+      page.key("keyup", "ArrowDown");
+      expect(page.mode()).toBe("walk");
+      expect(page.told).toEqual(["walk"]);
+      expect(fake.world.cut).toBe(true);
+      // One frame's step back from where it stood: 12 m/s for 20 ms.
+      expect(distance(page.stepped(), stood)).toBeCloseTo(12 * FRAME_S, 9);
+      expect(hill().ride).toBe(null);
+    }
+  });
+
+  it("ends the ride in a walk as the page turns it off, from either rig, and does not start it again for a page that goes on saying riding after a step has left it", async () => {
+    const page = await afterDescent();
+    page.ride("awake");
+    page.run(0.2);
+    page.ride(null);
+    page.run(FRAME_S);
+    expect(page.mode()).toBe("walk");
+    page.ride("awake");
+    page.run(0.2);
+    page.ride("settled");
+    page.run(0.5);
+    expect(page.mode()).toBe("drift");
+    page.ride(null);
+    page.run(FRAME_S);
+    expect(page.mode()).toBe("walk");
+    // The next ride; a step leaves it; the page's word still stands, and is read again as the player's state changes.
+    page.ride("awake");
+    page.run(0.2);
+    page.hold("ArrowDown", 0.1);
+    expect(page.mode()).toBe("walk");
+    page.read();
+    page.run(0.2);
+    expect(page.mode()).toBe("walk");
+  });
+
+  it("lands a visitor carried over from the day before on the crane in the world's first frame, with no descent", async () => {
+    const page = await startWorld({ ride: "settled", playing: true });
+    expect(page.told).toEqual(["drift"]);
+    page.run(FRAME_S);
+    expect(page.mode()).toBe("drift");
+    onRig(crane(page));
+    expect(hill().ride).toEqual({ lean: 1, yaw: 0 });
+    // And one who arrives riding and awake is with the bears.
+    const awake = await startWorld({ ride: "awake" });
+    awake.run(FRAME_S);
+    expect(awake.mode()).toBe("follow");
+    onRig(post(awake));
+  });
+
+  it("holds still under reduced motion: one frame for each change the page makes, the bears standing at the song's landmark, the settled view fixed on the trailhead, and frames only while a look is held", async () => {
+    const page = await startWorld({ reduced: true });
+    // The frames a change asks for, drawn until none waits.
+    const frames = (change: () => void) => {
+      const from = page.drawn();
+      change();
+      for (let k = 0; k < 50 && page.waiting(); k++) page.run(FRAME_S);
+      return page.drawn() - from;
+    };
+    frames(() => {});
+    expect(page.waiting()).toBe(false);
+    expect(page.mode()).toBe("walk");
+    // Awake, it is follow's rule: the bears stand where the song's landmark is, 50 m along their line, and the camera is on their rig.
+    expect(frames(() => page.ride("awake"))).toBe(1);
+    expect(page.mode()).toBe("follow");
+    expect(along(page.shown()[0].g.position)).toBeCloseTo(50, 9);
+    onRig(post(page));
+    // Settled: the trailhead from 8 m over the summit, at once. The stand-in's path puts the trailhead at the island's middle.
+    expect(frames(() => page.ride("settled"))).toBe(1);
+    expect(page.mode()).toBe("drift");
+    expectNear(camera().position, { x: 0, y: height(0, 0) + 8, z: 0 });
+    expectNear(camera().target, { x: 0, y: 0, z: 0 });
+    expect(hill().ride).toEqual({ lean: 1, yaw: 0 });
+    // The page wakes: a frame for the change, and the view is the same one.
+    expect(frames(() => page.ride("awake"))).toBe(1);
+    expect(page.mode()).toBe("drift");
+    expectNear(camera().position, { x: 0, y: height(0, 0) + 8, z: 0 });
+    // A look key brings the bears' rig back at once, and the world draws while it is held and no longer.
+    const from = page.drawn();
+    page.hold("ArrowLeft", 0.2);
+    expect(page.drawn() - from).toBe(0.2 / FRAME_S);
+    expect(frames(() => {})).toBe(1);
+    expect(page.mode()).toBe("follow");
+    onRig(post(page, 1.6 * 0.2, 0));
+    expect(hill().ride!.lean).toBe(0);
+    // And leaving is one frame more.
+    expect(frames(() => page.ride(null))).toBe(1);
+    expect(page.mode()).toBe("walk");
+    expect(page.waiting()).toBe(false);
+  });
+
+  it("turns the crane's aim down on a phone until the visitor's bear stands above the now-plate, on the crane and on the way to it, and leaves the bears' rig its own aim", async () => {
+    const page = await startWorld({ screen: { width: 390, height: 844, touch: true }, hud: { plate: 500, stick: 708 }, ride: "awake", playing: true });
+    expect(hill().tier).toBe("phone");
+    const on = () => ({ ...deps(page), phone: true });
+    page.run(0.5);
+    expect(fake.world.tilted).toEqual([]);
+    page.ride("settled");
+    page.run(RIG_EASE_S / 2);
+    // Half-way: the crane's aim, turned down, mixed with the bears' rig's.
+    const to = cranePose(on(), page.now() / 1000), tilted = { pos: to.pos, look: { ...to.look, y: to.look.y - fake.TILT } };
+    onRig(ridePose(postPose({ ...on(), keepInView: () => fake.TURN }, 0, 0), tilted, 0.5));
+    page.run(RIG_EASE_S / 2 + 0.1);
+    const there = cranePose(on(), page.now() / 1000);
+    onRig({ pos: there.pos, look: { ...there.look, y: there.look.y - fake.TILT } });
+    // Asked each frame to keep the bear's feet 24 px above the now-plate, 500 px down a frame 844 px high.
+    expect(fake.world.tilted.length).toBeGreaterThan(RIG_EASE_S / FRAME_S);
+    for (const y of fake.world.tilted) expect(((1 - y) / 2) * 844).toBeCloseTo(476, 9);
   });
 });
 
@@ -1739,6 +2235,69 @@ describe("main.js's frames through the night", () => {
     expect(deep).toBeCloseTo(dusk, 9);
     expect(fake.world.lift).toBeGreaterThan(0.9);
     expect(fake.world.lift).toBeCloseTo(lookAt(fake.world.graded, newLook()).stageLift, 9);
+  });
+
+  it("hands the band's own light the look's darkness every frame and nothing of the music, and under reduced motion", async () => {
+    const handed = async (bass: number, position: number, search = "") => {
+      const page = await startWorld({ playing: true, routing: "plain", map: showMap({ bass }), search });
+      fake.world.bandDark.length = 0;
+      page.seek(position);
+      page.run(2);
+      return fake.world.bandDark.slice();
+    };
+    for (const position of [0, 298]) {
+      const loud = await handed(255, position);
+      const dark = fake.world.dark;
+      // One for each frame, the frame's own darkness, as it handed the sky.
+      expect(loud.length).toBeGreaterThan(10);
+      expect(loud.at(-1)).toBe(dark);
+      // The same frames with no low end hand it the same.
+      expect(await handed(0, position)).toEqual(loud);
+    }
+    expect(fake.world.dark).toBeGreaterThan(0.99);
+    // Under reduced motion, the first frame drawn hands it the night's darkness at once.
+    const still = await startWorld({ reduced: true });
+    fake.world.bandDark.length = 0;
+    still.run(0.02);
+    expect(fake.world.bandDark.at(-1)).toBe(fake.world.dark);
+    expect(fake.world.dark).toBeGreaterThan(0.99);
+  });
+
+  it("lights the crowd by the night alone, every frame: its own lights as dark as the look is, and the sky's light without the music's share, steady with the bass and the loudness, at once under reduced motion, and on once the downgrade has turned the stage light off", async () => {
+    // Loud and quiet, the low end and the loudness at 255 and at 0, at dusk and in the deep of the night (the seek to 298 s lands in
+    // the first frame), each frame lighting the crowd by the look's own darkness, which the sky was handed in the same frame, and
+    // handing it the music's factor on the sky's light: so the sky's light on the crowd, the hemisphere's over that factor, is the
+    // hour's alone.
+    const lit = async (loud: number, position: number, search = "") => {
+      const page = await startWorld({ playing: true, routing: "plain", map: showMap({ bass: loud, rms: loud }), search });
+      page.seek(position);
+      const drawn = fake.world.drawn, rims = fake.world.rims;
+      page.run(2);
+      expect(fake.world.rims - rims).toBe(fake.world.drawn - drawn);
+      expect(fake.world.rim).toBe(fake.world.dark);
+      return { dark: fake.world.rim, sky: fake.world.hemi!.intensity / fake.world.music, music: fake.world.music, hour: hill().night.hour };
+    };
+    const dusk = await lit(255, 0), deep = await lit(255, 298), quiet = await lit(0, 298);
+    expect((await lit(0, 0)).dark).toBe(dusk.dark);
+    expect(quiet.dark).toBe(deep.dark);
+    expect(dusk.dark).toBeCloseTo(lookAt(0, newLook()).dark, 2);
+    expect(deep.dark).toBeGreaterThan(0.99);
+    // The music moves the sky's light on the island, and not on the crowd.
+    expect(Math.abs(deep.music - quiet.music)).toBeGreaterThan(0.05);
+    expect(deep.sky).toBeCloseTo(quiet.sky, 12);
+    expect(deep.sky).toBeCloseTo(1.1 * Math.PI * lookAt(deep.hour, newLook()).ambientGain, 2);
+    // The foot of the ladder has the stage light off, and the crowd lit as it was.
+    expect(await lit(255, 298, "?rung=99")).toEqual(deep);
+    expect(fake.world.stage.light.visible).toBe(false);
+    // The light alone (?still=1) stills the figures and not their light.
+    expect((await lit(255, 298, "?still=1")).dark).toBe(deep.dark);
+    // Under reduced motion the hour is the one halfway through the song, the deep of the night here, in the first frame drawn.
+    const still = await startWorld({ reduced: true });
+    still.run(0.02);
+    expect(hill().night.hour).toBe(DEEP);
+    expect(fake.world.rim).toBe(fake.world.dark);
+    expect(fake.world.rim).toBe(lookAt(DEEP, newLook()).dark);
+    expect(fake.world.rims).toBe(fake.world.drawn);
   });
 
   it("lights the rig's beams in full through the night and lets the daylight wash them out toward daybreak", async () => {

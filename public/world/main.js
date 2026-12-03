@@ -1,7 +1,7 @@
 /* eslint-disable */
 import * as THREE from "three";
-import { BAND_GLOW, buildIsland } from "./island.js";
-import { FIRST_EYE, height, STAGE_COLUMN, TEST_POSES } from "./ground.js";
+import { BAND_GLOW, buildIsland, surfaceOf } from "./island.js";
+import { FIRST_EYE, height, stageColumn, TEST_POSES } from "./ground.js";
 import { bandMask, buildPath, layout, nearStand, outline, placeLandmarks, buildWalkLine } from "./path.js";
 import { makeBuilders, mergeLandmarks } from "./landmarks.js";
 import { buildBears, drawLegs, stride } from "./bears.js";
@@ -9,7 +9,7 @@ import { buildAvatar } from "./avatar.js";
 import { buildSky, skyPair } from "./sky.js";
 import { bindInput } from "./input.js";
 import { BEAR_GAP, confine, DESCENT_S, enterMode, keepSpot, modeRules, slotAt, slotDistance, walkLimits } from "./modes.js";
-import { CRANE, DESCENT_FROM, postPose as poseOver } from "./pose.js";
+import { cranePose, DESCENT_FROM, postPose as poseOver, ridePose, RIG_EASE_S } from "./pose.js";
 import { cueClock } from "./clock.js";
 import { analyse, analysisStats, listen, mappings, onsetAt, soundStats, startSound } from "./audio.js";
 import { buildUp, loadMap, mapDrive, passesPeak } from "./maps.js";
@@ -20,6 +20,7 @@ import { crowdPlan, isBetweenSongs, isDrums, isSpace } from "./seats.js";
 import { budgetFor, frameSampler, pickTier, stepDown } from "./quality.js";
 import { followHour, lookAt, newLook, nightPlan } from "./night.js";
 import { buildTrees, cameraWays, placeTrees, TARGET, TREE_REACH, TRUNK_ROOM } from "./trees.js";
+import { worldScene } from "./scenes.js";
 
 /* The island is the mark: a hill with two caves, a ring road and a lightning path, under a sky of liquid light.
    The setlist is the path; each song is a landmark; five bears walk it ahead of the listener. */
@@ -29,6 +30,7 @@ const main = document.querySelector("main");
 /* The test hooks' query, on preview deployments only: there the server marks <main data-test-hooks="1">. */
 const hooks = main.dataset.testHooks === "1" ? new URLSearchParams(location.search) : null;
 const data = JSON.parse(document.getElementById("world-data").textContent);
+const recipe = worldScene(data.scene);
 const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 const tier = pickTier();
 const budget = budgetFor(tier);
@@ -90,7 +92,7 @@ function start(gl) {
   const camera = new THREE.PerspectiveCamera(budget.fov, 1, 0.5, 900);
   /* The frame's height, and the now-plate's top edge in it (px from the top; 0.62 of the height without a player), or the top of what
      is left at the frame's foot while the plate is away: on a phone the camera keeps the visitor's bear above it. Measured on a resize
-     and when the plate moves (the join, lean-back, its shelf). */
+     and when the plate moves (the join, a ride as it settles and wakes, its shelf). */
   let frameH = 1, plateTop = 0;
   function measurePlate() {
     const frameTop = container.getBoundingClientRect().top;
@@ -108,6 +110,8 @@ function start(gl) {
     plateTop = tops.length ? Math.min(...tops) : frameH;
   }
 
+  /* Fits what of the world is drawn to the canvas's size, once the stage is built: the band's thin parts (band.js `fit`). */
+  let fitToCanvas = () => {};
   function resize() {
     const w = Math.max(1, container.clientWidth), h = Math.max(1, container.clientHeight);
     frameH = h;
@@ -115,6 +119,7 @@ function start(gl) {
     renderer.setSize(Math.round(w * quality.scale), Math.round(h * quality.scale), false);
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
+    fitToCanvas();
     wake();
   }
   resize();
@@ -132,7 +137,9 @@ function start(gl) {
   const builders = makeBuilders(phone);
   const { moving } = builders;
   const placeStart = performance.now();
-  const landmarks = placeLandmarks(scene, path, builtAs.size ? tracks.map((t, k) => ({ ...t, title: landmarkTitle(k) })) : tracks, hasShow, builders, landmarkU, line);
+  /* The ground as this tier's island draws it, which the landmarks and the crowd stand on (island.js surfaceOf). */
+  const surface = surfaceOf(budget.grid);
+  const landmarks = placeLandmarks(scene, path, builtAs.size ? tracks.map((t, k) => ({ ...t, title: landmarkTitle(k) })) : tracks, hasShow, builders, landmarkU, line, surface);
   /* How long the landmarks took to place, most of it their search for room beside the bears' line; the stats report it. */
   (window.__hill ??= {}).placeMs = Math.round((performance.now() - placeStart) * 10) / 10;
 
@@ -152,6 +159,7 @@ function start(gl) {
     count: TARGET[tier], loop,
     line: Array.from({ length: Math.ceil(line.length) }, (_, d) => { const p = line.at(d); return [p.x, p.z]; }),
     landmarks: marks,
+    groves: recipe?.groves,
     ...cameraWays({ line, height, phone, bears: bearCounts, marks }),
   });
   /* How long the trees took to place, the cameras' ways among it; the stats report it beside the landmarks'. */
@@ -162,20 +170,24 @@ function start(gl) {
      recording, whose one stand-in track runs into nothing: no show needs telling apart here. */
   const mask = bandMask(path, tracks, landmarkU, phone ? 256 : 512);
   const bands = mask ? { map: { value: mask }, glow: { value: BAND_GLOW } } : null;
+
+  /* ---------- the crowd ---------- */
+  /* The day's gathering (seats.js), before the ground, which wears it: the grass its people tread and the blankets they sit on. */
+  const crowd = buildCrowd(scene, { count: budget.crowd, path, line, landmarks, plain: tier !== "desktop", seed: data.seed, surface, date: data.showDate });
+
   /* Nothing grows or lies within TRUNK_ROOM of a trunk. */
-  const { caves, shade, flora, lit } = buildIsland(scene, budget.grid, phone, loop, (x, z) => placed.near(x, z, TRUNK_ROOM), bands);
+  const { caves, shade, flora, lit } = buildIsland(scene, budget.grid, phone, loop, (x, z) => placed.near(x, z, TRUNK_ROOM), bands, crowd.ground, recipe);
   const trees = buildTrees(scene, placed.spots, { lit, phone });
 
   /* ---------- the bears ---------- */
   const bears = buildBears(scene, budget.bears);
 
-  /* ---------- the crowd ---------- */
-  const crowd = buildCrowd(scene, { count: budget.crowd, path, line, landmarks, plain: tier !== "desktop" });
-
   /* ---------- the visitor's bear ---------- */
   /* The walk's camera keeps out of the landmarks and the stage's column, climbs over the crowd, and among the trees slides round a
-     trunk and dips under a crown (trees.js). */
-  const avatar = buildAvatar(scene, landmarks, { phone, reduced, columns: [STAGE_COLUMN], over: crowd.over, ahead: crowd.ahead, slide: trees.slide, ceiling: trees.ceiling });
+     trunk and dips under a crown (trees.js). The stage's column follows the walk's reach round the era's stage, which is built
+     after the sky (ground.js stageColumn): it goes in `columns` there, before the first frame. */
+  const columns = [];
+  const avatar = buildAvatar(scene, landmarks, { phone, reduced, columns, over: crowd.over, ahead: crowd.ahead, slide: trees.slide, ceiling: trees.ceiling });
   /* Every bear's legs, the visitor's too, as one mesh (bears.js). */
   drawLegs(scene, [...bears, avatar]);
   /* The landmarks' still parts become one mesh across the path, once the camera's keep-out boxes and the crowd's are read from them. */
@@ -185,7 +197,13 @@ function start(gl) {
   const { skyMat, hemi, sun, panelMat, grade } = buildSky(scene, budget.octaves, data.seed);
 
   /* ---------- the stage ---------- */
-  const stage = buildStage(scene, sun, quality.shadows, panelMat, skyMat.uniforms);
+  const stage = buildStage(scene, sun, quality.shadows, panelMat, skyMat.uniforms, data.showDate);
+  columns.push(stageColumn(stage.reach));
+  /* The canvas's pixel, in rad of the view's height at its middle, which the band's thin parts are fitted to (band.js `fit`): the crashes'
+     poles, the microphones' stands, the keyboard players' lifted forearms and hands, and the tips of the guitars' and the bass's necks
+     hold together from the back of the crowd as the render scale falls (stepDown). */
+  fitToCanvas = () => stage.fit((2 * Math.tan((camera.fov * Math.PI) / 360)) / (Math.round(frameH * quality.scale) * budget.pixelRatio));
+  fitToCanvas();
   /* The rig's beams draw after the rest of the world's solid things, adding their light to what lies behind them, and the crowd draws
      after the beams, so a figure covers whatever light they added where it stands: seen from anywhere, a beam in front of the figures
      leaves them dark. */
@@ -257,6 +275,9 @@ function start(gl) {
   let map = null, build = 0, tempo = null;
   /* The figures' beat (beat.js), and the time of the last onset it has seen. */
   let figures = { beats: 0, pull: 0, locks: 0 }, seenOnset = null;
+  /* The band's count (band.js `move`), which the crowd dances to: the figures' beat, or half of it when that is fast, so never over
+     HALF_OVER a second, and never back. */
+  let count = 0;
   /* How far the crowd dances and how far it sits, each 0-1, following the track that plays (crowdAt): the dance eases over 0.8 s as the
      players' does, and only while the show plays; the sit over SIT_S, at once under reduced motion, where the crowd never dances. */
   let dancing = 0, sitting = 0;
@@ -277,7 +298,7 @@ function start(gl) {
     nextDrop = elapsed + 40 + rnd() * 20;
   }
 
-  /* ---------- the camera: walker, attract, descent, drift ---------- */
+  /* ---------- the camera: walker, descent, attract, and the ride's two rigs ---------- */
   /* The walker is the visitor, seen from behind as their own bear (third person, the default) or through its eyes (first person). The
      page mirrors the setting on <main>; changing it cuts the camera. */
   const trailhead = at(0);
@@ -346,16 +367,18 @@ function start(gl) {
   }
   let mode = over ? "attract" : reduced || posed ? "walk" : "descent";
   let elapsed = 0;
-  /* The walker's heading when follow began; the look turns away from the lead bear by how far the heading has moved since. */
-  let followBase = 0;
+  /* The ride (modes.js). How far the visitor has turned its look from the lead bear, which is kept while the crane has the view;
+     the walker's heading at which that turn is none, so the look turns by how far the heading has moved from it; and how far the
+     camera has gone from the rig that walks with the bears, 0, to the crane, 1, as a share of the time that takes (pose.js). */
+  let yaw = 0, followBase = 0, lean = 0;
   /* The bears walk their own line at a lively pace, five BEAR_GAP m apart by distance along it (modes.js), and pass the landmarks
      rather than walk through them (path.js). */
   const BEAR_SPEED = 2.5;
-  /* What a walk keeps the walker to (modes.js): within the island's bound, out of the stage's reach, since its platform is solid too, out
-     of the trunk of each tree near it, and out of each bear's reach, whose spots `bearSpots` holds live: the downgrade drops a bear's
-     spot with the bear. */
+  /* What a walk keeps the walker to (modes.js): within the island's bound, out of the reach round the show's stage, which keeps every
+     part of the visitor's bear out of its platform and its era's parts (stage.js reachRound), out of the trunk of each tree near it, and
+     out of each bear's reach, whose spots `bearSpots` holds live: the downgrade drops a bear's spot with the bear. */
   const bearSpots = bears.map((b) => b.g.position);
-  const limits = walkLimits(bearSpots, trees.trunks, TREE_REACH);
+  const limits = walkLimits(bearSpots, trees.trunks, TREE_REACH, stage.reach);
   /* How far the lead bear is along its line. Until the show first plays the bears stand where it is, from the world's first frame
      even if it is already playing; then they set off and keep their own pace while it plays. Under reduced motion they stand at the
      landmark of the song that plays. */
@@ -388,7 +411,7 @@ function start(gl) {
   /* The camera that walks with the bears, in follow and attract, its eye above their heads; it looks at the lead bear, turned by `yaw`
      and tilted by `pitch` (pose.js). */
   function postPose(yaw, pitch) {
-    return poseOver({ third, phone, bearD, count: bears.length, gap: BEAR_GAP, line, height, keepInView }, yaw, pitch);
+    return poseOver(depsNow(), yaw, pitch);
   }
   /* Where the visitor's feet stand on a phone: 24 px above the now-plate, as a share of the frame's height from -1 to 1. */
   const plateY = () => 1 - (2 * (plateTop - 24)) / frameH;
@@ -396,25 +419,33 @@ function start(gl) {
      stand above the now-plate, at most 0.45 rad, which still keeps the lead bear below the top plates; elsewhere until the top of its
      head stands 36 % up the frame, at most 0.3 rad. */
   const keepInView = (from, look) => phone ? avatar.turnDown(camera, from, look, avatar.feet, plateY(), 0.45) : avatar.turnDown(camera, from, look, avatar.top, -0.28);
+  /* What the bears' cameras are reckoned from (pose.js's `deps`), as the world stands now: one object, made once. */
+  const deps = { third, phone, bearD, count: bears.length, gap: BEAR_GAP, line, height, keepInView };
+  function depsNow() {
+    deps.third = third; deps.bearD = bearD; deps.count = bears.length;
+    return deps;
+  }
   const forward = () => new THREE.Vector3(-Math.sin(walker.heading), 0, -Math.cos(walker.heading));
   /* Changes the camera's mode and tells the page. A walk starts where the visitor's bear last stood in one (`spot`). Where that is away
      from its place in the line the camera cuts to it, since easing there would carry the view across the island without the bear in
-     it; entering follow frames the bears again, level. */
+     it. A ride entered from outside it frames the bears again, level, with the camera on the rig it enters; back from the crane the
+     look is as the visitor left it, from the walker's heading as the crane left that. */
   function setMode(m) {
     const entry = enterMode(mode, m, spot);
     if (!entry.changed) return;
     if (entry.cut) cut = true;
-    if (entry.followEntered) { followBase = walker.heading; walker.pitch = 0; }
+    if (entry.rideEntered) { yaw = 0; walker.pitch = 0; lean = m === "drift" ? 1 : 0; }
+    if (m === "follow") followBase = walker.heading - yaw;
     mode = m;
     document.dispatchEvent(new CustomEvent("world:mode", { detail: { mode } }));
   }
-  /* What changes the mode (modes.js): the controls, lean-back's switch and the frames. */
+  /* What changes the mode (modes.js): the controls, the page's word on the ride and the frames. */
   const rules = modeRules(() => mode, setMode);
-  /* A control the world takes wakes it for a frame; lean-back takes none. */
+  /* A control wakes the world for a frame. */
   function userInput(action) {
-    if (rules.input(action)) wake();
+    rules.input(action);
+    wake();
   }
-  document.addEventListener("world:follow", () => userInput("follow"));
   const input = bindInput(container, walker, userInput);
   const { keys, stick } = input;
   /* Whether a control that acts over time is held: a key that walks, turns or looks, or a push on the stick. */
@@ -422,24 +453,28 @@ function start(gl) {
     stick.walk !== 0 || stick.turn !== 0;
   /* How far the controls walk or turn, from -1 to 1: a key at full, the stick as far as it is pushed (input.js). */
   const axis = (plus, minus, push) => Math.max(-1, Math.min(1, (plus ? 1 : 0) - (minus ? 1 : 0) + push));
-  /* Lean-back, the player's state and the view live on <main>; read them now too, since the show may have started before the world
-     loaded. The join, lean-back and the now-plate's shelf move the now-plate. */
+  /* The ride, the player's state and the view live on <main>; read them now too, since the show may have started before the world
+     loaded, and a visitor carried over from the day before arrives riding. The page marks a ride "awake" or "settled". The join, a
+     ride as it settles and wakes, and the now-plate's shelf move the now-plate. */
   function syncMain() {
-    const lean = main.dataset.mode === "leanback";
+    const ride = main.dataset.ride;
     playing = main.dataset.state === "playing";
     const t = main.dataset.view !== "first";
     if (t !== third) { third = t; cut = true; bearPose = bearHook; }
     avatar.g.visible = third;
     measurePlate();
-    rules.lean(lean);
+    rules.ride(ride === "awake" || ride === "settled", ride === "settled");
     wake();
   }
-  new MutationObserver(syncMain).observe(main, { attributes: true, attributeFilter: ["data-mode", "data-state", "data-view", "data-joined", "data-shelves"] });
+  new MutationObserver(syncMain).observe(main, { attributes: true, attributeFilter: ["data-ride", "data-state", "data-view", "data-joined", "data-shelves"] });
   syncMain();
 
   const lookTarget = new THREE.Vector3();
+  /* Where the crane's pose is written, its look straight into `lookTarget`, and the camera's between the rigs: made once, so that a
+     frame of the ride makes neither. The points the bears' line hands out are its own new ones each call (path.js), and so is
+     postPose's answer, as in every frame of the opening. */
+  const craneAt = { pos: new THREE.Vector3(), look: lookTarget }, onWay = { pos: new THREE.Vector3(), look: new THREE.Vector3() };
   const easeOut = (x) => { const t = Math.max(0, Math.min(1, x)); return 1 - (1 - t) * (1 - t) * (1 - t); };
-  const up = new THREE.Vector3(0, 1, 0);
 
   function placeWalker() {
     const y = height(walker.x, walker.z) + FIRST_EYE;
@@ -476,7 +511,7 @@ function start(gl) {
     bearSpots.length = bears.length;
     sun.castShadow = quality.shadows;
     stage.light.visible = quality.stageLight;
-    /* The seats run front first, so half the crowd is its front half. */
+    /* The seats come in the order the gathering thins, so half the crowd is the gathering thinned again, by whole groups (seats.js). */
     crowd.show(quality.fullCrowd ? crowd.count : Math.ceil(crowd.count / 2));
     /* The land's tufts and fireflies are the first thing a slow device loses half of: at the ladder's first rung, with the render scale. */
     flora.thin(quality.scale < budget.scale);
@@ -523,13 +558,16 @@ function start(gl) {
     calls: stat(() => renderer.info.render.calls), triangles: stat(() => renderer.info.render.triangles),
     frameMs: stat(() => Math.round(sampler.frameMs * 10) / 10), frames: stat(() => renderer.info.render.frame), sound: stat(soundStats),
     mode: stat(() => mode),
+    /* In a ride, how far the camera has gone from the rig that walks with the bears, 0, to the crane, 1, as a share of the time
+       that takes, and how far the visitor has turned its look (rad); null out of one. */
+    ride: stat(() => (mode === "follow" || mode === "drift" ? { lean: r3(lean), yaw: r3(yaw) } : null)),
     /* Where the visitor stands and how they look (x, z, heading, pitch). The flash counter holds a pose it asked for to this: the
        walk's limits move a visitor who is stood where no walker may stand. */
     walker: stat(() => ({ x: r3(walker.x), z: r3(walker.z), heading: r3(walker.heading), pitch: r3(walker.pitch) })),
     /* Under ?pose=near-K, the song whose landmark the visitor stands by, the title its landmark is built for, and whether no other
        landmark stands in the view of it. */
     near: stat(() => (nearAt === null ? null : { index: nearAt, title: landmarkTitle(nearAt), clear: nearClear })),
-    /* The crowd: how many figures it draws (the tier's, or the front-weighted half of them once the downgrade halves it), how far it
+    /* The crowd: how many figures it draws (the tier's, or about half of them in whole groups once the downgrade halves it), how far it
        dances, the music's factor in, how far it sits, and how many figures stand off their seats for the visitor. */
     crowd: stat(() => ({ drawn: crowd.shown, dance: r3(dancing * layer2.dance), sit: r3(sitting), parted: crowd.parted })),
     /* The rig: how far it is lit; how far its beams are gathered, following the build-up as it rises and opening again over RIG_OPEN_S
@@ -604,8 +642,14 @@ function start(gl) {
     panelMat.uniforms.uGain.value[0] = layer2.panel;
     /* The night's share of the stage's light is steady: the music moves that light by as much as it does at dusk, on top. */
     stage.light.intensity = lightBase.stage * (layer2.stage + look.stageLift);
+    /* The band has a light of its own, which takes the hour alone and nothing of the music, so it never swings on the beat (band.js). */
+    stage.lightBand(look.dark);
     /* The lit bands glow a third as bright in the deep of the night, where their own glow at dusk would outshine the stage. */
     if (bands) bands.glow.value = BAND_GLOW * (1 - 0.68 * look.dark);
+    /* The crowd's own lights, the stage's on it, the house lights and its rims, brighten as the night darkens, and are steady: the hour
+       alone moves them, never the music, the beat or the stage light, which the downgrade may turn off; and the crowd takes the music's
+       share back out of the sky's light (crowd.js light). */
+    crowd.light(look.dark, layer2.hemi);
     /* Whether a song plays: the crowd dances and the rig lights for one. */
     const dances = playing && crowdAt[index].dance ? 1 : 0;
     if (!reduced) {
@@ -628,7 +672,7 @@ function start(gl) {
       const onset = onsetAt();
       figures = beatStep(figures, dt, tempo ?? FIGURES_BPM, tempo !== null && onset !== seenOnset ? (now - onset) / 1000 : null);
       seenOnset = onset;
-      if (!still) stage.move(dt, elapsed, figures.beats, playing);
+      if (!still) count = stage.move(dt, elapsed, figures.beats, playing);
       dancing = toward(dancing, dances, dt / 0.8);
     } else {
       skyMat.uniforms.uTime.value = data.seed;
@@ -722,27 +766,35 @@ function start(gl) {
         const end = postPose(0, 0);
         camera.position.set(end.pos.x * k, DESCENT_FROM + (end.pos.y - DESCENT_FROM) * k, end.pos.z * k);
         aim(lookTarget.set(end.look.x * k, end.look.y * k, -3 + (end.look.z + 3) * k), true);
-      } else if (mode === "attract" || mode === "follow") {
-        /* In follow, turning adds an offset to the look. */
-        if (mode === "follow") walker.heading += axis(keys.left, keys.right, stick.turn) * 1.6 * dt;
-        const pose = mode === "follow" ? postPose(walker.heading - followBase, walker.pitch) : postPose(0, 0);
-        camera.position.copy(pose.pos);
-        aim(lookTarget.copy(pose.look), true);
-      } else if (mode === "drift") {
-        if (reduced) {
-          const p0 = at(0);
-          camera.position.set(0, height(0, 0) + 8, 0);
-          camera.lookAt(lookTarget.set(p0.x, p0.y, p0.z));
+      } else if (reduced && mode === "drift") {
+        /* A settled ride under reduced motion: the trailhead from over the summit, which a frame draws once and nothing moves. */
+        const p0 = at(0);
+        lean = 1;
+        camera.position.set(0, height(0, 0) + 8, 0);
+        camera.lookAt(lookTarget.set(p0.x, p0.y, p0.z));
+      } else {
+        /* Attract, and the ride. In follow, turning adds an offset to the look. */
+        if (mode === "follow") { walker.heading += axis(keys.left, keys.right, stick.turn) * 1.6 * dt; yaw = walker.heading - followBase; }
+        /* The ride's camera eases between its rigs over RIG_EASE_S (pose.js), and stands on the one its mode names at once under
+           reduced motion. Each rig is reckoned only while the camera is on it or on its way to or from it. */
+        const to = mode === "drift" ? 1 : 0;
+        lean = reduced ? to : toward(lean, to, dt / RIG_EASE_S);
+        const post = lean < 1 ? (mode === "attract" ? postPose(0, 0) : postPose(yaw, walker.pitch)) : null;
+        if (lean > 0) {
+          /* A slow crane high above the bears, behind the visitor's bear along their line (pose.js). Its aim is its own: on a phone
+             in third person turned down from where it hangs until the visitor's bear stands above the now-plate. */
+          cranePose(depsNow(), elapsed, craneAt);
+          camera.position.copy(craneAt.pos);
+          if (phone && third) avatar.tilt(camera, lookTarget, avatar.feet, plateY());
+          if (post) {
+            ridePose(post, craneAt, lean, onWay);
+            camera.position.copy(onWay.pos);
+            lookTarget.copy(onWay.look);
+          }
+          camera.lookAt(lookTarget);
         } else {
-          /* A slow crane high above the bears, behind the visitor's bear along their line (pose.js CRANE). */
-          const dd = slotD() - CRANE.back;
-          const p = line.at(dd), tg = line.tangentAt(dd);
-          const side = new THREE.Vector3().crossVectors(tg, up).normalize();
-          const sway = CRANE.sway * Math.sin((elapsed * Math.PI * 2) / 30);
-          const x = p.x + side.x * sway, z = p.z + side.z * sway;
-          camera.position.set(x, height(x, z) + 9, z);
-          const ahead = line.at(dd + CRANE.ahead);
-          aim(lookTarget.set(ahead.x, ahead.y + 8, ahead.z));
+          camera.position.copy(post.pos);
+          aim(lookTarget.copy(post.look), true);
         }
       }
       avatar.settle(camera.position, lookTarget);
@@ -756,13 +808,13 @@ function start(gl) {
     }
     cut = false;
 
-    /* The crowd dances to the figures' beat as far as the music's loudness takes it, and rises with the build-up before a peak, as far
+    /* The crowd dances to the band's count as far as the music's loudness takes it, and rises with the build-up before a peak, as far
        as it dances; and it sits. It made room for the visitor's bear, or their eye in first person, as the bear took its place, before the
        camera looked. */
     const sits = crowdAt[index].sit ? 1 : 0;
     sitting = reduced ? sits : toward(sitting, sits, dt / SIT_S);
     if (still) crowd.pose(0, 0, 0, sitting);
-    else crowd.pose(figures.beats, dancing * layer2.dance, dancing * layer2.rise, sitting);
+    else crowd.pose(count, dancing * layer2.dance, dancing * layer2.rise, sitting);
     /* The rig's five numbers (rig.js): the figures' phase in eight beats; how far it is lit, as far as the crowd dances, so while a song
        plays, and under reduced motion at once while one plays, its beams still, and less as day breaks, when the sky's own light
        washes them out (night.js `beams`); how far its beams swing, as far as the crowd dances; the

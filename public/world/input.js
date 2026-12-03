@@ -1,7 +1,7 @@
 /* eslint-disable */
 
 /* The walker's controls: keys on the window (the arrows or W A S D walk and turn, Q and E strafe, Shift runs, T and G look up and
-   down, B walks with the bears), a drag on the world that turns and looks, and the stick on a phone. */
+   down), a drag on the world that turns and looks, and the stick on a phone. The keys that start and end a ride are the page's. */
 const KEYMAP = {
   ArrowUp: "fwd", KeyW: "fwd", ArrowDown: "back", KeyS: "back", ArrowLeft: "left", KeyA: "left", ArrowRight: "right", KeyD: "right",
   KeyQ: "strafeL", KeyE: "strafeR", ShiftLeft: "run", ShiftRight: "run", KeyT: "lookUp", KeyG: "lookDown",
@@ -11,6 +11,7 @@ const KEYMAP = {
 function forTheWorld(e) {
   if (e.ctrlKey || e.altKey || e.metaKey) return false;
   const t = e.target;
+  if (e.code.startsWith("Arrow") && t instanceof HTMLElement && t.closest("[data-setlist]")) return false;
   return !(t instanceof HTMLElement && (t.isContentEditable || t.matches("input, select, textarea")));
 }
 
@@ -46,8 +47,6 @@ export function bindInput(container, walker, userInput) {
   let drag = null;
   /* No preventDefault: the page has nothing to scroll, and a TV's D-pad keeps moving focus between the controls. */
   window.addEventListener("keydown", (e) => {
-    /* B asks the player to start the show first (nothing once it has), then toggles walking with the bears. */
-    if (e.code === "KeyB" && !e.repeat && forTheWorld(e) && lettersActive(main, e)) { document.dispatchEvent(new Event("player:join")); userInput("follow"); return; }
     const k = KEYMAP[e.code];
     if (!k || !forTheWorld(e) || (e.code.startsWith("Key") && !lettersActive(main, e))) return;
     keys[k] = true;
@@ -56,9 +55,9 @@ export function bindInput(container, walker, userInput) {
   window.addEventListener("keyup", (e) => { const k = KEYMAP[e.code]; if (k) keys[k] = false; });
   /* A key released while the window is in the background never sends keyup. */
   window.addEventListener("blur", () => { for (const k in keys) keys[k] = false; });
-  /* In lean-back the world takes no controls, so a drag there starts nothing and leaving it keeps the view it had. A drag is the
-     pointer's that started it, so a thumb on the stick never turns the view, and a second finger on the world still looks. */
-  container.addEventListener("pointerdown", (e) => { if (main?.dataset.mode === "leanback") return; drag = { id: e.pointerId, x: e.clientX, y: e.clientY, h: walker.heading, p: walker.pitch }; userInput("drag"); });
+  /* A drag is the pointer's that started it, so a thumb on the stick never turns the view, and a second finger on the world still
+     looks. */
+  container.addEventListener("pointerdown", (e) => { drag = { id: e.pointerId, x: e.clientX, y: e.clientY, h: walker.heading, p: walker.pitch }; userInput("drag"); });
   window.addEventListener("pointermove", (e) => { if (drag?.id !== e.pointerId) return; walker.heading = drag.h - (e.clientX - drag.x) * 0.005; walker.pitch = Math.max(-0.8, Math.min(0.8, drag.p - (e.clientY - drag.y) * 0.005)); userInput("drag"); });
   const undrag = (e) => { if (drag?.id === e.pointerId) drag = null; };
   window.addEventListener("pointerup", undrag);
@@ -67,10 +66,14 @@ export function bindInput(container, walker, userInput) {
   return input;
 }
 
-/* The stick: a press on it takes the pointer, so the thumb steers from its offset from the stick's centre until it lifts, on the
-   stick or off it, and a second finger on the stick does nothing. The knob follows the thumb out to the reach (--x and --y on the
-   stick, in px); data-held marks the press, and data-walk and data-turn name what it does, for the page's styles. Each push that
-   starts to walk or turn, or reverses either, is one control (userInput), as a key's press is. */
+/* The stick: a press that starts on it holds it until that pointer lifts or is cancelled, wherever the thumb has gone. Its moves and its
+   lift are heard on the window, whatever element they reach, so a thumb that slides off the stick goes on steering from its offset
+   from the stick's centre, and past the reach pushes in full. The press takes the pointer's capture too, which keeps its events on the
+   stick where the browser honours it, but losing the capture ends nothing: a phone's browser can drop it while the thumb is still down.
+   A second finger on the stick does nothing, unless it is the only finger on the screen (isPrimary): then the press the stick still
+   holds has lifted unheard, and the new one takes the stick. The knob follows the thumb out to the reach (--x and --y on the stick,
+   in px); data-held marks the press, and data-walk and data-turn name what it does, for the page's styles. Each push that starts to
+   walk or turn, or reverses either, is one control (userInput), as a key's press is. */
 function bindStick(el, stick, userInput) {
   if (!el) return;
   let id = null, cx = 0, cy = 0;
@@ -87,22 +90,21 @@ function bindStick(el, stick, userInput) {
   };
   el.addEventListener("pointerdown", (e) => {
     e.preventDefault();
-    if (id !== null) return;
+    if (id !== null && !e.isPrimary) return;
     id = e.pointerId;
-    el.setPointerCapture(id);
     const r = el.getBoundingClientRect();
     cx = r.left + r.width / 2; cy = r.top + r.height / 2;
     el.dataset.held = "";
     push(e.clientX - cx, e.clientY - cy);
+    el.setPointerCapture(id);
   });
-  el.addEventListener("pointermove", (e) => { if (e.pointerId === id) push(e.clientX - cx, e.clientY - cy); });
+  window.addEventListener("pointermove", (e) => { if (e.pointerId === id) push(e.clientX - cx, e.clientY - cy); });
   const lift = (e) => {
     if (e.pointerId !== id) return;
     id = null;
     push(0, 0);
     delete el.dataset.held;
   };
-  el.addEventListener("pointerup", lift);
-  el.addEventListener("pointercancel", lift);
-  el.addEventListener("lostpointercapture", lift);
+  window.addEventListener("pointerup", lift);
+  window.addEventListener("pointercancel", lift);
 }

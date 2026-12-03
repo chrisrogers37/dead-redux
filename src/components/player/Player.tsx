@@ -1,13 +1,17 @@
 "use client";
 
-import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
+import { useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } from "react";
 import type { DerivedSets, Track } from "@/lib/types";
 import { formatDate } from "@/lib/format";
 import { corsAfterError, stateAfterError } from "@/lib/fallback";
+import { makeMoment, momentPath } from "@/lib/moments";
+import { SITE_URL } from "@/lib/site";
 import { nextIndex, prevIndex, setName } from "@/lib/queue";
+import { Setlist } from "./Setlist";
+import { MomentActions } from "./MomentActions";
 import { Transport } from "./Transport";
 import { cueQueue } from "./cue";
-import { joinMoves } from "./join";
+import { claimJoin, joinMoves, notAllowed, refusalOf, showRefused, type JoinView } from "./join";
 import { keyBelongsToControl, lettersActive } from "./keys";
 import { useEventListener } from "./useEventListener";
 import { useFirstMove } from "./useFirstMove";
@@ -63,6 +67,10 @@ interface Engine {
   over: boolean;
   /** Where the active element starts after it re-mounts. */
   restartAt: number;
+  /** A moment seek survives media failures until the active element has reached it. */
+  pendingMoment: number | null;
+  /** A playing event arrived before the active seek completed. */
+  deferredPlaying: boolean;
   /** The element each slot was set up with, so a re-mount of one leaves the other alone. */
   els: [HTMLAudioElement | null, HTMLAudioElement | null];
   /** Removes each element's listeners. */
@@ -83,28 +91,39 @@ interface Props {
   showDate: string;
   venue: string;
   archiveUrl: string;
-  /** Lean-back shows the big title, the line and the seek band only. */
-  leanback: boolean;
+  /** A settled ride (ride.ts) shows the big title, the line and the seek band only. */
+  settled: boolean;
   /** Where the first move starts, ahead of the saved point. */
   startAt?: ResumePoint | null;
+  /** The verified track and time requested by a public moment link. */
+  momentStart?: ResumePoint | null;
+  recordingResumeKey?: string;
+  sourceIdentifier?: string;
+  /** Whether the card is open where a phone folds it into its strip, and what opens or folds it (Transport.tsx). */
+  cardOpen?: boolean | null;
+  onCard?: (open: boolean) => void;
   /** What Details holds. */
-  children?: ReactNode;
+  children?: ReactNode | ((listeningDetails: ReactNode) => ReactNode);
 }
 
 const finiteOr = (n: number, fallback: number) => (Number.isFinite(n) && n > 0 ? n : fallback);
 
-export function Player({ tracks, sets, featuredDate, showDate, venue, archiveUrl, leanback, startAt, children }: Props) {
+export function Player({ tracks, sets, featuredDate, showDate, venue, archiveUrl, settled, startAt, momentStart, recordingResumeKey, sourceIdentifier, cardOpen, onCard, children }: Props) {
+  const resumeKey = recordingResumeKey ?? featuredDate;
+  const initialIndex = momentStart?.index ?? 0;
   const aRef = useRef<HTMLAudioElement>(null);
   const bRef = useRef<HTMLAudioElement>(null);
   const eng = useRef<Engine>({
     active: 0,
-    index: 0,
+    index: initialIndex,
     held: [-1, -1],
     metadata: [false, false],
     joined: false,
     wantPlay: false,
     over: false,
     restartAt: 0,
+    pendingMoment: null,
+    deferredPlaying: false,
     els: [null, null],
     off: [null, null],
     retries: 0,
@@ -113,11 +132,14 @@ export function Player({ tracks, sets, featuredDate, showDate, venue, archiveUrl
     noteTimer: 0,
     endedAt: 0,
   });
-  const [view, setView] = useState({ index: 0, position: 0, duration: tracks[0].duration });
+  const [view, setView] = useState({ index: initialIndex, position: momentStart?.seconds ?? 0, duration: tracks[initialIndex].duration });
   const [state, setState] = useState<PlayerState>("idle");
   const [joined, setJoined] = useState(false);
   const [over, setOver] = useState(false);
   const [note, setNote] = useState<string | null>(null);
+  /** Whether Details is open. It is kept here, which a ride that settles and wakes leaves alone: the controls are drawn anew then. */
+  const [detailsOpen, setDetailsOpen] = useState(false);
+  const [setlistOpen, setSetlistOpen] = useState(false);
   /** Whether each element still loads with crossOrigin; one turns false when its load fails the CORS check, and only that element re-mounts. */
   const [cors, setCors] = useState<[boolean, boolean]>([true, true]);
   const [corsA, corsB] = cors;
@@ -154,20 +176,32 @@ export function Player({ tracks, sets, featuredDate, showDate, venue, archiveUrl
     if (seconds > 0 || el.currentTime !== 0) el.currentTime = seconds;
   }
 
+  /** The view as a refused play() sets it (join.ts). */
+  const joinView: JoinView = {
+    setState,
+    setJoined,
+    clearNote: () => {
+      window.clearTimeout(eng.current.noteTimer);
+      setNote(null);
+    },
+  };
+
   /** A refusal without user activation shows as paused; an interrupted or unplayable play is followed by an element event that says what happened. */
   function refused(err: unknown) {
-    if (err instanceof DOMException && err.name === "NotAllowedError") {
-      eng.current.wantPlay = false;
-      setState("paused");
-    }
+    if (notAllowed(err)) showRefused(eng.current, joinView);
+  }
+
+  /** Plays the active element, and hands back play()'s promise for the caller to catch, never to await. */
+  function playActive() {
+    const el = activeEl();
+    if (!el) return;
+    eng.current.wantPlay = true;
+    return el.play();
   }
 
   /** Plays the active element. Its promise is caught, never awaited. */
   function play() {
-    const el = activeEl();
-    if (!el) return;
-    eng.current.wantPlay = true;
-    el.play().catch(refused);
+    playActive()?.catch(refused);
   }
 
   function pause() {
@@ -217,8 +251,11 @@ export function Player({ tracks, sets, featuredDate, showDate, venue, archiveUrl
   }
 
   /** Moves to a track and a position; keeps playing if it was playing, else only cues. */
-  function goTo(index: number, seconds = 0) {
+  function goTo(index: number, seconds = 0, pendingMoment: number | null = null) {
     const g = eng.current;
+    if (momentStart && !g.joined) return;
+    g.pendingMoment = pendingMoment;
+    g.deferredPlaying = false;
     const i = Math.min(Math.max(0, index), tracks.length - 1);
     clearRetry();
     g.retries = 0;
@@ -239,27 +276,33 @@ export function Player({ tracks, sets, featuredDate, showDate, venue, archiveUrl
     g.over = true;
     g.wantPlay = false;
     activeEl()?.pause();
-    clearResume(featuredDate);
+    g.pendingMoment = null;
+    g.deferredPlaying = false;
+    clearResume(resumeKey);
     setOver(true);
     setState("idle");
   }
 
   /**
    * Starts the show, synchronously inside the activating event's handler. Its first moves are joinMoves', in the order a phone's audio
-   * needs. Nothing here awaits.
+   * needs. Nothing here awaits. A refused play() undoes a join the first move made, and leaves any other paused (refusalOf).
    */
-  function join() {
+  function join(byFirstMove = false) {
     const g = eng.current;
-    if (g.joined) return;
-    g.joined = true;
+    if (!claimJoin(g)) return;
     /* A source that failed before the join loads again, with its retries to come. A working one keeps any position set before the
        join (the seek slider, J or L). */
     const failed = !!activeEl()?.error;
     if (failed) { clearRetry(); g.held[g.active] = -1; g.retries = 0; }
     playbackSession();
-    const at = startAt && fits(startAt, tracks.length) ? startAt : null;
-    const from = at ?? readResume(featuredDate, tracks.length);
-    joinMoves(from, failed, { goTo, recue: () => cue(g.active, g.index, 0), play });
+    const at = momentStart ?? (startAt && fits(startAt, tracks.length) ? startAt : null);
+    const from = at ?? readResume(resumeKey, tracks.length);
+    joinMoves(from, failed, {
+      goTo: (index, seconds) => goTo(index, seconds, momentStart && seconds > 0 ? seconds : null),
+      recue: () => cue(g.active, g.index, 0),
+      play: playActive,
+      refused: refusalOf(byFirstMove, g, joinView),
+    });
     if (TWO_ELEMENTS) unlockIdle();
     setJoined(true);
     setState("loading");
@@ -273,7 +316,7 @@ export function Player({ tracks, sets, featuredDate, showDate, venue, archiveUrl
     if (!el) return;
     g.wantPlay = true;
     g.held[g.active] = -1;
-    goTo(g.index, el.currentTime);
+    goTo(g.index, g.pendingMoment ?? el.currentTime, g.pendingMoment);
   }
 
   /** The play button, Space and K: the first press starts the show, then each press pauses or plays. */
@@ -301,6 +344,10 @@ export function Player({ tracks, sets, featuredDate, showDate, venue, archiveUrl
   function seekTo(seconds: number) {
     const el = activeEl();
     if (!el) return;
+    const g = eng.current;
+    if (momentStart && !g.joined) return;
+    g.pendingMoment = null;
+    g.deferredPlaying = false;
     const s = Math.min(Math.max(0, seconds), durationOf(el));
     el.currentTime = s;
     setView((v) => ({ ...v, position: s }));
@@ -312,6 +359,7 @@ export function Player({ tracks, sets, featuredDate, showDate, venue, archiveUrl
   }
 
   function next() {
+    if (momentStart && !eng.current.joined) return;
     const i = nextIndex(eng.current.index, tracks.length);
     if (i === null) finish();
     else goTo(i);
@@ -352,6 +400,7 @@ export function Player({ tracks, sets, featuredDate, showDate, venue, archiveUrl
       return;
     }
     g.endedAt = performance.now();
+    g.deferredPlaying = false;
     const slot = idleSlot();
     if (TWO_ELEMENTS && slotEl(slot) && g.held[slot] === next) g.active = slot;
     else cue(g.active, next, 0);
@@ -378,6 +427,7 @@ export function Player({ tracks, sets, featuredDate, showDate, venue, archiveUrl
    */
   function retry(el: HTMLAudioElement) {
     const g = eng.current;
+    g.deferredPlaying = false;
     clearStall();
     setState(stateAfterError(g.joined, g.retries, RETRIES));
     if (g.retries >= RETRIES) return;
@@ -386,7 +436,12 @@ export function Player({ tracks, sets, featuredDate, showDate, venue, archiveUrl
     const index = g.index;
     g.retryTimer = window.setTimeout(() => {
       if (el !== activeEl() || g.index !== index) return;
-      el.src = `${tracks[index].mp3Url}#t=${at}`;
+      if (g.pendingMoment !== null) {
+        g.held[g.active] = -1;
+        cue(g.active, index, g.pendingMoment);
+      } else {
+        el.src = `${tracks[index].mp3Url}#t=${at}`;
+      }
       if (g.wantPlay) play();
     }, RETRY_MS);
   }
@@ -402,12 +457,46 @@ export function Player({ tracks, sets, featuredDate, showDate, venue, archiveUrl
     /* The stats name the error that sent the element to plain stereo. */
     (window.__hill ??= {}).corsFallback = { element: el?.id ?? null, code: el?.error?.code ?? null, message: el?.error?.message ?? "" };
     if (slot === g.active) {
-      g.restartAt = activeEl()?.currentTime ?? 0;
+      g.deferredPlaying = false;
+      g.restartAt = g.pendingMoment ?? activeEl()?.currentTime ?? 0;
       clearStall();
       clearRetry();
     }
     // A functional update, so two failures before the next render both land.
     setCors((c) => corsAfterError(c, slot, false) ?? c);
+  }
+
+  function restartUnreachableMoment(el: HTMLAudioElement) {
+    eng.current.pendingMoment = null;
+    if (el.currentTime !== 0) el.currentTime = 0;
+    setView((v) => ({ ...v, position: 0 }));
+    showNote("The linked time is unavailable. Playing from the start of this track.");
+  }
+
+  /** Only a completed seek or actual playback can confirm the cue. A premetadata currentTime assignment reports its own value. */
+  function reachedMoment(el: HTMLAudioElement) {
+    const g = eng.current;
+    if (g.pendingMoment === null) return true;
+    if (!g.metadata[g.active] || el.seeking || el.readyState < HTMLMediaElement.HAVE_METADATA) return false;
+    if (Math.abs(el.currentTime - g.pendingMoment) > 0.15) {
+      restartUnreachableMoment(el);
+      return !el.seeking && el.currentTime === 0;
+    }
+    g.pendingMoment = null;
+    return true;
+  }
+
+  function startedPlaying(el: HTMLAudioElement) {
+    const g = eng.current;
+    g.deferredPlaying = false;
+    clearStall();
+    g.retries = 0;
+    if (g.endedAt) {
+      (window.__hill ??= {}).lastGapMs = Math.round(performance.now() - g.endedAt);
+      g.endedAt = 0;
+    }
+    announce(el);
+    setState("playing");
   }
 
   const onMedia = useEffectEvent((slot: Slot, ev: Event) => {
@@ -418,22 +507,33 @@ export function Player({ tracks, sets, featuredDate, showDate, venue, archiveUrl
     switch (ev.type) {
       case "loadedmetadata":
       case "durationchange":
-        if (ev.type === "loadedmetadata") g.metadata[slot] = true;
+        if (ev.type === "loadedmetadata") {
+          g.metadata[slot] = true;
+          if (isActive && g.pendingMoment !== null) {
+            if (Number.isFinite(el.duration) && g.pendingMoment >= el.duration) {
+              restartUnreachableMoment(el);
+            } else if (Math.abs(el.currentTime - g.pendingMoment) > 0.15) {
+              el.currentTime = g.pendingMoment;
+            }
+          }
+        }
         if (isActive) setView((v) => ({ ...v, duration: finiteOr(el.duration, v.duration) }));
         break;
       case "playing":
-        if (!isActive) return;
-        clearStall();
-        g.retries = 0;
-        if (g.endedAt) {
-          (window.__hill ??= {}).lastGapMs = Math.round(performance.now() - g.endedAt);
-          g.endedAt = 0;
+        if (!isActive || el.paused) return;
+        if (el.seeking || !reachedMoment(el)) {
+          g.deferredPlaying = true;
+          return;
         }
-        announce(el);
-        setState("playing");
+        startedPlaying(el);
         break;
       case "pause":
         if (!isActive || el.ended || g.over) return;
+        g.deferredPlaying = false;
+        if (g.pendingMoment !== null) {
+          if (!g.wantPlay) setState("paused");
+          return;
+        }
         g.wantPlay = false;
         announce(el);
         setState("paused");
@@ -443,7 +543,7 @@ export function Player({ tracks, sets, featuredDate, showDate, venue, archiveUrl
         if (isActive) watchStall(el);
         break;
       case "timeupdate": {
-        if (!isActive) return;
+        if (!isActive || g.pendingMoment !== null) return;
         const position = el.currentTime;
         setView((v) => ({ ...v, position }));
         announce(el);
@@ -451,10 +551,16 @@ export function Player({ tracks, sets, featuredDate, showDate, venue, archiveUrl
         break;
       }
       case "seeked":
-        if (isActive) announce(el);
+        if (isActive && reachedMoment(el)) {
+          if (g.deferredPlaying && !el.seeking && !el.paused && el.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA) {
+            startedPlaying(el);
+          } else {
+            announce(el);
+          }
+        }
         break;
       case "ended":
-        if (isActive) advance();
+        if (isActive && g.pendingMoment === null) advance();
         break;
       case "error":
         if (corsAfterError(cors, slot, g.metadata[slot])) {
@@ -476,8 +582,8 @@ export function Player({ tracks, sets, featuredDate, showDate, venue, archiveUrl
     g.held[slot] = -1;
     g.metadata[slot] = false;
     document.dispatchEvent(new CustomEvent("player:element", { detail: { el, cors: cors[slot] } }));
-    if (slot !== g.active) return;
-    cue(slot, g.index, g.restartAt);
+    if (slot !== g.active || (momentStart && !g.joined)) return;
+    cue(slot, g.index, g.pendingMoment ?? g.restartAt);
     if (g.wantPlay) play();
   });
 
@@ -533,10 +639,11 @@ export function Player({ tracks, sets, featuredDate, showDate, venue, archiveUrl
     if (Number.isInteger(e.detail?.index)) goTo(e.detail.index);
   });
 
-  /* Another control can start the show: a player:join dispatched synchronously inside its own activating handler joins, as the first move does. */
+  /* Another control can start the show: a player:join dispatched synchronously inside its own activating handler joins, as the play
+     button does. It is no first move, so a refused play() shows paused and the show stays joined (refusalOf). */
   useEventListener("document", "player:join", () => join());
 
-  /* Lean-back's sleep timer stops the show. */
+  /* The ride's sleep timer stops the show. */
   useEventListener("document", "player:pause", () => pause());
 
   /* The world says how each element sounds. */
@@ -568,13 +675,14 @@ export function Player({ tracks, sets, featuredDate, showDate, venue, archiveUrl
     };
   }, []);
 
-  useFirstMove(() => join(), !joined);
+  /* The first move's join, the only one a refused play() undoes (refusalOf). */
+  useFirstMove(() => join(true), !joined);
   const playing = state === "playing";
   useWakeLock(playing || state === "stalled");
-  useResume(featuredDate, playing, () => {
+  useResume(resumeKey, playing, () => {
     const g = eng.current;
     const el = activeEl();
-    return g.joined && !g.over && el ? { index: g.index, seconds: el.currentTime } : null;
+    return g.joined && !g.over && g.pendingMoment === null && el ? { index: g.index, seconds: el.currentTime } : null;
   });
   useMediaSession(tracks[view.index].title, `${formatDate(showDate)} · ${venue}`, playing, {
     play: () => {
@@ -587,13 +695,37 @@ export function Player({ tracks, sets, featuredDate, showDate, venue, archiveUrl
     seekBy,
   });
 
+  const shareTrack = useMemo(
+    () => sourceIdentifier ? makeMoment(sourceIdentifier, tracks, view.index, 0) : null,
+    [sourceIdentifier, tracks, view.index],
+  );
+
+  function currentMomentUrl() {
+    const g = eng.current;
+    const el = activeEl();
+    if (!shareTrack || g.index !== shareTrack.index || !el || !g.metadata[g.active] || g.held[g.active] !== g.index
+      || !g.joined || g.over || g.pendingMoment !== null || el.error || el.ended || el.seeking
+      || !Number.isFinite(el.duration) || el.currentTime >= Math.min(el.duration, shareTrack.duration)) return null;
+    const moment = makeMoment(shareTrack.source, tracks, g.index, el.currentTime);
+    return moment ? `${SITE_URL}${momentPath(featuredDate, moment)}` : null;
+  }
+
+  const listeningDetails = (
+    <>
+      {shareTrack && (
+        <MomentActions disabled={!joined || over || (state !== "playing" && state !== "paused") || view.position >= view.duration} currentUrl={currentMomentUrl} />
+      )}
+      <Setlist tracks={tracks} sets={sets} current={view.index} open={setlistOpen} onOpen={setSetlistOpen} />
+    </>
+  );
+
   const status = note ?? (state === "loading" ? "Starting…" : state === "stalled" ? "Reconnecting…" : over ? `Show over · ${formatDate(showDate)}` : null);
   return (
     <>
       <audio id="show-audio-a" key={corsA ? "a-cors" : "a"} ref={aRef} preload="metadata" playsInline crossOrigin={corsA ? "anonymous" : undefined} />
       <audio id="show-audio-b" key={corsB ? "b-cors" : "b"} ref={bRef} preload="metadata" playsInline crossOrigin={corsB ? "anonymous" : undefined} />
       <Transport
-        leanback={leanback}
+        settled={settled}
         title={tracks[view.index].title}
         index={view.index}
         count={tracks.length}
@@ -604,13 +736,18 @@ export function Player({ tracks, sets, featuredDate, showDate, venue, archiveUrl
         failed={state === "error"}
         archiveUrl={archiveUrl}
         playing={playing || state === "loading" || state === "stalled"}
+        waitingForMoment={Boolean(momentStart && !joined)}
         onPrevious={previous}
         onPlay={() => toggle()}
         onNext={next}
         onSeek={seekTo}
         onRetry={tryAgain}
+        detailsOpen={detailsOpen}
+        onDetails={setDetailsOpen}
+        cardOpen={cardOpen}
+        onCard={onCard}
       >
-        {children}
+        {typeof children === "function" ? children(listeningDetails) : <>{children}{listeningDetails}</>}
       </Transport>
     </>
   );

@@ -1,4 +1,5 @@
 /* eslint-disable */
+import { hull, inset, prism, ring } from "./collide.js";
 
 /* The island's ground and the stage's place on it, as plain numbers: no three import, so the unit tests load it beside collide.js and
    boom.js. */
@@ -13,22 +14,39 @@ export const STAGE = G(161, 47), SHELF_Y = 2.5;
 /* The stage faces the island's middle, so the hill rises before it as an amphitheatre's seating does, and its back looks out over the
    shore. A group's local +z points along its facing, the repo's convention (the bears face along their line so). */
 export const FACING = Math.atan2(-STAGE[0], -STAGE[1]);
-/* How near a walk comes to the stage's centre: the platform's edge stands 9.5 m out (stage.js), and a bear's belly reaches 1.3 m ahead of
-   its centre below the platform's top. */
+/* How near a walk comes to the stage's centre past the platform, whose side leans from its floor, 1.2 m over the shelf and 9 m out, to
+   its foot, 1.5 m under it and 9.5 m out (stage.js). From 11 m the visitor's bear's paws, up to 0.75 m over its feet, reach in to 9.42
+   m (avatar.js BEAR_REACH), where the side stands 1.07 m under the shelf and the ground the bear stands on 0.22 m under it at the
+   lowest; its belly, to 1.8 m over its feet, stays outside the platform's foot; and its chest and nose, higher, pass over the floor.
+   The walk's reach round the stage is this, as PLATFORM_REACH draws it, and each of its era's parts' (stage.js reachRound): where the
+   parts stand back from the platform's edge, as at its front, the walk comes this near. */
 export const STAGE_REACH = 11;
-/* The column the third-person camera keeps out of (avatar.js): every solid of the stage stands inside it, the PA stacks' outer corners
-   10.9 m from the centre and the roof's top 8.45 m above the floor, and no walk does. */
+/* A column round the stage: every solid of the stage stands inside it, the PA stacks' outer corners, the ends of the arena's truss and
+   the outer front standards of the stadium's wings 10.9 m from the centre and the roof's and the truss's tops 8.45 m above the
+   floor, and no walk does. The crowd keeps out of it (crowd.js), and the camera's column (stageColumn) takes it in. */
 export const STAGE_COLUMN = { x: STAGE[0], z: STAGE[1], r: 10.95, top: SHELF_Y + 8.45 };
+/* STAGE_REACH round the stage's centre as an outline the walk keeps out of (modes.js): 64 edges, each touching the circle at its
+   middle, one of them square to the stage's axis at its front (collide.js ring), so a walk straight up the axis stops STAGE_REACH from
+   the centre. */
+export const PLATFORM_REACH = ring(STAGE[0], STAGE[1], STAGE_REACH, 64, FACING);
+/* The column the third-person camera keeps out of (avatar.js), for the walk's reach round the stage `reach` (stage.js reachRound): a
+   prism, the reach's outline brought in all round as far as STAGE_COLUMN stands inside STAGE_REACH, 5 cm, and STAGE_COLUMN's top
+   (boom.js). So it hugs the walk's stop wherever that is, as STAGE_COLUMN hugged the platform's: a bear at its stop stands 5 cm
+   from the column, and the boom goes straight up over it there. Kept to STAGE_COLUMN where a walk stops further out, up to 2.7 m
+   past it at the ballroom's PA, the boom met the column's face and the camera went round it, at a quarter to a half of the
+   stands where the bear turns round at the stage's edge (camera-stage.test.ts). Every reach takes in PLATFORM_REACH, so the
+   prism takes in STAGE_COLUMN. */
+export const stageColumn = (reach) => prism(STAGE[0], STAGE[1], hull(inset(reach, STAGE_REACH - STAGE_COLUMN.r)), STAGE_COLUMN.top);
 /* The test hook ?pose=stage: on the slope in front of the stage, on its axis 34 m from its centre and 8 m above its floor, facing it and
    looking a little down. In third person the look down raises the boom, so the stage stands over the bear's head. */
 export const STAGE_POSE = { x: 47.5, z: -41.3, heading: -0.855, pitch: -0.2 };
 /* The test hook ?pose=slope: higher up the slope on the stage's axis, 55 m from its centre and 18 m above its floor, facing it and
    looking down over the slope between, as its seating sees it. */
 export const SLOPE_POSE = { x: 31.7, z: -27.5, heading: -0.855, pitch: -0.3 };
-/* The test hook ?pose=crowd: on the stage's axis 61 m from its centre, just behind the crowd's last rows (seats.js), facing the stage and
-   looking down over the crowd to it. */
+/* The test hook ?pose=crowd: on the stage's axis 61 m from its centre, just behind the crowd's ground and so behind any day's last
+   people (seats.js), facing the stage and looking down over the crowd to it. */
 export const CROWD_POSE = { x: 27.16, z: -23.6, heading: -0.855, pitch: -0.3 };
-/* The test hook ?pose=among: among the crowd's middle rows, 33 m from the stage's centre and 0.24 rad off its axis, clear of the aisle,
+/* The test hook ?pose=among: in the crowd's middle, 33 m from the stage's centre and 0.24 rad off its axis, clear of any day's aisle,
    facing the stage and looking down over the figures that step aside round the visitor's bear (crowd.js). */
 export const AMONG_POSE = { x: 54.15, z: -36.66, heading: -0.615, pitch: -0.3 };
 /* The test hook ?pose=path: on the loop at the summit's north-east shoulder, heading along it, with the stage's front in the frame below,

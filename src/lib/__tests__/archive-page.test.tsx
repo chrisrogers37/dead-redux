@@ -20,6 +20,7 @@ describe("Archive", () => {
     expect(monthLinks(html)).toEqual(others.map((key) => `href="/archive/${key}"`));
     expect(html).toContain("October 2026");
     expect(html).toContain("Other months");
+    expect(html).toContain('href="/archive/discover"');
     expect(html).toContain("13 shows");
     // Static markup joins the text nodes; hydration markup separates them.
     expect(html).toMatch(/246(<!-- -->)? shows featured/);
