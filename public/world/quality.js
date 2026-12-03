@@ -11,10 +11,8 @@ const BUDGETS = {
   phone: { scale: 0.85, grid: 52, octaves: 3, bears: 3, fov: 75, shadows: false, crowd: 150, antialias: true },
   tv: { scale: 0.8, grid: 64, octaves: 3, bears: 5, fov: 60, shadows: false, crowd: 250, antialias: true },
 };
-/* antialias: whether the canvas asks the browser to smooth edges (multisampling). It is asked for once, when the canvas's context is
-   made, so no rung of the downgrade can take it back: a tier that cannot afford it says false here. Without it the edge of a dark
-   figure against the lit screen, lying within a rounding error of a pixel's centre, flips that pixel from frame to frame for as long
-   as it lingers there, which the light show's bar counts as flashes (CLAUDE.md). */
+/* Multisampling is chosen when the WebGL context is created. A lower quality rung can reduce render scale, but only a new
+   context can change antialiasing. Smoothing reduces flicker along thin edges as the camera moves. */
 /* A median frame time over this many milliseconds steps the world down a rung: slower than 30 frames a second, with a margin, so a
    display capped at 30 Hz (33.3 ms a frame) is not taken for a slow device. */
 export const SLOW_MS = 34;
