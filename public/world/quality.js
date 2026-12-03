@@ -7,10 +7,12 @@
 /* Rung 0 of each tier. Only the desktop draws a shadow map, the stage's. `crowd` is the most figures that stand on the hill, whole groups
    of the gathering as it thins (seats.js); the desktop's is more than there are seats, so it fills them all. */
 const BUDGETS = {
-  desktop: { scale: 1.0, grid: 80, octaves: 4, bears: 5, fov: 60, shadows: true, crowd: 350 },
-  phone: { scale: 0.85, grid: 52, octaves: 3, bears: 3, fov: 75, shadows: false, crowd: 150 },
-  tv: { scale: 0.8, grid: 64, octaves: 3, bears: 5, fov: 60, shadows: false, crowd: 250 },
+  desktop: { scale: 1.0, grid: 80, octaves: 4, bears: 5, fov: 60, shadows: true, crowd: 350, antialias: true },
+  phone: { scale: 0.85, grid: 52, octaves: 3, bears: 3, fov: 75, shadows: false, crowd: 150, antialias: true },
+  tv: { scale: 0.8, grid: 64, octaves: 3, bears: 5, fov: 60, shadows: false, crowd: 250, antialias: true },
 };
+/* Multisampling is chosen when the WebGL context is created. A lower quality rung can reduce render scale, but only a new
+   context can change antialiasing. Smoothing reduces flicker along thin edges as the camera moves. */
 /* A median frame time over this many milliseconds steps the world down a rung: slower than 30 frames a second, with a margin, so a
    display capped at 30 Hz (33.3 ms a frame) is not taken for a slow device. */
 export const SLOW_MS = 34;
