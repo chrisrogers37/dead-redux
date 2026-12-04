@@ -298,10 +298,13 @@ export function makeBuilders(phone) {
   function tuningPeg(landmark) {
     const g = new THREE.Group();
     // A slightly smaller peg leaves room for the walking camera to turn beside the raised footing.
-    const scale = 0.95, sunk = PEG_SUNK / scale, footTop = 0.4, footRadius = 1.1;
+    const scale = 0.95, sunk = PEG_SUNK / scale, footTop = 0.4, footRadius = 0.84, capHeight = 0.34;
     landmark.userData.rim = [[around(8, footRadius * scale), footTop * scale]];
-    put(g, new THREE.CylinderGeometry(footRadius, 1.3, footTop + sunk, 8), stone, 0, (footTop - sunk) / 2, 0);
-    put(g, new THREE.CylinderGeometry(0.8, 1.0, 0.35, 8), stone, 0, 0.575, 0);
+    const baseTop = footTop - capHeight;
+    // The dark, flared skirt meets the ground while the cap reads as a separate course of stone.
+    put(g, new THREE.CylinderGeometry(footRadius, 1.3, baseTop + sunk, 8, 1, true), tone(MOSS, true), 0, (baseTop - sunk) / 2, 0);
+    put(g, new THREE.CylinderGeometry(footRadius, footRadius, capHeight, 8), tone(BOWL_PALE, true), 0, footTop - capHeight / 2, 0);
+    put(g, new THREE.CylinderGeometry(0.62, 0.76, 0.35, 8), stone, 0, 0.575, 0);
     const post = [[0.42, 0], [0.42, 0.4], [0.3, 0.65], [0.26, 2], [0.34, 2.25], [0.34, 2.6], [0.24, 2.85], [0.22, 4.1], [0.36, 4.35], [0.36, 4.6], [0.2, 4.8]];
     put(g, lathe(post, phone ? 8 : 12), tone(TIMBER), 0, 0.75, 0);
     for (const y of [3.2, 5.2]) put(g, new THREE.TorusGeometry(0.36, 0.07, 5, 12), tone(BRASS), 0, y, 0, Math.PI / 2);
