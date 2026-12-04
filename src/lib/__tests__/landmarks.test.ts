@@ -3892,6 +3892,15 @@ describe("the lighthouse, the eyes on stalks, the lotus bowl, the banner of bego
       const bevelCorners = footing.corners.filter((i) => Math.abs(position.getY(i) - bevel) < 1e-6 && isTone(color, i, CREAM));
       expect(bevelCorners.length, where).toBeGreaterThanOrEqual(8);
       for (const [x, z] of rimCorners) expect(bevelCorners.some((i) => Math.hypot(position.getX(i) - x, position.getZ(i) - z) < 1e-6), where).toBe(true);
+      // The closed cap is eight faces, all looking up.
+      let capFaces = 0;
+      for (let n = 0; n < footing.corners.length; n += 3) {
+        face(position, footing.corners, n);
+        if (Math.min(a.y, b.y, c.y) >= footing.high - 1e-6 && b.clone().sub(a).cross(c.clone().sub(a)).y > 0) capFaces += 1;
+      }
+      expect(capFaces, where).toBe(8);
+      const [step] = of(lotus, PALE_STONE);
+      expect(meet(footing, step, -0.001), where).toBe(true);
       // The pillar stands from the step to the bowl, slimmer than both.
       const [bowl] = having(lotus, BOWL_PALE), [pillar] = of(lotus, GREY).filter((piece) => piece !== bowl), [water] = of(lotus, WATER);
       expect(pillar.low < 0.55 && pillar.high > bowl.low, where).toBe(true);
