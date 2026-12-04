@@ -1,5 +1,6 @@
 /* eslint-disable */
 import * as THREE from "three";
+import { charlotteColiseum } from "./charlotte.js";
 import { gardenArena } from "./garden.js";
 import { collegeHall } from "./college-hall.js";
 import { redRocks } from "./red-rocks.js";
@@ -557,6 +558,7 @@ export function buildIsland(scene, grid, phone, loop = [], trunks = () => false,
   if (recipe?.hall) scene.add(collegeHall());
   if (recipe?.arena) scene.add(gardenArena());
   if (recipe?.rocks) scene.add(redRocks());
+  if (recipe?.coliseum) scene.add(charlotteColiseum());
   const sea = buildSea(scene, uPool);
 
   /* What grows and lies on the land (flora.js): as many tufts and stones as the tier's ground is fine, thickest on a desktop's (a

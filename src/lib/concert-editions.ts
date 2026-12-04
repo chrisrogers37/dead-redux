@@ -68,5 +68,6 @@ export function concertEdition(featuredDate: string, showDate: string): ConcertE
 /** A dated scene can have its own scenery without a listening guide. */
 export function concertScene(featuredDate: string, showDate: string) {
   if (featuredDate === "2026-11-09" && showDate === "1979-08-12") return "red-rocks-v1";
+  if (featuredDate === "2026-12-04" && showDate === "1995-03-22") return "charlotte-coliseum-v1";
   return concertEdition(featuredDate, showDate)?.scene;
 }
