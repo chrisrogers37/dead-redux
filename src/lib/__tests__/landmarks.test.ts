@@ -572,7 +572,7 @@ describe("the landmarks built of many parts", () => {
       const { position } = footing.geometry.attributes;
       const stands = Array.from({ length: Math.ceil(path.curveLength / 0.25) + 1 }, (_, i) =>
         standAt(Math.min((i * 0.25) / path.curveLength, 1), own, rim, phone, drawn));
-      shallowestFoot(stands, position, piecesOf(position).flatMap(({ corners }) => corners), PEG_SUNK, `Tuning on a ${grid}-cell grid`, 9, 0, drawn);
+      shallowestFoot(stands, position, piecesOf(position).flatMap(({ corners }) => corners), PEG_SUNK, `Tuning on a ${grid}-cell grid`, 8, 0, drawn);
     }
   });
 
