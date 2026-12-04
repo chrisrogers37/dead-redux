@@ -922,14 +922,14 @@ describe("main.js's frames", () => {
     expect(fake.world.sparse).toBe(true);
   });
 
-  it.each(["quadrangle-v1", "summer-stadium-v1", "arena-arrival-v1", "unknown"])(
+  it.each(["quadrangle-v1", "summer-stadium-v1", "arena-arrival-v1", "red-rocks-v1", "unknown"])(
     "gives the island and tree placement the same allowlisted edition %s under reduced motion",
     async (sceneId) => {
       await startWorld({ reduced: true, sceneId });
       const recipe = worldScene(sceneId);
       const received = fake.world.recipe as ReturnType<typeof worldScene>;
       expect(received?.low).toBe(recipe?.low);
-      expect(received?.pattern(2, 4)).toBe(recipe?.pattern(2, 4));
+      expect(received?.pattern?.(2, 4)).toBe(recipe?.pattern?.(2, 4));
       expect(fake.world.treesAsked[0].groves).toBe(received?.groves);
     },
   );

@@ -1,6 +1,6 @@
 import type { DerivedSets, ShowSummary, Source, Track } from "@/lib/types";
 import { segueOut } from "@/lib/sets";
-import { concertEdition } from "@/lib/concert-editions";
+import { concertScene } from "@/lib/concert-editions";
 
 /* The world's seed, 0 to 999, fixed by the date alone (an FNV-1a hash). */
 function seedFromDate(date: string): number {
@@ -14,10 +14,10 @@ function seedFromDate(date: string): number {
  * finds the show's map, or null when the show has no recording.
  */
 export function worldData(featuredDate: string, show: ShowSummary, bestSource: Source | null, tracks: Track[], sets: DerivedSets) {
-  const edition = concertEdition(featuredDate, show.date);
+  const scene = concertScene(featuredDate, show.date);
   return {
     featuredDate,
-    ...(edition ? { scene: edition.scene } : {}),
+    ...(scene ? { scene } : {}),
     showDate: show.date,
     identifier: bestSource?.upstreamIdentifier ?? null,
     venue: show.venue,

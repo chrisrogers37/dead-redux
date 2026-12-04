@@ -6,13 +6,15 @@ import { buildAvatar, eyeRoom, HEAD } from "../../../public/world/avatar.js";
 import { collegeHall } from "../../../public/world/college-hall.js";
 import { outside } from "../../../public/world/collide.js";
 import { gardenArena } from "../../../public/world/garden.js";
-import { BOUND, FACING, height } from "../../../public/world/ground.js";
+import { BOUND, FACING, FIRST_EYE, STAGE, SHELF_Y, TEST_POSES, height } from "../../../public/world/ground.js";
 import { buildIsland, surfaceOf } from "../../../public/world/island.js";
+import { redRocks } from "../../../public/world/red-rocks.js";
 import { stadiumStands } from "../../../public/world/stands.js";
 import { worldScene } from "../../../public/world/scenes.js";
 import { placeTrees, TARGET } from "../../../public/world/trees.js";
 import { getDailyShow } from "../daily-show";
 import { CONCERT_EDITIONS, concertEdition } from "../concert-editions";
+import { worldData } from "../../components/world/data";
 
 type Column = { x: number; z: number; r: number; top: number; poly?: number[][] };
 
@@ -32,6 +34,41 @@ describe("concert editions", () => {
     expect(map.playing).toBe(moment.source);
     expect(map.tracks[moment.index]).toMatchObject({ title: moment.title, playingDuration: moment.duration });
     expect(moment.seconds).toBe(0);
+  });
+
+  it("adds the Red Rocks scenery only to the selected featured show", () => {
+    const day = "2026-11-09", show = getDailyShow(day), sets = { set2Start: null, encoreStart: null };
+    expect(show).toMatchObject({ date: "1979-08-12", venue: "Red Rocks Amphitheatre" });
+    const data = worldData(day, show, null, [], sets);
+    expect(data.scene).toBe("red-rocks-v1");
+    expect(worldData("2026-11-10", show, null, [], sets).scene).toBeUndefined();
+    expect(worldData(day, getDailyShow("2026-11-10"), null, [], sets).scene).toBeUndefined();
+    expect(concertEdition(day, show.date)).toBeUndefined();
+
+    const scene = new THREE.Scene();
+    buildIsland(scene, 52, true, [], undefined, null, null, worldScene(data.scene));
+    expect(scene.children.filter((part: { name: string }) => part.name === "red-rocks")).toHaveLength(1);
+  });
+
+  it("frames the stage with two grounded outcrops outside the walk in one batch", () => {
+    const rock = redRocks(), points = rock.geometry.attributes.position;
+    const columns = rock.userData.cameraColumns as Column[];
+    expect(columns).toHaveLength(2);
+    expect(rock.material.vertexColors).toBe(true);
+    expect(rock.geometry.groups).toHaveLength(0);
+    expect(rock.geometry.index.count / 3).toBeLessThan(250);
+    for (const { poly } of columns) expect(outside(poly!, 0, 0)).toBeGreaterThan(BOUND + 4);
+    for (let i = 0; i < points.count; i++) {
+      const x = points.getX(i), y = points.getY(i), z = points.getZ(i);
+      expect(columns.some((column) => y <= column.top + 0.001 && outside(column.poly!, x, z) < 0.001)).toBe(true);
+    }
+    expect(columns[0].top).toBeGreaterThan(columns[1].top + 8);
+    const centre = new THREE.Vector3(STAGE[0], SHELF_Y + 4, STAGE[1]);
+    for (const { x, z } of Object.values(TEST_POSES)) {
+      const eye = new THREE.Vector3(x, height(x, z) + FIRST_EYE, z);
+      const sightline = centre.clone().sub(eye);
+      expect(new THREE.Raycaster(eye, sightline.normalize(), 0, centre.distanceTo(eye)).intersectObject(rock)).toHaveLength(0);
+    }
   });
 
   it.each([52, 80])("draws distinct ground colours and gives each venue its own scenery on a %i grid", (grid) => {

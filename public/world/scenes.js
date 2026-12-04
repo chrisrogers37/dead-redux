@@ -3,7 +3,10 @@
 const ease = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const toLine = (position, period) => Math.abs(position - period * Math.round(position / period));
 
+/** @type {Map<string, { rocks?: boolean, hall?: boolean, stands?: boolean, arena?: boolean, low?: number, high?: number,
+ * summit?: number, accent?: number, pattern?: (x: number, z: number) => number, groves?: (x: number, z: number) => number }>} */
 const SCENES = new Map([
+  ["red-rocks-v1", { rocks: true }],
   ["quadrangle-v1", {
     hall: true,
     low: 0x436446,

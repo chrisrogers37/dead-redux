@@ -64,3 +64,9 @@ export const CONCERT_EDITIONS: readonly ConcertEdition[] = [
 export function concertEdition(featuredDate: string, showDate: string): ConcertEdition | undefined {
   return CONCERT_EDITIONS.find((edition) => edition.featuredDate === featuredDate && edition.showDate === showDate);
 }
+
+/** A dated scene can have its own scenery without a listening guide. */
+export function concertScene(featuredDate: string, showDate: string) {
+  if (featuredDate === "2026-11-09" && showDate === "1979-08-12") return "red-rocks-v1";
+  return concertEdition(featuredDate, showDate)?.scene;
+}
