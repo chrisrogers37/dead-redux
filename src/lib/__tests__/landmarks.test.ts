@@ -9,7 +9,7 @@ import { makeBuilders, mergeLandmarks, mergeStill, mesh, songKey, STONE_KINDS, s
 import { BAND_SUNK, BOW_TONES, BRASS, COPPER, CREAM, DARK_TIMBER, GREY, HANDRAIL, IRON, KITE_TONES, PALE_STONE, PIER_NICHE, PIER_PLINTH, PLANK_TONES, PLAQUE, POST, SIGN_DARK, SIGN_YELLOW, STONE, STRING, SUNK as COMMON_SUNK, TIMBER, TRESTLE_SUNK } from "../../../public/world/landmarks.js";
 // And the lighthouse's, the eyes', the lotus bowl's, the banner's and the terrapin's; and the box of rain's, the dew's leaf's, the
 // fingerpost's and the pool's.
-import { DEW_SUNK, DIAMOND_SUNK, HITCH_SUNK, WHEEL_SUNK } from "../../../public/world/landmarks.js";
+import { CABIN_SCALE, CABIN_SUNK, DEW_SUNK, DIAMOND_SUNK, HITCH_SUNK, WHEEL_SUNK } from "../../../public/world/landmarks.js";
 import { CLOUD, CLOUD_OVER, CLOUD_UNDER, DEW_DEEP, DEW_FOOT, DEW_TIP, FINGER_BOARD, FINGER_BORDER, LEAF_FACE, LEAF_RIB, LEAF_RIM, LEAF_UNDER, LEAF_VEIN, POOL_SUNK, POOL_WATER, RAIN, RAIN_PLANKS, RAIN_SUNK, RAIN_WATER, RIPPLE } from "../../../public/world/landmarks.js";
 import { BANNER_FOLD, BANNER_RED, BEGONIA, BEGONIA_LEAF, BELLY, BOWL_PALE, CLAW, DEEP_RED, HEART, HIDE, IRIS, LIGHT_SUNK, LOTUS_PALE, PAD, PUPIL, SCARLET, SCUTES, SEAM, SNOW, TERRAPIN_SUNK, TRIM, WATER } from "../../../public/world/landmarks.js";
 import { surfaceOf } from "../../../public/world/island.js";
@@ -444,7 +444,7 @@ describe("the landmarks", () => {
     // whose two glazing bars have their backs in one plane, 996 square centimetres of it, inside the front wall's logs. It is an
     // older landmark's and is left as it is here, out of the rule by name; and it is held to being owed still, so that mending
     // it takes it out of this list.
-    const OWED: Record<string, number> = { jed: 0.0996 };
+    const OWED: Record<string, number> = { jed: 0.0996 * CABIN_SCALE ** 2 };
     // The standing stones scanned: every song of the maps that gets one, and the first 128 that no show has played, sixteen or
     // so of each kind.
     const fallers = (table: [{ test(title: string): boolean }, Build][]) => [...new Set(shows.flatMap(({ tracks }) => tracks.map((t) => t.title)).filter((title) => !table.some(([rule]) => rule.test(title)))), ...Array.from({ length: 128 }, (_, n) => `A Song No Show Has Played ${n}`)];
@@ -491,7 +491,7 @@ describe("the landmarks built of many parts", () => {
   });
 
   it("stand on the ground and on down under it, so none hangs over a slope's lower side, and keep near the size of the shapes they replace", () => {
-    const footingDepths: Record<string, number> = { "C C Rider": HITCH_SUNK, "Dupree's Diamond Blues": DIAMOND_SUNK };
+    const footingDepths: Record<string, number> = { "C C Rider": HITCH_SUNK, "Dupree's Diamond Blues": DIAMOND_SUNK, "Tennessee Jed": CABIN_SUNK };
     for (const phone of [false, true]) {
       for (const title of RICH) {
         const { g, parts } = landmark(title, phone), box = bounds(g), size = box.getSize(new THREE.Vector3());
@@ -505,7 +505,7 @@ describe("the landmarks built of many parts", () => {
           expect(lowest).toBeLessThan(-0.3);
           expect(box.min.y).toBeGreaterThan(-0.6);
         } else {
-          // Every part that reaches the ground continues to the footing's depth, including the lifted diamond and rail.
+          // Every part that reaches the ground continues to the footing's depth.
           const sunk = footingDepths[title] ?? COMMON_SUNK;
           expect(box.min.y).toBeLessThanOrEqual(-sunk + 1e-6);
           expect(box.min.y).toBeGreaterThan(-sunk - 0.05);
@@ -578,6 +578,21 @@ describe("the landmarks built of many parts", () => {
     }
   });
 
+  it("grounds the cabin and its separate porch piers along the path on every terrain grid", { timeout: 30000 }, () => {
+    for (const [grid, phone] of [[52, true], [64, false], [80, false]] as const) {
+      const { g, moving, parts } = landmark("Tennessee Jed", phone);
+      const { position } = parts[0].geometry.attributes;
+      const pieces = piecesOf(position);
+      const piers = pieces.filter(({ low, high, x0, x1, z1 }) =>
+        low < -1 && Math.abs(high / CABIN_SCALE - 0.3) < 1e-5 && x1 - x0 < 1 && z1 / CABIN_SCALE < -2.25);
+      expect(piers).toHaveLength(3);
+      const drawn = surfaceOf(grid), own = outline(g, moving), rim = g.userData.rim;
+      const stands: Stand[] = [];
+      for (let d = 0; d < path.curveLength; d += 0.25) stands.push(standAt(d / path.curveLength, own, rim, phone, drawn));
+      shallowestFoot(stands, position, pieces.flatMap(({ corners }) => corners), CABIN_SUNK, `Tennessee Jed on a ${grid}-cell grid`, 32, 0, drawn);
+    }
+  });
+
   // Sample both terrain tiers every half metre along the path.
   it("keeps the hitching posts planted on the low side of a lifted rail", { timeout: 30000 }, () => {
     for (const phone of [false, true]) {
@@ -638,7 +653,7 @@ describe("the landmarks built of many parts", () => {
       let n = 0;
       for (let i = 0; i < position.count; i++) {
         if (Math.abs(color.getX(i) - plank.r) + Math.abs(color.getY(i) - plank.g) + Math.abs(color.getZ(i) - plank.b) > 1e-4) continue;
-        if (keep(position.getX(i), position.getY(i), position.getZ(i))) n += 1;
+        if (keep(position.getX(i) / CABIN_SCALE, position.getY(i) / CABIN_SCALE, position.getZ(i) / CABIN_SCALE)) n += 1;
       }
       return n;
     };
@@ -718,7 +733,7 @@ describe("the landmarks built of many parts", () => {
     for (let i = 0; i < position.count; i++) {
       if (Math.abs(color.getX(i) - pane.r) + Math.abs(color.getY(i) - pane.g) + Math.abs(color.getZ(i) - pane.b) > 1e-4) continue;
       panes += 1;
-      expect(position.getZ(i)).toBeLessThan(-2.1);
+      expect(position.getZ(i) / CABIN_SCALE).toBeLessThan(-2.1);
     }
     expect(panes).toBeGreaterThanOrEqual(36);
   });
@@ -4712,8 +4727,6 @@ describe("every landmark, at every stand a map gives it and at every song's plac
     "Dark Star": { "a map's": [[0, 0], [0, 0]], "any song's": [[1.4, 0.07], [2.8, 0.12]] },
     // Fixed by the follow-up PR: the pier's plinth.
     "Not Fade Away": { "a map's": [[31.2, 0.29], [45.6, 0.48]], "any song's": [[33.6, 0.33], [40.7, 0.49]] },
-    // Fixed by the follow-up PR: the footing, the porch, the step and the iron.
-    "Tennessee Jed": { "a map's": [[100, 2.16], [100, 2.16]], "any song's": [[100, 3.79], [100, 3.79]] },
     // Fixed by the follow-up PR: the bowl's footing; at any song's places its pale stone and the grey too. The lotus is clear.
     "I Need A Miracle": { "a map's": [[6, 0.16], [21.5, 0.16]], "any song's": [[31.6, 0.83], [42.9, 0.89]] },
   };
