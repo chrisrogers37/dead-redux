@@ -103,6 +103,8 @@ export const WHEEL_SUNK = 3.65, DEW_SUNK = 2.4;
 export const HITCH_SUNK = 3.45;
 /* The diamond's footing reaches below the 3.67 m fall measured from its lifted rim along the path. */
 export const DIAMOND_SUNK = 3.9;
+/* The compact cabin's foundations reach under the lower side after the porch clears the hill. */
+export const CABIN_SCALE = 0.9, CABIN_SUNK = 7.1;
 export const SIGN_YELLOW = 0xd4a056, SIGN_DARK = 0x3a2a1e, PLAQUE = 0xe0d9c4, POST = 0x7a5230, HANDRAIL = 0xa98a5c, PLANK_TONES = [DARK_TIMBER, 0x5a4128, 0x3d2b1a];
 export const KITE_TONES = [0xd4607a, 0xe8b04b], BOW_TONES = [0x5b8fb5, 0xf0dba0];
 export const PIER_PLINTH = 0x6f6a63, PIER_NICHE = 0x2a2622, CREAM = 0xd8d2c4, COPPER = [0x5f8f7f, 0x4e7a6c];
@@ -390,7 +392,12 @@ export function makeBuilders(phone) {
   function logCabin(landmark) {
     const g = new THREE.Group();
     const log = tone(TIMBER), plank = tone(DARK_TIMBER, true), round = phone ? 6 : 8;
-    put(g, new THREE.BoxGeometry(5.5, 0.3 + SUNK, 4.5), stone, 0, 0.15 - SUNK / 2, 0);
+    const footingTop = 0.3, sunk = CABIN_SUNK / CABIN_SCALE;
+    const footing = (width, depth, x, z, top = footingTop) =>
+      put(g, new THREE.BoxGeometry(width, top + sunk, depth), stone, x, (top - sunk) / 2, z);
+    const sill = 0.12;
+    const base = put(g, new THREE.BoxGeometry(5.5, footingTop - sill, 4.5), stone, 0, (footingTop + sill) / 2, 0);
+    for (const x of [-2.15, 2.15]) for (const z of [-1.65, 1.65]) footing(0.9, 0.9, x, z, sill);
     for (let k = 0; k < 6; k++) {
       const y = 0.53 + 0.45 * k;
       for (const z of [-1.95, 1.95]) put(g, new THREE.CylinderGeometry(0.235, 0.235, 5.7, round), log, 0, y, z, 0, 0, Math.PI / 2);
@@ -408,7 +415,7 @@ export function makeBuilders(phone) {
     for (const side of [-1, 1]) put(g, new THREE.BoxGeometry(6.1, 0.14, slope), tone(ROOF, true), 0, (eave + ridge) / 2 - 0.06, side * (half / 2 + 0.2), side * pitch);
     put(g, new THREE.BoxGeometry(6.2, 0.16, 0.3), tone(ROOF, true), 0, ridge + 0.1, 0);
     /* The chimney, up the back wall and past the ridge. */
-    put(g, new THREE.BoxGeometry(1.0, 5.6 + SUNK, 0.9), stone, 1.3, 2.8 - SUNK / 2, -2.3);
+    const chimney = footing(1, 0.9, 1.3, -2.3, 5.6);
     put(g, new THREE.BoxGeometry(1.25, 0.22, 1.15), tone(0x6f6a63, true), 1.3, 5.7, -2.3);
     /* The door and the window, proud of the front wall's logs. */
     put(g, new THREE.BoxGeometry(1.15, 2.1, 0.1), plank, -0.8, 1.45, 2.2);
@@ -419,14 +426,22 @@ export function makeBuilders(phone) {
     put(g, new THREE.BoxGeometry(0.06, 0.78, 0.14), plank, 1.25, 1.95, 2.23);
     put(g, new THREE.BoxGeometry(0.88, 0.06, 0.14), plank, 1.25, 1.95, 2.23);
     /* The porch: its boards, two posts and a lean-to roof, and a barrel by the door. */
-    put(g, new THREE.BoxGeometry(5.4, 0.2, 1.5), plank, 0, 0.4, 2.95);
-    put(g, new THREE.BoxGeometry(5.2, 0.3 + SUNK, 1.3), stone, 0, 0.15 - SUNK / 2, 2.95);
+    const deck = put(g, new THREE.BoxGeometry(5.4, 0.2, 1.5), plank, 0, footingTop + 0.1, 2.95);
+    for (const x of [-2.25, 0, 2.25]) footing(0.75, 0.85, x, 3.25);
     for (const x of [-2.5, 2.5]) put(g, new THREE.CylinderGeometry(0.1, 0.12, 2.35, 6), log, x, 1.67, 3.55);
     put(g, new THREE.BoxGeometry(5.9, 0.1, 1.9), tone(ROOF, true), 0, 2.98, 3.0, 0.26);
     put(g, new THREE.CylinderGeometry(0.36, 0.3, 0.85, 10), tone(0x7a5a36), -2.0, 0.92, 3.1);
     for (const y of [0.72, 1.14]) put(g, new THREE.TorusGeometry(0.345, 0.03, 4, 10), tone(IRON), -2.0, y, 3.1, Math.PI / 2);
-    /* Its door faces the walker who comes up the path. */
+    /* The smaller footprint fits the hill and gives passing walkers room. The door faces the approach. */
+    g.scale.setScalar(CABIN_SCALE);
     stand(landmark, g, 0, 0, 0, 0, Math.PI, 0);
+    // After the half turn, each rectangle still aligns with the landmark's axes.
+    landmark.userData.rim = [base, deck, chimney].map((part) => {
+      const { width, depth } = part.geometry.parameters;
+      const { x, z } = part.position;
+      const halfWidth = width * CABIN_SCALE / 2, halfDepth = depth * CABIN_SCALE / 2;
+      return [oblong(x - halfWidth, z - halfDepth, x + halfWidth, z + halfDepth), footingTop * CABIN_SCALE];
+    });
   }
 
   const BUILDERS = [
