@@ -66,6 +66,7 @@ describe("concert editions", () => {
     }
     for (let i = 0; i < points.count; i++) {
       const x = points.getX(i), y = points.getY(i), z = points.getZ(i);
+      if (y < 0) expect(y).toBeLessThan(height(x, z));
       expect(columns.some((column) => y <= column.top + 0.001 && outside(column.poly!, x, z) < 0.001)).toBe(true);
     }
     expect(columns[0].top).toBeGreaterThan(columns[1].top + 8);

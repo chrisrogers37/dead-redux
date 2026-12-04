@@ -3,7 +3,7 @@ import { hull, prism } from "./collide.js";
 import { FACING } from "./ground.js";
 
 const OUTLINE = [[-0.94, -0.4], [-0.63, -0.91], [0.27, -1], [0.83, -0.56], [1, 0.28], [0.62, 0.88], [-0.39, 0.95], [-1, 0.44]];
-const LEDGES = [[-0.38, 1.04], [0.12, 1], [0.31, 0.92], [0.38, 0.86], [0.65, 0.75], [0.83, 0.56], [1, 0.31]];
+const LEDGES = [[-0.48, 1.04], [0.12, 1], [0.31, 0.92], [0.38, 0.86], [0.65, 0.75], [0.83, 0.56], [1, 0.31]];
 const STRATA = [0x67372c, 0x945239, 0xb4724b, 0x9d533b, 0xad6448, 0x854634];
 
 // Creation and Ship Rock, scaled to the island. Their skirts flare at the shoreline
