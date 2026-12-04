@@ -105,6 +105,8 @@ export const HITCH_SUNK = 3.45;
 export const DIAMOND_SUNK = 3.9;
 /* The tuning peg stands above its uphill shoulder, with the footing still buried on the downhill side. */
 export const PEG_SUNK = 3;
+/* The pier remains buried on its downhill side after the cap clears the hill. */
+export const PIER_SUNK = 2.05;
 /* The compact cabin's foundations reach under the lower side after the porch clears the hill. */
 export const CABIN_SCALE = 0.9, CABIN_SUNK = 7.1;
 export const SIGN_YELLOW = 0xd4a056, SIGN_DARK = 0x3a2a1e, PLAQUE = 0xe0d9c4, POST = 0x7a5230, HANDRAIL = 0xa98a5c, PLANK_TONES = [DARK_TIMBER, 0x5a4128, 0x3d2b1a];
@@ -1295,7 +1297,17 @@ export function makeBuilders(phone) {
     };
     /* A course's foot, and its half-breadth and half-depth. */
     const level = (k) => PIER.foot + k * PIER.course, half = (k) => [(PIER.wide - k * PIER.draw) / 2, (PIER.deep - k * PIER.draw) / 2];
-    block(-0.78, -SUNK, -0.58, 0.78, PIER.foot, 0.58, PIER_PLINTH, 90);
+    // The pale bevel stays legible above the hill; the darker masonry continues below it.
+    const plinthWidth = 1.56, plinthDepth = 1.16, halfHeight = (PIER.foot + PIER_SUNK) / 2;
+    const shoulder = halfHeight - 0.24;
+    const plinth = new THREE.BoxGeometry(plinthWidth, 2 * halfHeight, plinthDepth, 1, 2, 1), corners = plinth.attributes.position;
+    for (let i = 0; i < corners.count; i++) {
+      const y = corners.getY(i);
+      if (y > 0) continue;
+      corners.setXYZ(i, 0.96 * corners.getX(i), y < 0 ? y : shoulder, 0.96 * corners.getZ(i));
+    }
+    put(g, paint(plinth, (x, y) => y > shoulder ? CREAM : PIER_PLINTH), painted, 0, PIER.foot - halfHeight, 0);
+    g.userData.rim = [[oblong(-plinthWidth / 2, -plinthDepth / 2, plinthWidth / 2, plinthDepth / 2), PIER.foot]];
     for (const k of rows) {
       const [w, d] = half(k), grey = (n) => greys[Math.floor(greys.length * roll(k, n, 0, 91))], salt = 92 + 3 * k, LAP = 0.015;
       /* A niche's course is two jambs; the course over it, two blocks and the keystone between them, proud of them; any other,
