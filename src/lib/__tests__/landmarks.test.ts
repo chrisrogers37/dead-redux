@@ -11,7 +11,7 @@ import { BAND_SUNK, BOW_TONES, BRASS, COPPER, CREAM, DARK_TIMBER, GREY, HANDRAIL
 // fingerpost's and the pool's.
 import { CABIN_SCALE, CABIN_SUNK, DEW_SUNK, DIAMOND_SUNK, HITCH_SUNK, PEG_SUNK, WHEEL_SUNK } from "../../../public/world/landmarks.js";
 import { CLOUD, CLOUD_OVER, CLOUD_UNDER, DEW_DEEP, DEW_FOOT, DEW_TIP, FINGER_BOARD, FINGER_BORDER, LEAF_FACE, LEAF_RIB, LEAF_RIM, LEAF_UNDER, LEAF_VEIN, POOL_SUNK, POOL_WATER, RAIN, RAIN_PLANKS, RAIN_SUNK, RAIN_WATER, RIPPLE } from "../../../public/world/landmarks.js";
-import { BANNER_FOLD, BANNER_RED, BEGONIA, BEGONIA_LEAF, BELLY, BOWL_PALE, CLAW, DEEP_RED, HEART, HIDE, IRIS, LIGHT_SUNK, LOTUS_PALE, PAD, PUPIL, SCARLET, SCUTES, SEAM, SNOW, TERRAPIN_SUNK, TRIM, WATER } from "../../../public/world/landmarks.js";
+import { BANNER_FOLD, BANNER_RED, BEGONIA, BEGONIA_LEAF, BELLY, BOWL_PALE, CLAW, DEEP_RED, HEART, HIDE, IRIS, LIGHT_SUNK, LOTUS_PALE, LOTUS_SUNK, PAD, PUPIL, SCARLET, SCUTES, SEAM, SNOW, TERRAPIN_SUNK, TRIM, WATER } from "../../../public/world/landmarks.js";
 import { surfaceOf } from "../../../public/world/island.js";
 import { layout, outline, placeLandmarks, rimLift } from "../../../public/world/path.js";
 import { readdirSync } from "fs";
@@ -3448,7 +3448,7 @@ describe("the lighthouse, the eyes on stalks, the lotus bowl, the banner of bego
   // The five, by a title of each, and how far under its own ground each one's feet go.
   const LIGHT = "Turn On Your Lovelight", EYES = "Eyes Of The World", MIRACLE = "I Need A Miracle", BANNER = "Scarlet Begonias", TERRAPIN = "Terrapin Station";
   const FIVE = [LIGHT, EYES, MIRACLE, BANNER, TERRAPIN];
-  const SUNK: Record<string, number> = { [LIGHT]: LIGHT_SUNK, [EYES]: COMMON_SUNK, [MIRACLE]: COMMON_SUNK, [BANNER]: COMMON_SUNK, [TERRAPIN]: TERRAPIN_SUNK };
+  const SUNK: Record<string, number> = { [LIGHT]: LIGHT_SUNK, [EYES]: COMMON_SUNK, [MIRACLE]: LOTUS_SUNK, [BANNER]: COMMON_SUNK, [TERRAPIN]: TERRAPIN_SUNK };
   // The plain shapes they replace, as main built them, the same on both tiers, each part [geometry, x, y, z]. The terrapin's
   // dome was a half ball drawn out along the path and pressed down.
   const PLAIN: Record<string, (phone: boolean) => [unknown, number, number, number, number?][]> = {
@@ -3647,9 +3647,8 @@ describe("the lighthouse, the eyes on stalks, the lotus bowl, the banner of bego
       // And that depth is enough anywhere on the path, under every corner of a foot, and no deeper than the slope asks
       // (shallowestFoot).
       const corners = feet.flatMap((piece) => piece.corners), { covers } = shallowestFoot(along(title, phone), b.position, corners, SUNK[title], where, 4, aslant);
-      // The eyes, the bowl and the banner go to the depth every slim landmark goes to. The lighthouse and the terrapin are
-      // broad, and each has a depth of its own, which is how far the ground falls under a corner of its foot anywhere on
-      // the path, and a hand more; its builder's comment says how far that is. The rule is held here and not the figure:
+      // The eyes and the banner go to the depth every slim landmark goes to. The other feet reach as far as the ground
+      // falls under a corner anywhere on the path, and a hand more. The rule is held here and not the figure:
       // at every quarter metre within 2 m of the eight places where the sweep above found a foot covered least, every
       // corner of a foot is covered still (shallowestFoot), and by under a hand. So a footing sunk no further than the
       // slim ones' fails here as one a metre deeper than its slope asks does.
@@ -3658,8 +3657,16 @@ describe("the lighthouse, the eyes on stalks, the lotus bowl, the banner of bego
       const { shallowest } = shallowestFoot(about(title, phone, worst, 0.25), b.position, corners, SUNK[title], where, 4, aslant);
       expect(shallowest, where).toBeLessThan(HAND);
     });
-    // Two of the five are sunk so: the lighthouse and the terrapin.
-    expect(FIVE.filter((title) => SUNK[title] !== COMMON_SUNK)).toEqual([LIGHT, TERRAPIN]);
+    expect(FIVE.filter((title) => SUNK[title] !== COMMON_SUNK)).toEqual([LIGHT, MIRACLE, TERRAPIN]);
+  });
+
+  it("keeps the lotus footing buried below its visible bevel on all three terrain grids", { timeout: 30000 }, () => {
+    for (const [grid, phone] of [[52, true], [64, false], [80, false]] as const) {
+      const b = built(MIRACLE, phone), drawn = surfaceOf(grid), [foot] = of(b, STONE);
+      const stands: Stand[] = [];
+      for (let d = 0; d < path.curveLength; d += 0.25) stands.push(standAt(d / path.curveLength, b.outline, b.rim, phone, drawn));
+      shallowestFoot(stands, b.position, foot.corners, LOTUS_SUNK, `the lotus on a ${grid}-cell grid`, 8, 0, drawn);
+    }
   });
 
   it("build the same on every visit, corner for corner and colour for colour", () => {
@@ -3668,7 +3675,7 @@ describe("the lighthouse, the eyes on stalks, the lotus bowl, the banner of bego
 
   it("cost what they are said to: at most 2,000 triangles each on a desktop and 1,300 on a phone, a phone's fewer than a desktop's, and under 4,700 and 3,300 between them", () => {
     // Each one's triangles on a desktop and on a phone, with its light's: the lamp's 12, the two eyes' 160, the miracle's 80.
-    const COST: Record<string, [number, number]> = { [LIGHT]: [964, 716], [EYES]: [864, 704], [MIRACLE]: [892, 536], [BANNER]: [958, 642], [TERRAPIN]: [1006, 654] };
+    const COST: Record<string, [number, number]> = { [LIGHT]: [964, 716], [EYES]: [864, 704], [MIRACLE]: [900, 544], [BANNER]: [958, 642], [TERRAPIN]: [1006, 654] };
     for (const title of FIVE) {
       const [desktop, phone] = COST[title];
       expect([triangles(built(title).parts), triangles(built(title, true).parts)], title).toEqual([desktop, phone]);
@@ -3877,9 +3884,23 @@ describe("the lighthouse, the eyes on stalks, the lotus bowl, the banner of bego
       const lotus = built(MIRACLE, phone), { position, color } = lotus, where = phone ? "on a phone" : "on a desktop";
       const from = (i: number) => Math.hypot(position.getX(i), position.getZ(i));
       // The footing has the light's own eight sides, its corners toward the outline's, 2 cm inside them.
-      const [footing] = of(lotus, STONE), foot = eightSided(position, footing, COMMON_SUNK);
+      const [footing] = of(lotus, STONE), foot = eightSided(position, footing, LOTUS_SUNK);
       expect([foot.eighths, foot.askew < 1e-6], where).toEqual([[0, 1, 2, 3, 4, 5, 6, 7], true]);
       for (const out of foot.out) expect(out, where).toBeCloseTo(0.98, 5);
+      const [[rimCorners, bevel]] = lotus.rim!;
+      expect(rimCorners, where).toHaveLength(8);
+      const bevelCorners = footing.corners.filter((i) => Math.abs(position.getY(i) - bevel) < 1e-6 && isTone(color, i, CREAM));
+      expect(bevelCorners.length, where).toBeGreaterThanOrEqual(8);
+      for (const [x, z] of rimCorners) expect(bevelCorners.some((i) => Math.hypot(position.getX(i) - x, position.getZ(i) - z) < 1e-6), where).toBe(true);
+      // The closed cap is eight faces, all looking up.
+      let capFaces = 0;
+      for (let n = 0; n < footing.corners.length; n += 3) {
+        face(position, footing.corners, n);
+        if (Math.min(a.y, b.y, c.y) >= footing.high - 1e-6 && b.clone().sub(a).cross(c.clone().sub(a)).y > 0) capFaces += 1;
+      }
+      expect(capFaces, where).toBe(8);
+      const [step] = of(lotus, PALE_STONE);
+      expect(meet(footing, step, -0.001), where).toBe(true);
       // The pillar stands from the step to the bowl, slimmer than both.
       const [bowl] = having(lotus, BOWL_PALE), [pillar] = of(lotus, GREY).filter((piece) => piece !== bowl), [water] = of(lotus, WATER);
       expect(pillar.low < 0.55 && pillar.high > bowl.low, where).toBe(true);
@@ -4748,8 +4769,6 @@ describe("every landmark, at every stand a map gives it and at every song's plac
     // Kept: a rim would sink the plinth, and its rough corners are placed by where they lie in it, so every star's would change.
     // A phone's coarse ground covers its top at the steepest of any song's places only.
     "Dark Star": { "a map's": [[0, 0], [0, 0]], "any song's": [[1.4, 0.07], [2.8, 0.12]] },
-    // Fixed by the follow-up PR: the bowl's footing; at any song's places its pale stone and the grey too. The lotus is clear.
-    "I Need A Miracle": { "a map's": [[6, 0.16], [21.5, 0.16]], "any song's": [[31.6, 0.83], [42.9, 0.89]] },
   };
   const SHOWS = 0.01;
   // What of a landmark must show: a face that looks up and lies over its own ground, unless it is inside a part, as a board's
