@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 // @ts-expect-error -- three ships no types
 import * as THREE from "three";
 import { buildAvatar, eyeRoom, HEAD } from "../../../public/world/avatar.js";
+import { charlotteColiseum } from "../../../public/world/charlotte.js";
 import { collegeHall } from "../../../public/world/college-hall.js";
 import { outside } from "../../../public/world/collide.js";
 import { gardenArena } from "../../../public/world/garden.js";
@@ -36,18 +37,39 @@ describe("concert editions", () => {
     expect(moment.seconds).toBe(0);
   });
 
-  it("adds the Red Rocks scenery only to the selected featured show", () => {
-    const day = "2026-11-09", show = getDailyShow(day), sets = { set2Start: null, encoreStart: null };
-    expect(show).toMatchObject({ date: "1979-08-12", venue: "Red Rocks Amphitheatre" });
+  it.each([
+    ["2026-11-09", "1979-08-12", "Red Rocks Amphitheatre", "red-rocks-v1", "red-rocks"],
+    ["2026-12-04", "1995-03-22", "Charlotte Coliseum", "charlotte-coliseum-v1", "charlotte-coliseum"],
+  ])("adds scenery only to the selected featured show on %s", (day, date, venue, sceneId, meshName) => {
+    const show = getDailyShow(day), sets = { set2Start: null, encoreStart: null };
+    expect(show).toMatchObject({ date, venue });
     const data = worldData(day, show, null, [], sets);
-    expect(data.scene).toBe("red-rocks-v1");
+    expect(data.scene).toBe(sceneId);
     expect(worldData("2026-11-10", show, null, [], sets).scene).toBeUndefined();
     expect(worldData(day, getDailyShow("2026-11-10"), null, [], sets).scene).toBeUndefined();
     expect(concertEdition(day, show.date)).toBeUndefined();
 
     const scene = new THREE.Scene();
     buildIsland(scene, 52, true, [], undefined, null, null, worldScene(data.scene));
-    expect(scene.children.filter((part: { name: string }) => part.name === "red-rocks")).toHaveLength(1);
+    expect(scene.children.filter((part: { name: string }) => part.name === meshName)).toHaveLength(1);
+  });
+
+  it("grounds Charlotte's concourse beyond the walk and keeps it in one camera column and one batch", () => {
+    const arena = charlotteColiseum();
+    arena.updateMatrixWorld(true);
+    expect(arena.children).toHaveLength(1);
+    const building = arena.children[0], points = building.geometry.attributes.position;
+    expect(building.material.vertexColors).toBe(true);
+    expect(arena.userData.cameraColumns).toHaveLength(1);
+    const { top, poly } = arena.userData.cameraColumns[0] as Column;
+    expect(outside(poly!, 0, 0)).toBeGreaterThan(BOUND + 1);
+    const point = new THREE.Vector3();
+    for (let i = 0; i < points.count; i++) {
+      const { x, y, z } = point.fromBufferAttribute(points, i).applyMatrix4(building.matrixWorld);
+      expect(outside(poly!, x, z)).toBeLessThan(0.001);
+      expect(y).toBeLessThanOrEqual(top + 0.001);
+      if (y < 0) expect(y).toBeLessThan(height(x, z));
+    }
   });
 
   it("frames the stage with two grounded outcrops outside the walk in one batch", () => {
