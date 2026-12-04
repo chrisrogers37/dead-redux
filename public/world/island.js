@@ -2,6 +2,7 @@
 import * as THREE from "three";
 import { gardenArena } from "./garden.js";
 import { collegeHall } from "./college-hall.js";
+import { redRocks } from "./red-rocks.js";
 import { stadiumStands } from "./stands.js";
 import { buildFlora } from "./flora.js";
 import { CAVES, G, height, SHELF_Y, STAGE } from "./ground.js";
@@ -515,7 +516,7 @@ const other = new THREE.Color(), tone = new THREE.Color();
 export function landColour(x, y, z, ny, out, recipe = null) {
   out.setHex(recipe?.low ?? 0x55663f).lerp(other.setHex(recipe?.high ?? 0x6d7748), field(x, z, 1));
   out.lerp(other.setHex(recipe?.summit ?? 0x8a8148), 0.75 * ease(14, 30, y) * field(x, z, 2.3));
-  if (recipe) out.lerp(other.setHex(recipe.accent), recipe.pattern(x, z));
+  if (recipe?.pattern) out.lerp(other.setHex(recipe.accent), recipe.pattern(x, z));
   out.lerp(other.setHex(0x8e8a82).lerp(tone.setHex(0x6f6a63), field(z, x, 3.1)), 1 - ease(STONE_FROM, TURF_TO, ny));
   out.lerp(other.setHex(0xa39672).lerp(tone.setHex(0x6b6350), 1 - ease(0.2, 1.6, y)), ease(SHORE - 3, SHORE + 1.5, Math.hypot(x, z)));
   let cave = Infinity;
@@ -555,6 +556,7 @@ export function buildIsland(scene, grid, phone, loop = [], trunks = () => false,
   if (recipe?.stands) scene.add(stadiumStands());
   if (recipe?.hall) scene.add(collegeHall());
   if (recipe?.arena) scene.add(gardenArena());
+  if (recipe?.rocks) scene.add(redRocks());
   const sea = buildSea(scene, uPool);
 
   /* What grows and lies on the land (flora.js): as many tufts and stones as the tier's ground is fine, thickest on a desktop's (a
