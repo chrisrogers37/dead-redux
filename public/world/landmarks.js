@@ -107,6 +107,8 @@ export const DIAMOND_SUNK = 3.9;
 export const PEG_SUNK = 3;
 /* The pier remains buried on its downhill side after the cap clears the hill. */
 export const PIER_SUNK = 2.05;
+/* The lotus footing reaches below the downhill side after its bevel clears the slope. */
+export const LOTUS_SUNK = 2.8;
 /* The compact cabin's foundations reach under the lower side after the porch clears the hill. */
 export const CABIN_SCALE = 0.9, CABIN_SUNK = 7.1;
 export const SIGN_YELLOW = 0xd4a056, SIGN_DARK = 0x3a2a1e, PLAQUE = 0xe0d9c4, POST = 0x7a5230, HANDRAIL = 0xa98a5c, PLANK_TONES = [DARK_TIMBER, 0x5a4128, 0x3d2b1a];
@@ -1536,8 +1538,12 @@ export function makeBuilders(phone) {
   const LOTUS = { rim: 2.27, water: 2.17, petal: { out: 0.735, at: 1.97, long: 0.47, wide: 0.32, lean: 0.54 }, between: { out: 0.66, at: 1.95, long: 0.4, wide: 0.28, lean: 0.4 } };
   function miracleBowl(g) {
     const round = phone ? 8 : 12, { rim, petal } = LOTUS;
-    put(g, new THREE.CylinderGeometry(0.9, 0.98, 0.35 + SUNK, 8), stone, 0, (0.35 - SUNK) / 2, 0);
-    put(g, new THREE.CylinderGeometry(0.72, 0.78, 0.2 + KEYED, 8), tone(PALE_STONE, true), 0, 0.45 - KEYED / 2, 0);
+    const bevel = 0.16, cap = 0.35, radius = 0.98;
+    const foot = turned([[0, -LOTUS_SUNK], [radius, -LOTUS_SUNK], [radius, bevel], [0.9, cap], [0, cap]], 8);
+    put(g, paint(foot, (_x, y) => y > bevel ? CREAM : STONE), painted, 0, 0, 0);
+    g.userData.rim = [[around(8, radius), bevel]];
+    // The step's bottom is wholly inside the cap.
+    put(g, turned([[0.78, cap - KEYED], [0.72, 0.55], [0, 0.55]], 8), tone(PALE_STONE, true), 0, 0, 0);
     put(g, lathe([[0.5, 0.54], [0.5, 0.62], [0.36, 0.74], [0.3, 1.0], [0.3, 1.42], [0.36, 1.54], [0.4, 1.62]], 8), tone(GREY, true), 0, 0, 0);
     /* The bowl is one closed shape: its outside up to its rim, the rim's top, and its inside down to its floor. Its inside
        and its rim's top are the paler. */
