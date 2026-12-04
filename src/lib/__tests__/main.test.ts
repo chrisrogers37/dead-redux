@@ -930,6 +930,7 @@ describe("main.js's frames", () => {
       const received = fake.world.recipe as ReturnType<typeof worldScene>;
       expect(received?.low).toBe(recipe?.low);
       expect(received?.pattern?.(2, 4)).toBe(recipe?.pattern?.(2, 4));
+      expect(received?.rocks).toEqual(recipe?.rocks);
       expect(fake.world.treesAsked[0].groves).toBe(received?.groves);
     },
   );

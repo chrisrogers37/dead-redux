@@ -57,7 +57,13 @@ describe("concert editions", () => {
     expect(rock.material.vertexColors).toBe(true);
     expect(rock.geometry.groups).toHaveLength(0);
     expect(rock.geometry.index.count / 3).toBeLessThan(250);
-    for (const { poly } of columns) expect(outside(poly!, 0, 0)).toBeGreaterThan(BOUND + 4);
+    for (const { x, z, poly, top } of columns) {
+      expect(outside(poly!, 0, 0)).toBeGreaterThan(BOUND + 4);
+      const bottom = new THREE.Raycaster(new THREE.Vector3(x, -50, z), new THREE.Vector3(0, 1, 0)).intersectObject(rock)[0];
+      expect(bottom?.point.y).toBeLessThan(-1);
+      const crown = new THREE.Raycaster(new THREE.Vector3(x, top + 1, z), new THREE.Vector3(0, -1, 0)).intersectObject(rock)[0];
+      expect(crown?.point.y).toBeGreaterThan(0);
+    }
     for (let i = 0; i < points.count; i++) {
       const x = points.getX(i), y = points.getY(i), z = points.getZ(i);
       expect(columns.some((column) => y <= column.top + 0.001 && outside(column.poly!, x, z) < 0.001)).toBe(true);

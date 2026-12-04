@@ -116,6 +116,8 @@ const PAGES = [
     shots: ["home-1", "home-2"],
     steps: playerSteps("", undefined, RIDE_PAGES.home.steps),
   },
+  // The 1979 Red Rocks edition, from the hill where the two outcrops frame the stage.
+  { path: "/2026-11-09?pose=5,-4.35,-0.855,-0.12", devices: ["desktop", "phone"], ready: "#world[data-world='ready']", shots: ["1979-08-12-red-rocks"] },
   // A fixed day whose show never changes, so every run plays the same tracks.
   {
     path: "/2026-10-20",
@@ -587,8 +589,6 @@ const PAGES = [
       },
     ],
   },
-  // The 1979 Red Rocks edition, from the hill where the two outcrops frame the stage.
-  { path: "/2026-11-09?pose=5,-4.35,-0.855,-0.12", devices: ["desktop", "phone"], ready: "#world[data-world='ready']", shots: ["1979-08-12-red-rocks"] },
 ];
 
 // The test poses (ground.js) open each sweep, so their calls can be read beside the full-size shots taken from them.
