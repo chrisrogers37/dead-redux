@@ -6,7 +6,7 @@ import { CLEAR, hull, outside, standClear } from "../../../public/world/collide.
 import { FIRST_EYE, height } from "../../../public/world/ground.js";
 import { makeBuilders, mergeLandmarks, mergeStill, mesh, songKey, STONE_KINDS, stoneKind, titleHash } from "../../../public/world/landmarks.js";
 // The builders' own depths and tones, which the newest five's tests read and do not state again.
-import { BAND_SUNK, BOW_TONES, BRASS, COPPER, CREAM, DARK_TIMBER, GREY, HANDRAIL, IRON, KITE_TONES, PALE_STONE, PIER_NICHE, PIER_PLINTH, PLANK_TONES, PLAQUE, POST, SIGN_DARK, SIGN_YELLOW, STONE, STRING, SUNK as COMMON_SUNK, TIMBER, TRESTLE_SUNK } from "../../../public/world/landmarks.js";
+import { BAND_SUNK, BOW_TONES, BRASS, COPPER, CREAM, DARK_TIMBER, GREY, HANDRAIL, IRON, KITE_TONES, PALE_STONE, PIER_NICHE, PIER_PLINTH, PIER_SUNK, PLANK_TONES, PLAQUE, POST, SIGN_DARK, SIGN_YELLOW, STONE, STRING, SUNK as COMMON_SUNK, TIMBER, TRESTLE_SUNK } from "../../../public/world/landmarks.js";
 // And the lighthouse's, the eyes', the lotus bowl's, the banner's and the terrapin's; and the box of rain's, the dew's leaf's, the
 // fingerpost's and the pool's.
 import { CABIN_SCALE, CABIN_SUNK, DEW_SUNK, DIAMOND_SUNK, HITCH_SUNK, PEG_SUNK, WHEEL_SUNK } from "../../../public/world/landmarks.js";
@@ -2561,7 +2561,7 @@ describe("the road sign, the trestle, the kite, the lantern pier and the bandsta
   // The five, by a title of each, and how far under its own ground each one's feet go.
   const SIGN = "Truckin'", ROAD = "Goin' Down The Road Feeling Bad", KITE = "Playin' In The Band", PIER = "Not Fade Away", BAND = "Uncle John's Band";
   const FIVE = [SIGN, ROAD, KITE, PIER, BAND];
-  const SUNK: Record<string, number> = { [SIGN]: COMMON_SUNK, [ROAD]: TRESTLE_SUNK, [KITE]: COMMON_SUNK, [PIER]: COMMON_SUNK, [BAND]: BAND_SUNK };
+  const SUNK: Record<string, number> = { [SIGN]: COMMON_SUNK, [ROAD]: TRESTLE_SUNK, [KITE]: COMMON_SUNK, [PIER]: PIER_SUNK, [BAND]: BAND_SUNK };
   // The plain shapes they replace, as main built them on each tier, each part [geometry, x, y, z, its turn about z]. A phone's
   // bandstand had no posts.
   const PLAIN: Record<string, (phone: boolean) => [unknown, number, number, number, number?][]> = {
@@ -2674,7 +2674,7 @@ describe("the road sign, the trestle, the kite, the lantern pier and the bandsta
     const FALLS: Record<string, number> = { [ROAD]: 6.95, [BAND]: 8.42 }, HAND = 0.6;
     // What stands in the ground, of each, and how many: the sign's post; the trestle's posts, two to a bent; the kite's post;
     // the pier's plinth; and the bandstand's four piers and its two steps.
-    const FOOTED: Record<string, [number[], number, number]> = { [SIGN]: [[TIMBER], 1, 1], [ROAD]: [[POST], 10, 6], [KITE]: [[TIMBER], 1, 1], [PIER]: [[PIER_PLINTH], 1, 1], [BAND]: [[CREAM, PALE_STONE], 6, 6] };
+    const FOOTED: Record<string, [number[], number, number]> = { [SIGN]: [[TIMBER], 1, 1], [ROAD]: [[POST], 10, 6], [KITE]: [[TIMBER], 1, 1], [PIER]: [[PIER_PLINTH, CREAM], 1, 1], [BAND]: [[CREAM, PALE_STONE], 6, 6] };
     tiers((b, title, phone, where) => {
       const [tones, desktop, phones] = FOOTED[title], grounded = b.pieces.filter((piece) => piece.low < 0), feet = of(b, ...tones).filter((piece) => piece.low < 0);
       expect(feet, where).toHaveLength(phone ? phones : desktop);
@@ -2685,10 +2685,10 @@ describe("the road sign, the trestle, the kite, the lantern pier and the bandsta
       if (title !== ROAD) expect(grounded, where).toHaveLength(feet.length);
       // And that depth is enough anywhere on the path, under every corner of a foot, four corners of them or more, and no deeper
       // than the slope asks (shallowestFoot). A trestle's post's foot is cut aslant: its corners are within 3 cm of its depth.
-      const drawn = title === BAND ? DRAWN[`${phone}`] : undefined;
+      const drawn = title === BAND || title === PIER ? DRAWN[`${phone}`] : undefined;
       const corners = feet.flatMap((piece) => piece.corners), { covers } = shallowestFoot(along(title, phone), b.position, corners, SUNK[title], where, 4, 0.03, drawn);
-      // The sign, the kite and the pier go to the depth every slim landmark goes to, which is more than these three ask and
-      // is not theirs to set. The two that are broad are sunk by a measure, which their builders' comments give: stood at every
+      // The sign and kite go to the common depth. The fitted pier has a separate sweep on all three terrain grids.
+      // The two broad landmarks are sunk by a measure their builders' comments give: stood at every
       // quarter metre of the path, the lowest the ground lies under a corner of a foot, under the landmark's own ground. That
       // sweep of the whole path, 2,280 stands of each, gave 6.952 m and 8.419 m. It is held here by a shorter one that gives
       // the same: at every quarter metre within 2 m of the eight places where the sweep above, at every second metre, found a
@@ -2702,14 +2702,24 @@ describe("the road sign, the trestle, the kite, the lantern pier and the bandsta
     });
   });
 
+  it("keeps the lantern pier grounded below its raised plinth on every terrain grid", { timeout: 30000 }, () => {
+    for (const [grid, phone] of [[52, true], [64, false], [80, false]] as const) {
+      const b = built(PIER, phone), drawn = surfaceOf(grid);
+      const [base] = of(b, PIER_PLINTH, CREAM).filter((piece) => piece.low < 0);
+      const stands: Stand[] = [];
+      for (let d = 0; d < path.curveLength; d += 0.25) stands.push(standAt(d / path.curveLength, b.outline, b.rim, phone, drawn));
+      shallowestFoot(stands, b.position, base.corners, PIER_SUNK, `Not Fade Away on a ${grid}-cell grid`, 4, 0, drawn);
+    }
+  });
+
   it("build the same on every visit, corner for corner and colour for colour", () => {
     buildsTheSame(batch);
   });
 
   it("cost what they are said to: at most 2,000 triangles each on a desktop and 1,300 on a phone, a phone's fewer than a desktop's, and under 3,300 and 2,100 between them", () => {
     // Each one's triangles on a desktop and on a phone, the pier's with its ball's 80. The trestle's handrails are 264 of its
-    // on a desktop and 216 on a phone: with them the five cost 3,260 and 2,088 between them.
-    const COST: Record<string, [number, number]> = { [SIGN]: [192, 144], [ROAD]: [1072, 656], [KITE]: [212, 156], [PIER]: [468, 428], [BAND]: [1316, 704] };
+    // on a desktop and 216 on a phone: with them the five cost 3,268 and 2,096 between them.
+    const COST: Record<string, [number, number]> = { [SIGN]: [192, 144], [ROAD]: [1072, 656], [KITE]: [212, 156], [PIER]: [476, 436], [BAND]: [1316, 704] };
     for (const title of FIVE) {
       const [desktop, phone] = COST[title];
       expect([triangles(built(title).parts), triangles(built(title, true).parts)], title).toEqual([desktop, phone]);
@@ -3246,14 +3256,17 @@ describe("the road sign, the trestle, the kite, the lantern pier and the bandsta
   it("builds the pier in courses under its lantern: a plinth, six courses of two blocks drawn in as they rise, a niche in its near face, a cornice and a cap, and an iron cage round main's ball with no bar before its middle", () => {
     for (const phone of [false, true]) {
       const pier = built(PIER, phone), { position } = pier, where = phone ? "on a phone" : "on a desktop";
-      const [plinth] = of(pier, PIER_PLINTH), stones = of(pier, STONE, GREY, PALE_STONE), iron = of(pier, IRON);
+      const [plinth] = of(pier, PIER_PLINTH, CREAM), stones = of(pier, STONE, GREY, PALE_STONE), iron = of(pier, IRON);
       // The niche's block is the one piece with the niche's dark tone on it: on its near face, and nowhere else.
       const niches = pier.pieces.filter((piece) => piece.corners.some((i) => isTone(pier.color, i, PIER_NICHE)));
       expect(niches, where).toHaveLength(1);
       const [niche] = niches, dark = niche.corners.filter((i) => isTone(pier.color, i, PIER_NICHE));
-      // The plinth goes into the ground to the common depth and is nearly as broad as the plain block, 1.6 m by 1.2 m.
+      // The plinth goes into the ground to the measured depth and is nearly as broad as the plain block, 1.6 m by 1.2 m.
       expect([plinth.low, plinth.high], where).toEqual([expect.closeTo(-SUNK[PIER], 5), expect.closeTo(0.55, 5)]);
       expect(wide(plinth) > 1.5 && deep(plinth) > 1.1, where).toBe(true);
+      const bevel = plinth.corners.filter((i) => isTone(pier.color, i, CREAM));
+      expect(bevel.length, where).toBeGreaterThan(0);
+      expect(Math.min(...bevel.map((i) => position.getY(i))), where).toBeCloseTo(0.31, 5);
       // The courses: six, each 0.55 m, from the plinth's top to 3.85 m. Each is of two blocks that lap at their joint, so no
       // sky shows through it, and the joint steps from one side of the middle to the other, course by course; a niche's
       // course is two jambs, 0.6 m apart. Each course is a little less broad than the one under it. A block that laps
@@ -4735,8 +4748,6 @@ describe("every landmark, at every stand a map gives it and at every song's plac
     // Kept: a rim would sink the plinth, and its rough corners are placed by where they lie in it, so every star's would change.
     // A phone's coarse ground covers its top at the steepest of any song's places only.
     "Dark Star": { "a map's": [[0, 0], [0, 0]], "any song's": [[1.4, 0.07], [2.8, 0.12]] },
-    // Fixed by the follow-up PR: the pier's plinth.
-    "Not Fade Away": { "a map's": [[31.2, 0.29], [45.6, 0.48]], "any song's": [[33.6, 0.33], [40.7, 0.49]] },
     // Fixed by the follow-up PR: the bowl's footing; at any song's places its pale stone and the grey too. The lotus is clear.
     "I Need A Miracle": { "a map's": [[6, 0.16], [21.5, 0.16]], "any song's": [[31.6, 0.83], [42.9, 0.89]] },
   };
