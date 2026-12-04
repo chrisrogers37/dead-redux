@@ -9,7 +9,7 @@ import { makeBuilders, mergeLandmarks, mergeStill, mesh, songKey, STONE_KINDS, s
 import { BAND_SUNK, BOW_TONES, BRASS, COPPER, CREAM, DARK_TIMBER, GREY, HANDRAIL, IRON, KITE_TONES, PALE_STONE, PIER_NICHE, PIER_PLINTH, PLANK_TONES, PLAQUE, POST, SIGN_DARK, SIGN_YELLOW, STONE, STRING, SUNK as COMMON_SUNK, TIMBER, TRESTLE_SUNK } from "../../../public/world/landmarks.js";
 // And the lighthouse's, the eyes', the lotus bowl's, the banner's and the terrapin's; and the box of rain's, the dew's leaf's, the
 // fingerpost's and the pool's.
-import { CABIN_SCALE, CABIN_SUNK, DEW_SUNK, DIAMOND_SUNK, HITCH_SUNK, WHEEL_SUNK } from "../../../public/world/landmarks.js";
+import { CABIN_SCALE, CABIN_SUNK, DEW_SUNK, DIAMOND_SUNK, HITCH_SUNK, PEG_SUNK, WHEEL_SUNK } from "../../../public/world/landmarks.js";
 import { CLOUD, CLOUD_OVER, CLOUD_UNDER, DEW_DEEP, DEW_FOOT, DEW_TIP, FINGER_BOARD, FINGER_BORDER, LEAF_FACE, LEAF_RIB, LEAF_RIM, LEAF_UNDER, LEAF_VEIN, POOL_SUNK, POOL_WATER, RAIN, RAIN_PLANKS, RAIN_SUNK, RAIN_WATER, RIPPLE } from "../../../public/world/landmarks.js";
 import { BANNER_FOLD, BANNER_RED, BEGONIA, BEGONIA_LEAF, BELLY, BOWL_PALE, CLAW, DEEP_RED, HEART, HIDE, IRIS, LIGHT_SUNK, LOTUS_PALE, PAD, PUPIL, SCARLET, SCUTES, SEAM, SNOW, TERRAPIN_SUNK, TRIM, WATER } from "../../../public/world/landmarks.js";
 import { surfaceOf } from "../../../public/world/island.js";
@@ -491,7 +491,7 @@ describe("the landmarks built of many parts", () => {
   });
 
   it("stand on the ground and on down under it, so none hangs over a slope's lower side, and keep near the size of the shapes they replace", () => {
-    const footingDepths: Record<string, number> = { "C C Rider": HITCH_SUNK, "Dupree's Diamond Blues": DIAMOND_SUNK, "Tennessee Jed": CABIN_SUNK };
+    const footingDepths: Record<string, number> = { Tuning: PEG_SUNK, "C C Rider": HITCH_SUNK, "Dupree's Diamond Blues": DIAMOND_SUNK, "Tennessee Jed": CABIN_SUNK };
     for (const phone of [false, true]) {
       for (const title of RICH) {
         const { g, parts } = landmark(title, phone), box = bounds(g), size = box.getSize(new THREE.Vector3());
@@ -560,6 +560,19 @@ describe("the landmarks built of many parts", () => {
       }
       expect(crown.size).toBeGreaterThan(1);
       expect(pavilion.size).toBeGreaterThan(1);
+    }
+  });
+
+  it("keeps the raised tuning peg's footing buried on every terrain grid", { timeout: 30000 }, () => {
+    for (const [grid, phone] of [[52, true], [64, false], [80, false]] as const) {
+      const drawn = surfaceOf(grid);
+      const { g, moving, parts } = landmark("Tuning", phone);
+      const own = outline(g, moving), rim = g.userData.rim as Rim;
+      const footing = parts.find((part) => part.material.emissive.getHex() === 0) as Part;
+      const { position } = footing.geometry.attributes;
+      const stands = Array.from({ length: Math.ceil(path.curveLength / 0.25) + 1 }, (_, i) =>
+        standAt(Math.min((i * 0.25) / path.curveLength, 1), own, rim, phone, drawn));
+      shallowestFoot(stands, position, piecesOf(position).flatMap(({ corners }) => corners), PEG_SUNK, `Tuning on a ${grid}-cell grid`, 8, 0, drawn);
     }
   });
 
@@ -700,13 +713,12 @@ describe("the landmarks built of many parts", () => {
   });
 
   it("keeps the tuning peg's key a flattened oval, glowing, and a phone's rail without its rope", () => {
-    const key = landmark("Tuning").parts.find((c) => c.material.emissive.getHex() !== 0) as Part & { position: { y: number } };
-    const box = new THREE.Box3().setFromBufferAttribute(key.geometry.attributes.position), size = box.getSize(new THREE.Vector3());
+    const key = landmark("Tuning").parts.find((c) => c.material.emissive.getHex() !== 0) as Part;
+    const box = bounds(key), size = box.getSize(new THREE.Vector3());
     expect(size.z).toBeLessThan(0.5 * size.x);
     expect(size.y).toBeLessThan(0.9 * size.x);
-    // Its top stands no higher than main's ball did, 8 m up: on a phone the title plate hangs just over that in the opening view.
-    expect(key.position.y + box.max.y).toBeLessThanOrEqual(8);
-    expect(key.position.y + box.max.y).toBeGreaterThan(7.8);
+    // The 5% scale reduction brings the top from just under 8 m to just under 7.6 m above its footing origin.
+    expect(box.max.y).toBeCloseTo(7.585, 2);
     const rope = (phone: boolean) => {
       const { position, color } = landmark("C C Rider", phone).parts[0].geometry.attributes, string = new THREE.Color(0xcfc8b4);
       let n = 0;
@@ -4720,8 +4732,6 @@ describe("every landmark, at every stand a map gives it and at every song's plac
   // Every other that stands level, with a rim or not, has nothing more than a centimetre under the ground (SHOWS).
   type Held = Record<"a map's" | "any song's", [[number, number], [number, number]]>;
   const HELD: Record<string, Held> = {
-    // Fixed by the follow-up PR: its footing's top, on its upper side.
-    Tuning: { "a map's": [[23.7, 1.01], [29.8, 1.02]], "any song's": [[24.1, 1.02], [30.9, 1.05]] },
     // Kept: a rim would sink the plinth, and its rough corners are placed by where they lie in it, so every star's would change.
     // A phone's coarse ground covers its top at the steepest of any song's places only.
     "Dark Star": { "a map's": [[0, 0], [0, 0]], "any song's": [[1.4, 0.07], [2.8, 0.12]] },

@@ -103,6 +103,8 @@ export const WHEEL_SUNK = 3.65, DEW_SUNK = 2.4;
 export const HITCH_SUNK = 3.45;
 /* The diamond's footing reaches below the 3.67 m fall measured from its lifted rim along the path. */
 export const DIAMOND_SUNK = 3.9;
+/* The tuning peg stands above its uphill shoulder, with the footing still buried on the downhill side. */
+export const PEG_SUNK = 3;
 /* The compact cabin's foundations reach under the lower side after the porch clears the hill. */
 export const CABIN_SCALE = 0.9, CABIN_SUNK = 7.1;
 export const SIGN_YELLOW = 0xd4a056, SIGN_DARK = 0x3a2a1e, PLAQUE = 0xe0d9c4, POST = 0x7a5230, HANDRAIL = 0xa98a5c, PLANK_TONES = [DARK_TIMBER, 0x5a4128, 0x3d2b1a];
@@ -293,16 +295,24 @@ export function makeBuilders(phone) {
 
   /* Tuning: a guitar's tuning peg, taller than a bear. A turned post on a stone footing, brass collars, the string wound round it,
      and its key, a flattened oval, amber and glowing. */
-  function tuningPeg(g) {
-    put(g, new THREE.CylinderGeometry(1.1, 1.3, 0.4 + SUNK, 8), stone, 0, 0.2 - SUNK / 2, 0);
-    put(g, new THREE.CylinderGeometry(0.8, 1.0, 0.35, 8), stone, 0, 0.575, 0);
+  function tuningPeg(landmark) {
+    const g = new THREE.Group();
+    // A slightly smaller peg leaves room for the walking camera to turn beside the raised footing.
+    const scale = 0.95, sunk = PEG_SUNK / scale, footTop = 0.4, footRadius = 0.84, capHeight = 0.34;
+    landmark.userData.rim = [[around(8, footRadius * scale), footTop * scale]];
+    const baseTop = footTop - capHeight;
+    // The dark, flared skirt meets the ground while the cap reads as a separate course of stone.
+    put(g, new THREE.CylinderGeometry(footRadius, 1.3, baseTop + sunk, 8, 1, true), tone(MOSS, true), 0, (baseTop - sunk) / 2, 0);
+    put(g, new THREE.CylinderGeometry(footRadius, footRadius, capHeight, 8), tone(BOWL_PALE, true), 0, footTop - capHeight / 2, 0);
+    put(g, new THREE.CylinderGeometry(0.62, 0.76, 0.35, 8), stone, 0, 0.575, 0);
     const post = [[0.42, 0], [0.42, 0.4], [0.3, 0.65], [0.26, 2], [0.34, 2.25], [0.34, 2.6], [0.24, 2.85], [0.22, 4.1], [0.36, 4.35], [0.36, 4.6], [0.2, 4.8]];
     put(g, lathe(post, phone ? 8 : 12), tone(TIMBER), 0, 0.75, 0);
     for (const y of [3.2, 5.2]) put(g, new THREE.TorusGeometry(0.36, 0.07, 5, 12), tone(BRASS), 0, y, 0, Math.PI / 2);
     for (let k = 0; k < (phone ? 3 : 6); k++) put(g, new THREE.TorusGeometry(0.29, 0.035, 4, 10), tone(STRING), 0, 3.75 + 0.11 * k, 0, Math.PI / 2 + 0.06);
     put(g, new THREE.CylinderGeometry(0.14, 0.2, 0.7, 8), tone(BRASS), 0, 5.85, 0);
-    /* The key's top is 8 m up, as the ball's was: a phone's title plate stands just over it in the opening view. */
     g.add(mesh(new THREE.SphereGeometry(1.2, 14, 10).scale(1, 0.82, 0.42), amber, 0, 7.0, 0));
+    g.scale.setScalar(scale);
+    stand(landmark, g, 0, 0, 0);
   }
 
   /* A round bale of straw lying along x in its own frame: the coil showing at each end, and two bands of twine. */
