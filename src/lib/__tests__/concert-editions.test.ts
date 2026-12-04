@@ -15,16 +15,24 @@ import { worldScene } from "../../../public/world/scenes.js";
 import { placeTrees, TARGET } from "../../../public/world/trees.js";
 import { getDailyShow } from "../daily-show";
 import { CONCERT_EDITIONS, concertEdition } from "../concert-editions";
+import { venueScene } from "../venue-scenes";
 import { worldData } from "../../components/world/data";
 
 type Column = { x: number; z: number; r: number; top: number; poly?: number[][] };
+const editionScenes = CONCERT_EDITIONS.map(({ featuredDate }) => venueScene(getDailyShow(featuredDate)));
 
 describe("concert editions", () => {
   it("keeps three distinct editions in concert order", () => {
     expect(CONCERT_EDITIONS.map(({ showDate }) => showDate)).toEqual(["1969-04-17", "1986-07-04", "1991-09-10"]);
-    expect(new Set(CONCERT_EDITIONS.map(({ scene }) => scene)).size).toBe(3);
+    expect(editionScenes).toEqual(["quadrangle-v1", "summer-stadium-v1", "arena-arrival-v1"]);
     expect(worldScene("constructor")).toBeUndefined();
     expect(worldScene("arena-arrival-v2")).toBeUndefined();
+  });
+
+  it("keeps each listening guide with its featured recording when the venue has other shows", () => {
+    expect(concertEdition("2026-11-23", "1991-09-12")).toBeUndefined();
+    expect(concertEdition("2026-11-30", "1991-09-10")).toBeUndefined();
+    expect(concertEdition("2026-11-30", "1991-09-12")).toBeUndefined();
   });
 
   it.each(CONCERT_EDITIONS)("matches the schedule, recording and track for $showDate", (edition) => {
@@ -40,13 +48,11 @@ describe("concert editions", () => {
   it.each([
     ["2026-11-09", "1979-08-12", "Red Rocks Amphitheatre", "red-rocks-v1", "red-rocks"],
     ["2026-12-04", "1995-03-22", "Charlotte Coliseum", "charlotte-coliseum-v1", "charlotte-coliseum"],
-  ])("adds scenery only to the selected featured show on %s", (day, date, venue, sceneId, meshName) => {
+  ])("builds the venue scenery for the featured show on %s", (day, date, venue, sceneId, meshName) => {
     const show = getDailyShow(day), sets = { set2Start: null, encoreStart: null };
     expect(show).toMatchObject({ date, venue });
     const data = worldData(day, show, null, [], sets);
     expect(data.scene).toBe(sceneId);
-    expect(worldData("2026-11-10", show, null, [], sets).scene).toBeUndefined();
-    expect(worldData(day, getDailyShow("2026-11-10"), null, [], sets).scene).toBeUndefined();
     expect(concertEdition(day, show.date)).toBeUndefined();
 
     const scene = new THREE.Scene();
@@ -101,7 +107,7 @@ describe("concert editions", () => {
   });
 
   it.each([52, 80])("draws distinct ground colours and gives each venue its own scenery on a %i grid", (grid) => {
-    const scenes = [undefined, ...CONCERT_EDITIONS.map(({ scene }) => worldScene(scene))].map((recipe) => {
+    const scenes = [undefined, ...editionScenes.map(worldScene)].map((recipe) => {
       const scene = new THREE.Scene();
       buildIsland(scene, grid, grid === 52, [], undefined, null, null, recipe);
       return scene;
@@ -112,10 +118,10 @@ describe("concert editions", () => {
       a.reduce((total, value, i) => total + Math.abs(value - b[i]), 0) / a.length;
     for (const [i, scene] of editions.entries()) {
       const edition = scene.children[0].geometry;
-      const stadium = CONCERT_EDITIONS[i].scene === "summer-stadium-v1";
+      const stadium = editionScenes[i] === "summer-stadium-v1";
       const stands = scene.getObjectByName("stadium-stands");
       expect(Boolean(stands)).toBe(stadium);
-      const campus = CONCERT_EDITIONS[i].scene === "quadrangle-v1";
+      const campus = editionScenes[i] === "quadrangle-v1";
       const hall = scene.getObjectByName("college-hall");
       expect(Boolean(hall)).toBe(campus);
       if (campus) {
@@ -123,7 +129,7 @@ describe("concert editions", () => {
         expect(hall.children[0].isMesh).toBe(true);
         expect(hall.children[0].geometry.groups).toHaveLength(0);
       }
-      const garden = CONCERT_EDITIONS[i].scene === "arena-arrival-v1";
+      const garden = editionScenes[i] === "arena-arrival-v1";
       const arena = scene.getObjectByName("garden-arena");
       expect(Boolean(arena)).toBe(garden);
       if (garden) {
@@ -261,7 +267,7 @@ describe("concert editions", () => {
   it.each(Object.values(TARGET))("changes the grove mix of %i trees while keeping their spatial envelopes", (count) => {
     const shapes = ({ spots }: ReturnType<typeof placeTrees>) => spots.map(({ x, y, z, base, top, reach }) => ({ x, y, z, base, top, reach }));
     const neutral = placeTrees({ count });
-    const pines = CONCERT_EDITIONS.map(({ scene }) => {
+    const pines = editionScenes.map((scene) => {
       const trees = placeTrees({ count, groves: worldScene(scene)?.groves });
       expect(trees.spots).toHaveLength(count);
       expect(shapes(trees)).toEqual(shapes(neutral));

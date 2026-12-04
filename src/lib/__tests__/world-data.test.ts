@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { worldData } from "../../components/world/data";
-import { CONCERT_EDITIONS } from "../concert-editions";
+import { getDailyShow } from "../daily-show";
 import type { DerivedSets, ShowSummary, Source } from "../types";
 
 // The best source's archive identifier, its id and its uuid are three different values, so a field read in place of the identifier shows.
@@ -44,11 +44,31 @@ describe("worldData", () => {
     expect(worldData(FEATURED, show, source, [], NO_SETS).identifier).toBe(IDENTIFIER);
   });
 
-  it.each(CONCERT_EDITIONS)("includes $scene only for its exact featured and show dates", (edition) => {
-    const concert = { ...show, date: edition.showDate };
-    expect(worldData(edition.featuredDate, concert, null, [], NO_SETS).scene).toBe(edition.scene);
-    expect(worldData(edition.featuredDate, show, null, [], NO_SETS)).not.toHaveProperty("scene");
-    expect(worldData(FEATURED, concert, null, [], NO_SETS)).not.toHaveProperty("scene");
+  it.each([
+    ["2026-11-24", "1969-04-17", "quadrangle-v1"],
+    ["2026-10-20", "1986-07-04", "summer-stadium-v1"],
+    ["2028-01-31", "1993-06-13", "summer-stadium-v1"],
+    ["2026-11-23", "1991-09-10", "arena-arrival-v1"],
+    ["2026-11-30", "1991-09-12", "arena-arrival-v1"],
+    ["2026-12-07", "1987-09-18", "arena-arrival-v1"],
+    ["2026-11-09", "1979-08-12", "red-rocks-v1"],
+    ["2026-10-05", "1985-09-07", "red-rocks-v1"],
+    ["2026-12-04", "1995-03-22", "charlotte-coliseum-v1"],
+    ["2026-03-09", "1992-06-17", "charlotte-coliseum-v1"],
+  ])("selects scenery for the venue on %s", (day, date, scene) => {
+    const concert = getDailyShow(day);
+    expect(concert.date).toBe(date);
+    expect(worldData(day, concert, null, [], NO_SETS).scene).toBe(scene);
+    expect(worldData(FEATURED, concert, null, [], NO_SETS).scene).toBe(scene);
+  });
+
+  it("leaves the original Charlotte Coliseum and unrelated venues on the standard island", () => {
+    const day = "2027-01-14", concert = getDailyShow(day);
+    expect(concert).toMatchObject({ date: "1984-10-05", venue: "Charlotte Coliseum" });
+    expect(worldData(day, concert, null, [], NO_SETS)).not.toHaveProperty("scene");
+    expect(worldData(FEATURED, show, null, [], NO_SETS)).not.toHaveProperty("scene");
+    const sameName = { ...getDailyShow("2026-11-30"), location: "New York, TX, USA" };
+    expect(worldData(FEATURED, sameName, null, [], NO_SETS)).not.toHaveProperty("scene");
   });
 
   it("has no identifier, null, for a show with no recording", () => {

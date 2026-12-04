@@ -120,6 +120,8 @@ const PAGES = [
   { path: "/2026-11-09?pose=5,-4.35,-0.855,-0.12", devices: ["desktop", "phone"], ready: "#world[data-world='ready']", shots: ["1979-08-12-red-rocks"] },
   // Charlotte's diamond windows seen from the hill above the stage.
   { path: "/2026-12-04?pose=6,-11,-0.93,-0.12", devices: ["desktop", "phone"], ready: "#world[data-world='ready']", shots: ["1995-03-22-charlotte-coliseum"] },
+  // The same Garden scene on the 1991-09-12 show, whose setlist has no listening guide.
+  { path: "/2026-11-30?pose=5,-4.35,-0.67,-0.12", devices: ["desktop", "phone"], ready: "#world[data-world='ready']", shots: ["1991-09-12-garden-repeat"] },
   // A fixed day whose show never changes, so every run plays the same tracks.
   {
     path: "/2026-10-20",

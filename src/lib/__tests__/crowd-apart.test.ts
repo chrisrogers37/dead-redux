@@ -28,14 +28,13 @@ describe("the crowd's shader", () => {
     for (const [key, { by, i }] of Object.entries(least)) expect([key, i, by >= SEPARATE]).toEqual([key, i, true]);
   }, 120000);
 
-  it.each(CONCERT_EDITIONS)("stands the featured day's crowd apart on $scene across tiers and hours", (edition) => {
+  it.each([
+    ...CONCERT_EDITIONS.map(({ featuredDate, showDate }) => ({ featuredDate, showDate, set2Start: showDate === "1969-04-17" ? null : 7 })),
+    { featuredDate: "2026-11-30", showDate: "1991-09-12", set2Start: null },
+  ])("stands the featured day's crowd apart on $featuredDate across tiers and hours", ({ featuredDate, showDate, set2Start }) => {
     vi.stubGlobal("window", { devicePixelRatio: 1 });
     onTestFinished(() => { vi.unstubAllGlobals(); });
-    const { featuredDate, showDate } = edition;
-    // The Quadrangle is a single set. The stadium and arena maps both start set two at track index 7.
-    const set2Start = edition.scene === "quadrangle-v1" ? null : 7;
     const data = worldData(featuredDate, getDailyShow(featuredDate), null, [], { set2Start, encoreStart: null });
-    expect(data.scene).toBe(edition.scene);
     const recipe = worldScene(data.scene);
     expect(recipe).toBeDefined();
     const least: Record<string, Seen> = {};
