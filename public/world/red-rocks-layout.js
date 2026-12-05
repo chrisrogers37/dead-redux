@@ -66,7 +66,7 @@ export function confineRedRocks(point) {
 
 // Enter above the terraces, a few steps off the bears' path, with both formations framing the stage.
 export const RED_ROCKS_ENTRY = Object.freeze({
-  ...redRocksPoint(6, 84), heading: FACING + Math.atan2(6, 84), pitch: 0.05,
+  ...redRocksPoint(6, 84), heading: FACING + Math.atan2(6, 84), pitch: -0.20,
 });
 
 export const RED_ROCKS_LOOP = [
