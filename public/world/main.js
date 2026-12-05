@@ -314,7 +314,7 @@ function start(gl) {
   const walker = { x: trailhead.x, z: trailhead.z, heading: 0, pitch: 0 };
   const t0 = tangentAt(0); walker.heading = Math.atan2(-t0.x, -t0.z);
   if (garden) Object.assign(walker, garden.entry);
-  let third = true, cut = false;
+  let third = true, cut = Boolean(garden);
   /* The test hooks ?pose=stage, ?pose=slope, ?pose=path, ?pose=crowd and ?pose=among, on preview deployments only (the server marks
      <main data-test-hooks="1">): the walk starts with the visitor on the slope in front of the stage, higher up it, on the path where it
      shows the stage, or behind the crowd or among it (ground.js), with no descent. ?pose=sweep is the same walk from the trailhead, for the

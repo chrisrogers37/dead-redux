@@ -122,7 +122,7 @@ const PAGES = [
   // Charlotte's diamond windows seen from the hill above the stage.
   { path: "/2026-12-04?pose=6,-11,-0.93,-0.12", devices: ["desktop", "phone"], ready: "#world[data-world='ready']", shots: ["1995-03-22-charlotte-coliseum"] },
   // The Garden opens indoors on both concert dates and retains a static room without WebGL.
-  { path: "/2026-11-30?pose=garden-entry", devices: ["desktop", "phone", "desktop-reduced"], ready: "#world[data-world='ready']", shots: ["1991-09-12-garden-repeat"] },
+  { path: "/2026-11-30", devices: ["desktop", "phone", "desktop-reduced"], ready: "#world[data-world='ready']", shots: ["1991-09-12-garden-repeat"] },
   { path: "/2026-12-07?pose=garden-concourse", devices: ["desktop", "phone", "phone-landscape"], ready: "#world[data-world='ready']", shots: ["1987-09-18-garden-concourse"] },
   { path: "/2026-11-30", devices: ["desktop-nowebgl", "phone-nowebgl"], ready: "#world[data-world='fallback']", shots: ["1991-09-12-garden-still"] },
   { path: "/2026-11-30?pose=sweep", devices: ["desktop", "phone", "tv"], ready: "#world[data-world='ready']", shots: [], sweep: [0, 7], gardenSweep: true },
