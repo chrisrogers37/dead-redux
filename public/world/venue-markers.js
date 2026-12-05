@@ -28,7 +28,7 @@ function paint(ctx, title, index, { base, rim }) {
 }
 
 // The world uses these floor-level anchors for its setlist and cue. One attributed mesh draws the entire atlas.
-export function buildVenueMarkers(scene, path, landmarkU, tracks, { ground, fits, palette, name }) {
+export function buildVenueMarkers(scene, path, landmarkU, tracks, { ground, fits, palette, name, place }) {
   const landmarks = [];
   if (!tracks.length) return { landmarks, cue() {} };
   const canvas = document.createElement("canvas");
@@ -43,15 +43,16 @@ export function buildVenueMarkers(scene, path, landmarkU, tracks, { ground, fits
     const u = landmarkU[index], p = path.at(u), t = path.tangentAt(u);
     const rightX = -t.z, rightZ = t.x;
     const side = [4, -4, 2, -2].find((offset) => fits(p.x + offset * rightX, p.z + offset * rightZ, WIDTH / 2)) ?? 0;
-    const x = p.x + side * rightX, z = p.z + side * rightZ;
+    const near = { x: p.x + side * rightX, z: p.z + side * rightZ };
+    const { x, z, tangent } = place?.(near, WIDTH / 2, DEPTH / 2) ?? { ...near, tangent: t };
     const anchor = new THREE.Group();
     anchor.position.set(x, ground(x, z), z);
     anchor.userData.reach = WIDTH / 2;
     landmarks.push(anchor);
     paint(ctx, title, index, palette);
     for (const [across, along] of CORNERS) {
-      const px = x + across * rightX * WIDTH / 2 + along * t.x * DEPTH / 2;
-      const pz = z + across * rightZ * WIDTH / 2 + along * t.z * DEPTH / 2;
+      const px = x + -across * tangent.z * WIDTH / 2 + along * tangent.x * DEPTH / 2;
+      const pz = z + across * tangent.x * WIDTH / 2 + along * tangent.z * DEPTH / 2;
       positions.push(px, ground(px, pz) + 0.13, pz);
       uvs.push(((index % COLUMNS) + (across > 0 ? 1 : 0)) / COLUMNS,
         1 - (Math.floor(index / COLUMNS) + (along > 0 ? 0 : 1)) / rows);

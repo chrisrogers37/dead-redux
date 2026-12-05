@@ -300,7 +300,8 @@ describe("the shoot's shards, by the script's own lists", () => {
 
   it("runs later venue sweeps in `rest` and keeps the fixed island and Garden sweeps in `desktop-looks`", () => {
     const whole = planOf(), rest = planOf(REST), looks = planOf(LOOKS);
-    const restSweep = (page: Files["pages"][number]) => page.path === "/2026-12-06?pose=sweep";
+    const venuesInRest = ["/2026-12-06?pose=sweep", "/2026-11-09?pose=sweep"];
+    const restSweep = (page: Files["pages"][number]) => venuesInRest.includes(page.path);
     expect(rest.pages).toEqual(whole.pages.filter((page) => restSweep(page) || (page.device !== SPLIT_DEVICE && !sweeping(page))));
     expect(rest.recordings).toEqual(whole.recordings);
     expect(rest.assets).toEqual(whole.assets);
@@ -309,7 +310,9 @@ describe("the shoot's shards, by the script's own lists", () => {
       ["phone", "/2026-11-30?pose=sweep"], ["phone", "/2026-10-20?pose=sweep"],
       ["tv", "/2026-11-30?pose=sweep"], ["tv", "/2026-10-20?pose=sweep"],
     ]);
-    expect(rest.pages.filter(restSweep).map(({ device }) => device)).toEqual(["desktop", "phone", "tv"]);
+    for (const path of venuesInRest) {
+      expect(rest.pages.filter((page) => page.path === path).map(({ device }) => device)).toEqual(["desktop", "phone", "tv"]);
+    }
     for (const shard of [ACTS, LOOKS]) {
       const part = planOf(shard);
       expect(part.pages.filter((page) => page.device === SPLIT_DEVICE).length, shard).toBeGreaterThan(0);
@@ -400,9 +403,9 @@ describe("the shoot's shards, by the script's own lists", () => {
     const script = readFileSync(join(ROOT, ".github/screenshots/shoot.mjs"), "utf8");
     expect(script).toContain("const noWebGL = plan.pages.some(([device]) => NO_WEBGL.has(device)) ? await chromium.launch({");
     expect(script).toContain("await noWebGL?.close();");
-    // And the two desktop shards have none, while the rest has both views of the island, the Garden and Winterland.
+    // And the two desktop shards have none, while the rest has both views of the island and all three venues.
     const webglOff = (shard: string) => planOf(shard).pages.filter((page) => page.device.endsWith("-nowebgl")).length;
-    expect([webglOff(ACTS), webglOff(LOOKS), webglOff(REST)]).toEqual([0, 0, 6]);
+    expect([webglOff(ACTS), webglOff(LOOKS), webglOff(REST)]).toEqual([0, 0, 8]);
   });
 
   it("loads the browser's package only once it has a site to shoot, so its plan prints where the package is not installed", () => {

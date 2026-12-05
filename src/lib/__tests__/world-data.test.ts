@@ -52,8 +52,8 @@ describe("worldData", () => {
     ["2026-11-23", "1991-09-10", "msg-interior-v1"],
     ["2026-11-30", "1991-09-12", "msg-interior-v1"],
     ["2026-12-07", "1987-09-18", "msg-interior-v1"],
-    ["2026-11-09", "1979-08-12", "red-rocks-v1"],
-    ["2026-10-05", "1985-09-07", "red-rocks-v1"],
+    ["2026-11-09", "1979-08-12", "red-rocks-v2"],
+    ["2026-10-05", "1985-09-07", "red-rocks-v2"],
     ["2026-12-04", "1995-03-22", "charlotte-coliseum-v1"],
     ["2026-03-09", "1992-06-17", "charlotte-coliseum-v1"],
   ])("selects scenery for the venue on %s", (day, date, scene) => {
@@ -79,10 +79,13 @@ describe("worldData", () => {
     expect(indoors).toEqual(garden);
   });
 
-  it("matches all 50 verified Winterland dates", () => {
-    const matches = catalog.filter((concert) => worldData(FEATURED, concert, null, [], NO_SETS).scene === "winterland-interior-v1");
-    expect(matches).toHaveLength(50);
-    expect(matches.every((concert) => concert.venue === "Winterland Arena" && concert.location === "San Francisco, CA, USA")).toBe(true);
+  it.each([
+    ["Winterland Arena", "San Francisco, CA, USA", "winterland-interior-v1", 50],
+    ["Red Rocks Amphitheatre", "Morrison, CO, USA", "red-rocks-v2", 20],
+  ])("selects the full playable world for the verified %s catalog dates", (venue, location, scene, count) => {
+    const matches = catalog.filter((concert) => worldData(FEATURED, concert, null, [], NO_SETS).scene === scene);
+    expect(matches).toHaveLength(count);
+    expect(matches.every((concert) => concert.venue === venue && concert.location === location)).toBe(true);
   });
 
   it("leaves Winterland's post-closure catalog entry on the default map", () => {

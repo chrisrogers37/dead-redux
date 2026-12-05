@@ -48,7 +48,6 @@ describe("concert editions", () => {
   });
 
   it.each([
-    ["2026-11-09", "1979-08-12", "Red Rocks Amphitheatre", "red-rocks-v1", "red-rocks"],
     ["2026-12-04", "1995-03-22", "Charlotte Coliseum", "charlotte-coliseum-v1", "charlotte-coliseum"],
   ])("builds the venue scenery for the featured show on %s", (day, date, venue, sceneId, meshName) => {
     const show = getDailyShow(day), sets = { set2Start: null, encoreStart: null };
@@ -60,6 +59,13 @@ describe("concert editions", () => {
     const scene = new THREE.Scene();
     buildIsland(scene, 52, true, [], undefined, null, null, worldScene(data.scene));
     expect(scene.children.filter((part: { name: string }) => part.name === meshName)).toHaveLength(1);
+  });
+
+  it("matches the full Red Rocks world independently of authored listening guides", () => {
+    const day = "2026-11-09", show = getDailyShow(day);
+    expect(worldData(day, show, null, [], { set2Start: null, encoreStart: null }).scene).toBe("red-rocks-v2");
+    expect(worldScene("red-rocks-v2")?.terrain).toBe("red-rocks");
+    expect(concertEdition(day, show.date)).toBeUndefined();
   });
 
   it("grounds Charlotte's concourse beyond the walk and keeps it in one camera column and one batch", () => {
