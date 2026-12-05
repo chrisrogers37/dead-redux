@@ -7,6 +7,7 @@ import { buildRedRocksStage } from "./red-rocks-stage.js";
 import { buildVenueMarkers } from "./venue-markers.js";
 
 export { RED_ROCKS_ENTRY as entry, redRocksHeight as ground };
+export { frameCrane } from "./pose.js";
 export { buildRedRocksTerrain as buildRoom } from "./red-rocks-terrain.js";
 
 export const pathOptions = { points: RED_ROCKS_LOOP, ground: redRocksHeight, pins: RED_ROCKS_PINS, aim: 0 };
