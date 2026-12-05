@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import catalog from "../../../data/shows.json";
 import { worldData } from "../../components/world/data";
 import { getDailyShow } from "../daily-show";
 import type { DerivedSets, ShowSummary, Source } from "../types";
@@ -48,9 +49,9 @@ describe("worldData", () => {
     ["2026-11-24", "1969-04-17", "quadrangle-v1"],
     ["2026-10-20", "1986-07-04", "summer-stadium-v1"],
     ["2028-01-31", "1993-06-13", "summer-stadium-v1"],
-    ["2026-11-23", "1991-09-10", "arena-arrival-v1"],
-    ["2026-11-30", "1991-09-12", "arena-arrival-v1"],
-    ["2026-12-07", "1987-09-18", "arena-arrival-v1"],
+    ["2026-11-23", "1991-09-10", "msg-interior-v1"],
+    ["2026-11-30", "1991-09-12", "msg-interior-v1"],
+    ["2026-12-07", "1987-09-18", "msg-interior-v1"],
     ["2026-11-09", "1979-08-12", "red-rocks-v1"],
     ["2026-10-05", "1985-09-07", "red-rocks-v1"],
     ["2026-12-04", "1995-03-22", "charlotte-coliseum-v1"],
@@ -69,6 +70,13 @@ describe("worldData", () => {
     expect(worldData(FEATURED, show, null, [], NO_SETS)).not.toHaveProperty("scene");
     const sameName = { ...getDailyShow("2026-11-30"), location: "New York, TX, USA" };
     expect(worldData(FEATURED, sameName, null, [], NO_SETS)).not.toHaveProperty("scene");
+  });
+
+  it("uses the indoor scene for exactly the New York Garden's catalog shows", () => {
+    const garden = catalog.filter(({ venue, location }) => venue === "Madison Square Garden" && location === "New York, NY, USA");
+    const indoors = catalog.filter((concert) => worldData(FEATURED, concert, null, [], NO_SETS).scene === "msg-interior-v1");
+    expect(garden.length).toBeGreaterThan(5);
+    expect(indoors).toEqual(garden);
   });
 
   it("has no identifier, null, for a show with no recording", () => {

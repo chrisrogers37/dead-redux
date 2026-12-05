@@ -1,0 +1,94 @@
+import { describe, expect, it } from "vitest";
+// @ts-expect-error -- three ships no types; the world's modules load the pinned dependency
+import * as THREE from "three";
+import { buildGardenInterior } from "../../../public/world/garden-interior.js";
+import { GARDEN, gardenHeight, gardenPoint } from "../../../public/world/garden-layout.js";
+
+function probe(angle: number, radius: number) {
+  return gardenPoint(Math.sin(angle) * radius, Math.cos(angle) * radius);
+}
+
+function yHit(object: InstanceType<typeof THREE.Object3D>, angle: number, radius: number, y: number, up = false) {
+  const { x, z } = probe(angle, radius);
+  const ray = new THREE.Raycaster(new THREE.Vector3(x, y, z), new THREE.Vector3(0, up ? 1 : -1, 0));
+  return ray.intersectObject(object, true)[0]?.point.y;
+}
+
+describe("Garden interior scenery", () => {
+  it("draws the same surface as the layout on the floor, both ramps and the rear concourse", () => {
+    const scene = new THREE.Scene();
+    buildGardenInterior(scene, { phone: false, tier: "desktop" });
+    const grounds = scene.getObjectByName("garden-grounds");
+    expect(grounds).toBeDefined();
+    for (const [angle, radius] of [[0, 4], [0, 49.95], [-1.9, 54], [1.9, 58], [1.901, 63.95], [Math.PI, 68]]) {
+      const { x, z } = probe(angle, radius);
+      expect(yHit(grounds, angle, radius, 15)).toBeCloseTo(gardenHeight(x, z), 1);
+    }
+  });
+
+  it("gives the ramps and concourse headroom and encloses them under a lower roof center", () => {
+    const scene = new THREE.Scene();
+    buildGardenInterior(scene, { phone: true, tier: "phone" });
+    const roof = scene.getObjectByName("garden-roof");
+    expect(roof).toBeDefined();
+    const center = yHit(roof, 0, 0.5, 14, true);
+    const cableSpan = yHit(roof, 1.2, 43, 14, true);
+    expect(center).toBeGreaterThanOrEqual(GARDEN.ceilingY);
+    expect(cableSpan).toBeGreaterThan(center);
+    for (const [angle, radius] of [[-1.9, 54], [1.9, 60], [Math.PI, 68], [1.4, 43]]) {
+      const { x, z } = probe(angle, radius);
+      const above = yHit(scene, angle, radius, gardenHeight(x, z) + 0.25, true);
+      expect(above).toBeGreaterThan(gardenHeight(x, z) + 10.5);
+    }
+  });
+
+  it("keeps open sightlines through the concourse into the floor bowl", () => {
+    const scene = new THREE.Scene();
+    buildGardenInterior(scene, { phone: false, tier: "desktop" });
+    const stage = gardenPoint(0, 39);
+    for (const [side, depth] of [[-25, -63], [2, -68], [25, -63]]) {
+      const start = gardenPoint(side, depth);
+      for (const eye of [13, 17, 20.5]) {
+        const aim = new THREE.Vector3(stage.x - start.x, 5 - eye, stage.z - start.z);
+        const ray = new THREE.Raycaster(new THREE.Vector3(start.x, eye, start.z), aim.clone().normalize(), 0, aim.length());
+        expect(ray.intersectObject(scene, true)).toHaveLength(0);
+      }
+    }
+  });
+
+  it("cuts a recessed portal into the rear fascia beside a closed wall bay", () => {
+    const scene = new THREE.Scene();
+    buildGardenInterior(scene, { phone: false, tier: "desktop" });
+    const shell = scene.getObjectByName("garden-shell");
+    function distanceToWall(angle: number) {
+      const start = probe(angle, 70), end = probe(angle, 80);
+      const ray = new THREE.Raycaster(new THREE.Vector3(start.x, 12, start.z),
+        new THREE.Vector3(end.x - start.x, 0, end.z - start.z).normalize());
+      return ray.intersectObject(shell)[0]?.distance;
+    }
+    expect(distanceToWall(Math.PI)).toBeCloseTo(6, 1);
+    expect(distanceToWall(Math.PI + 0.2)).toBeCloseTo(4, 1);
+  });
+
+  it("batches architecture and reduces the detail of phone seating while preserving aisle lights", () => {
+    const cost = (phone: boolean) => {
+      const scene = new THREE.Scene();
+      const room = buildGardenInterior(scene, { phone, tier: phone ? "phone" : "desktop" });
+      const meshes = scene.children[0].children;
+      expect(meshes.length).toBeLessThanOrEqual(8);
+      const lamps = scene.getObjectByName("garden-aisle-lights");
+      const appearance = lamps.material.color.getHex();
+      room.shade({ dark: 1 });
+      expect(lamps.material.color.getHex()).toBe(appearance);
+      return meshes.reduce((total: number, mesh: InstanceType<typeof THREE.Mesh>) => {
+        const { index, attributes } = mesh.geometry;
+        return total + (index?.count ?? attributes.position.count) / 3 * (mesh.count ?? 1);
+      }, 0);
+    };
+    const desktop = cost(false);
+    expect(desktop).toBeLessThan(9000);
+    const phone = cost(true);
+    expect(phone).toBeLessThan(5500);
+    expect(phone).toBeLessThan(desktop);
+  });
+});

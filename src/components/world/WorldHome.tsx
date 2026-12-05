@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import type { DerivedSets, ShowSummary, Source, Track } from "@/lib/types";
 import { concertEdition, type ConcertEdition } from "@/lib/concert-editions";
@@ -14,6 +15,7 @@ import { keyBelongsToControl, lettersActive, setSingleKey, singleKeyOn, subscrib
 import { useEventListener } from "@/components/player/useEventListener";
 import type { ResumePoint } from "@/components/player/useResume";
 import { worldData } from "./data";
+import { MSG_INTERIOR_SCENE } from "@/lib/venue-scenes";
 import { firstPersonOn, setFirstPerson, subscribeView } from "./view";
 import { cardPlace, choose, heldShelves, letGo, matchShelvesCookie, narrowNow, placeNow, placeOf, refocusFolded, storedShelves, subscribeNarrow, subscribeShelves, type Place, type Shelf } from "./shelves";
 import { NoRecording } from "./NoRecording";
@@ -220,7 +222,9 @@ function RideRow({ ride, sleepEndsAt, unit, settled }: { ride: Ride; sleepEndsAt
 export function WorldHome({ show, featuredDate, today, renderedAt, pastPick, bestSource, isToday, tourName, testHooks, lookupFailed, shelves, momentStart, momentUnavailable, recordingResumeKey }: Props) {
   const tracks = useMemo(() => flatten(bestSource), [bestSource]);
   const sets = useMemo(() => (bestSource ? deriveSets(bestSource) : NO_SETS), [bestSource]);
-  const data = useMemo(() => JSON.stringify(worldData(featuredDate, show, bestSource, tracks, sets)), [featuredDate, show, bestSource, tracks, sets]);
+  const world = useMemo(() => worldData(featuredDate, show, bestSource, tracks, sets), [featuredDate, show, bestSource, tracks, sets]);
+  const data = JSON.stringify(world);
+  const inGarden = world.scene === MSG_INTERIOR_SCENE;
   const edition = concertEdition(featuredDate, show.date);
 
   /* The ride (ride.ts): whether the visitor rides with the bears, whether the page has settled since they last touched it, and when
@@ -331,7 +335,7 @@ export function WorldHome({ show, featuredDate, today, renderedAt, pastPick, bes
   });
 
   const hinting = !joined && tracks.length > 0;
-  const hint = worldStatus === "loading" ? "Loading the island…" : worldStatus === "fallback" ? "Press play to start the show"
+  const hint = worldStatus === "loading" ? (inGarden ? "Loading the Garden…" : "Loading the island…") : worldStatus === "fallback" ? "Press play to start the show"
     : tier === "phone" ? "Touch to start the show" : tier === "tv" ? "Press a key to start the show" : "Move to start the show";
   const archiveUrl = bestSource ? `https://archive.org/details/${bestSource.upstreamIdentifier}` : "";
   /* The show has a recording to play, so the page has a player. Its card folds into the strip, with the strip's control, only where it
@@ -344,9 +348,10 @@ export function WorldHome({ show, featuredDate, today, renderedAt, pastPick, bes
     <main data-ride={riding ? (settled ? "settled" : "awake") : undefined} data-state={playerState} data-routing={routing} data-joined={joined ? "true" : undefined} data-single-key={singleKey ? "on" : "off"} data-view={first ? "first" : "third"} data-shelves={stored || undefined} data-test-hooks={testHooks ? "1" : undefined} className="world-page relative h-screen">
       <script type="application/json" id="world-data" dangerouslySetInnerHTML={{ __html: data.replace(/</g, "\\u003c") }} />
       <div id="world" data-world="loading" tabIndex={fallback ? undefined : 0} role="application" aria-hidden={fallback || undefined}
-        aria-label="The island. Walk and turn with the arrow keys or W A S D, and look up and down with T and G; the first move starts the show." />
-      <div className="world-fallback" aria-hidden="true">
-        <div className="sky" /><div className="ring" /><div className="hill" /><div className="cave l" /><div className="cave r" /><div className="water" />
+        aria-label={`${inGarden ? "Madison Square Garden" : "The island"}. Walk and turn with the arrow keys or W A S D, and look up and down with T and G; the first move starts the show.`} />
+      <div className={inGarden ? "world-fallback garden" : "world-fallback"} aria-hidden="true">
+        {inGarden ? (fallback && <Image src="/world/garden-still.webp" alt="" width={1440} height={900} unoptimized className="h-full w-full object-cover" />)
+          : <><div className="sky" /><div className="ring" /><div className="hill" /><div className="cave l" /><div className="cave r" /><div className="water" /></>}
       </div>
 
       {/* A ride that has settled strips the HUD to the title, the line and the seek slider, below, and its corner, at the end. */}

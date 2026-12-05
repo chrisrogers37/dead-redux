@@ -2673,7 +2673,7 @@ if (vDress.w > 0.5) {
    gathering as these figures stand it, for the island to wear (island.js crowdMask): their seats, the blankets any of them sits on,
    and the aisle. Each figure stands on `surface`, the ground as the tier's island draws it (island.js surfaceOf), which lies over or
    under the island's own height by up to half a metre between the points of a phone's grid; and its legs lean with it (DANCE). */
-export function buildCrowd(scene, { count, path, line, landmarks, plain = false, seed = 0, surface = height, date = /** @type {string | null} */ (null), mix = (who, placed) => who }) {
+export function buildCrowd(scene, { count, path, line, landmarks, plain = false, seed = 0, surface = height, groundFits = /** @type {((x: number, z: number) => boolean) | undefined} */ (undefined), date = /** @type {string | null} */ (null), mix = (who, placed) => who }) {
   /* A point every 2 m along `length` metres of the path or the line. */
   const along = (length, at) => Array.from({ length: Math.ceil(length / 2) }, (_, i) => { const p = at(i * 2); return [p.x, p.z]; });
   const box = new THREE.Box3(), mid = new THREE.Vector3();
@@ -2681,11 +2681,13 @@ export function buildCrowd(scene, { count, path, line, landmarks, plain = false,
     path: along(path.curveLength, (d) => path.at(d / path.curveLength)),
     line: along(line.length, (d) => line.at(d)),
     landmarks: landmarks.map((l) => {
-      box.setFromObject(l).getCenter(mid);
+      box.setFromObject(l);
+      if (box.isEmpty()) return [l.position.x, l.position.z, l.userData.reach ?? 0];
+      box.getCenter(mid);
       return [mid.x, mid.z, Math.hypot(box.max.x - box.min.x, box.max.z - box.min.z) / 2];
     }),
   };
-  const placed = seats(around, seed, count), gathered = gathering(seed);
+  const placed = seats(around, seed, count, groundFits), gathered = gathering(seed);
   const ground = { seats: placed, blankets: gathered.blankets.filter((_, k) => placed.some((p) => p.blanket === k)), aisle: gathered.aisle };
   const n = placed.length;
   const figure = figureGeometry(plain);

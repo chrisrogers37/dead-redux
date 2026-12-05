@@ -1,7 +1,7 @@
 /* eslint-disable */
 import * as THREE from "three";
 import { BAND_GLOW, buildIsland, surfaceOf } from "./island.js";
-import { FIRST_EYE, height, stageColumn, TEST_POSES } from "./ground.js";
+import { FIRST_EYE, height as islandHeight, stageColumn, TEST_POSES } from "./ground.js";
 import { bandMask, buildPath, layout, nearStand, outline, placeLandmarks, buildWalkLine } from "./path.js";
 import { makeBuilders, mergeLandmarks } from "./landmarks.js";
 import { buildBears, drawLegs, stride } from "./bears.js";
@@ -31,6 +31,8 @@ const main = document.querySelector("main");
 const hooks = main.dataset.testHooks === "1" ? new URLSearchParams(location.search) : null;
 const data = JSON.parse(document.getElementById("world-data").textContent);
 const recipe = worldScene(data.scene);
+const garden = recipe?.interior === "garden" ? await import("./garden-world.js") : null;
+const height = garden?.ground ?? islandHeight;
 const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 const tier = pickTier();
 const budget = budgetFor(tier);
@@ -128,18 +130,20 @@ function start(gl) {
   /* ---------- the path and the landmarks ---------- */
   /* The setlist's path first, a point of it every 2 m, and the landmarks on it: the trees keep clear of both, and the island keeps
      what grows on it off the path and out of the trees' trunks. */
-  const path = buildPath();
+  const path = buildPath(garden?.pathOptions);
   const loop = Array.from({ length: Math.ceil(path.curveLength / 2) || 0 }, (_, k) => { const p = path.at((2 * k) / path.curveLength); return [p.x, p.z]; });
   const { at, tangentAt } = path;
   const landmarkU = layout(tracks, set2Start, path);
   /* The bears' own line, 7 m to the left of the path, which every landmark stands clear of (path.js). */
-  const line = buildWalkLine(path, 7);
-  const builders = makeBuilders(phone);
-  const { moving } = builders;
+  const line = garden ? buildWalkLine(path, 0, 4.5, 0) : buildWalkLine(path, 7);
+  const builders = garden ? null : makeBuilders(phone);
+  const moving = builders?.moving ?? [];
   const placeStart = performance.now();
   /* The ground as this tier's island draws it, which the landmarks and the crowd stand on (island.js surfaceOf). */
-  const surface = surfaceOf(budget.grid);
-  const landmarks = placeLandmarks(scene, path, builtAs.size ? tracks.map((t, k) => ({ ...t, title: landmarkTitle(k) })) : tracks, hasShow, builders, landmarkU, line, surface);
+  const surface = garden?.ground ?? surfaceOf(budget.grid);
+  const landmarkTracks = builtAs.size ? tracks.map((t, k) => ({ ...t, title: landmarkTitle(k) })) : tracks;
+  const markers = garden?.buildMarkers(scene, path, landmarkU, hasShow ? landmarkTracks : []);
+  const landmarks = markers?.landmarks ?? placeLandmarks(scene, path, landmarkTracks, hasShow, builders, landmarkU, line, surface);
   /* How long the landmarks took to place, most of it their search for room beside the bears' line; the stats report it. */
   (window.__hill ??= {}).placeMs = Math.round((performance.now() - placeStart) * 10) / 10;
 
@@ -155,7 +159,7 @@ function start(gl) {
     const s = nearStand(path, landmarkU, landmarks, k);
     return { x: g.position.x, z: g.position.z, rot: g.rotation.y, poly: outline(g, moving), d: line.dOf(landmarkU[k]), stand: s ? { x: s.x, z: s.z } : null };
   });
-  const placed = placeTrees({
+  const placed = garden ? null : placeTrees({
     count: TARGET[tier], loop,
     line: Array.from({ length: Math.ceil(line.length) }, (_, d) => { const p = line.at(d); return [p.x, p.z]; }),
     landmarks: marks,
@@ -168,16 +172,19 @@ function start(gl) {
      and the songs' points as the landmarks have them (path.js bandMask), a phone's 256 texels a side and any other tier's 512, and
      their own glow, which the night dims. bandMask itself answers null where no song runs into the next, and so for a day with no
      recording, whose one stand-in track runs into nothing: no show needs telling apart here. */
-  const mask = bandMask(path, tracks, landmarkU, phone ? 256 : 512);
+  const mask = garden ? null : bandMask(path, tracks, landmarkU, phone ? 256 : 512);
   const bands = mask ? { map: { value: mask }, glow: { value: BAND_GLOW } } : null;
 
   /* ---------- the crowd ---------- */
   /* The day's gathering (seats.js), before the ground, which wears it: the grass its people tread and the blankets they sit on. */
-  const crowd = buildCrowd(scene, { count: budget.crowd, path, line, landmarks, plain: tier !== "desktop", seed: data.seed, surface, date: data.showDate });
+  const crowd = buildCrowd(scene, { count: budget.crowd, path, line, landmarks, plain: tier !== "desktop", seed: data.seed, surface, date: data.showDate, groundFits: garden?.crowdFloor });
 
   /* Nothing grows or lies within TRUNK_ROOM of a trunk. */
-  const { caves, shade, flora, lit } = buildIsland(scene, budget.grid, phone, loop, (x, z) => placed.near(x, z, TRUNK_ROOM), bands, crowd.ground, recipe);
-  const trees = buildTrees(scene, placed.spots, { lit, phone });
+  const room = garden?.buildRoom(scene, { phone, tier });
+  const { caves, shade, flora, lit } = room
+    ? { caves: [], shade: room.shade }
+    : buildIsland(scene, budget.grid, phone, loop, (x, z) => placed.near(x, z, TRUNK_ROOM), bands, crowd.ground, recipe);
+  const trees = placed ? buildTrees(scene, placed.spots, { lit, phone }) : null;
 
   /* ---------- the bears ---------- */
   const bears = buildBears(scene, budget.bears);
@@ -187,17 +194,17 @@ function start(gl) {
      trunk and dips under a crown (trees.js). The stage's column follows the walk's reach round the era's stage, which is built
      after the sky (ground.js stageColumn): it goes in `columns` there, before the first frame. */
   const columns = [];
-  const avatar = buildAvatar(scene, landmarks, { phone, reduced, columns, over: crowd.over, ahead: crowd.ahead, slide: trees.slide, ceiling: trees.ceiling });
+  const avatar = buildAvatar(scene, landmarks, { phone, reduced, columns, over: crowd.over, ahead: crowd.ahead, slide: garden?.keepCameraInRoom ?? trees?.slide, ceiling: garden?.ceiling ?? trees?.ceiling, height });
   /* Every bear's legs, the visitor's too, as one mesh (bears.js). */
   drawLegs(scene, [...bears, avatar]);
   /* The landmarks' still parts become one mesh across the path, once the camera's keep-out boxes and the crowd's are read from them. */
-  mergeLandmarks(scene, landmarks, moving.map((m) => m.obj));
+  if (!garden) mergeLandmarks(scene, landmarks, moving.map((m) => m.obj));
 
   /* ---------- the sky ---------- */
-  const { skyMat, hemi, sun, panelMat, grade } = buildSky(scene, budget.octaves, data.seed);
+  const { skyMat, hemi, sun, panelMat, grade } = buildSky(scene, budget.octaves, data.seed, Boolean(garden));
 
   /* ---------- the stage ---------- */
-  const stage = buildStage(scene, sun, quality.shadows, panelMat, skyMat.uniforms, data.showDate);
+  const stage = buildStage(scene, sun, quality.shadows, panelMat, skyMat.uniforms, data.showDate, garden?.stageOptions);
   columns.push(stageColumn(stage.reach));
   /* The canvas's pixel, in rad of the view's height at its middle, which the band's thin parts are fitted to (band.js `fit`): the crashes'
      poles, the microphones' stands, the keyboard players' lifted forearms and hands, and the tips of the guitars' and the bass's necks
@@ -223,12 +230,11 @@ function start(gl) {
   /* The song that plays stands in a soft column of light, so the show's progress reads from anywhere on the island. Both its faces draw
      in one pass: added light sums the same in either order, so the back-then-front passes of a transparent double-sided material
      would only cost a second draw call. */
-  const beam = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 1.4, 36, 16, 1, true),
+  const beam = garden ? null : new THREE.Mesh(new THREE.CylinderGeometry(1.4, 1.4, 36, 16, 1, true),
     new THREE.MeshBasicMaterial({ color: 0xe8b04b, transparent: true, opacity: 0.16, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, forceSinglePass: true }));
-  beam.visible = hasShow;
-  scene.add(beam);
+  if (beam) { beam.visible = hasShow; scene.add(beam); }
   /* Its own opacity, which the build-up before a peak scales. */
-  const beamBase = beam.material.opacity;
+  const beamBase = beam?.material.opacity;
 
   /* ---------- the show clock ---------- */
   /* The audio element owns the clock: the world keeps the player's last report (sent on each timeupdate, on play and on pause)
@@ -304,6 +310,7 @@ function start(gl) {
   const trailhead = at(0);
   const walker = { x: trailhead.x, z: trailhead.z, heading: 0, pitch: 0 };
   const t0 = tangentAt(0); walker.heading = Math.atan2(-t0.x, -t0.z);
+  if (garden) Object.assign(walker, garden.entry);
   let third = true, cut = false;
   /* The test hooks ?pose=stage, ?pose=slope, ?pose=path, ?pose=crowd and ?pose=among, on preview deployments only (the server marks
      <main data-test-hooks="1">): the walk starts with the visitor on the slope in front of the stage, higher up it, on the path where it
@@ -322,7 +329,8 @@ function start(gl) {
   const four = /^(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)$/.exec(hook ?? "");
   const numberPose = four && Math.abs(Number(four[4])) <= 0.8
     ? { x: Number(four[1]), z: Number(four[2]), heading: Number(four[3]), pitch: Number(four[4]) } : null;
-  const testPose = hook && Object.hasOwn(TEST_POSES, hook) ? TEST_POSES[hook] : numberPose;
+  const poses = garden?.poses ?? TEST_POSES;
+  const testPose = hook && Object.hasOwn(poses, hook) ? poses[hook] : numberPose;
   const sweep = hook === "sweep";
   /* ?still=1: the figures are stilled, and nothing else. The bears are hidden, though they walk their line as ever and keep the
      visitor out of their reach; the band is not moved; and the crowd is posed standing still (it still sits where the track seats it,
@@ -365,7 +373,7 @@ function start(gl) {
     }
     return track && playing ? mapDrive(track, trackPos) : null;
   }
-  let mode = over ? "attract" : reduced || posed ? "walk" : "descent";
+  let mode = over ? "attract" : garden || reduced || posed ? "walk" : "descent";
   let elapsed = 0;
   /* The ride (modes.js). How far the visitor has turned its look from the lead bear, which is kept while the crane has the view;
      the walker's heading at which that turn is none, so the look turns by how far the heading has moved from it; and how far the
@@ -378,7 +386,7 @@ function start(gl) {
      part of the visitor's bear out of its platform and its era's parts (stage.js reachRound), out of the trunk of each tree near it, and
      out of each bear's reach, whose spots `bearSpots` holds live: the downgrade drops a bear's spot with the bear. */
   const bearSpots = bears.map((b) => b.g.position);
-  const limits = walkLimits(bearSpots, trees.trunks, TREE_REACH, stage.reach);
+  const limits = walkLimits(bearSpots, trees?.trunks, TREE_REACH, stage.reach, garden?.boundary);
   /* How far the lead bear is along its line. Until the show first plays the bears stand where it is, from the world's first frame
      even if it is already playing; then they set off and keep their own pace while it plays. Under reduced motion they stand at the
      landmark of the song that plays. */
@@ -420,7 +428,7 @@ function start(gl) {
      head stands 36 % up the frame, at most 0.3 rad. */
   const keepInView = (from, look) => phone ? avatar.turnDown(camera, from, look, avatar.feet, plateY(), 0.45) : avatar.turnDown(camera, from, look, avatar.top, -0.28);
   /* What the bears' cameras are reckoned from (pose.js's `deps`), as the world stands now: one object, made once. */
-  const deps = { third, phone, bearD, count: bears.length, gap: BEAR_GAP, line, height, keepInView };
+  const deps = { third, phone, bearD, count: bears.length, gap: BEAR_GAP, line, height, keepInView, confineCamera: garden?.confineCamera };
   function depsNow() {
     deps.third = third; deps.bearD = bearD; deps.count = bears.length;
     return deps;
@@ -514,7 +522,7 @@ function start(gl) {
     /* The seats come in the order the gathering thins, so half the crowd is the gathering thinned again, by whole groups (seats.js). */
     crowd.show(quality.fullCrowd ? crowd.count : Math.ceil(crowd.count / 2));
     /* The land's tufts and fireflies are the first thing a slow device loses half of: at the ladder's first rung, with the render scale. */
-    flora.thin(quality.scale < budget.scale);
+    flora?.thin(quality.scale < budget.scale);
   }
   const vertex = new THREE.Vector3();
   /* In first person, how near the view comes to a bear and how much of the frame's width one covers: the depth of the nearest bear
@@ -549,7 +557,7 @@ function start(gl) {
   const stat = (get) => ({ get, enumerable: true, configurable: true });
   const r3 = (v) => Math.round(v * 1000) / 1000;
   Object.defineProperties((window.__hill ??= {}), {
-    tier: stat(() => tier), scale: stat(() => quality.scale), rung: stat(() => rung), trees: stat(() => trees.count),
+    tier: stat(() => tier), scale: stat(() => quality.scale), rung: stat(() => rung), trees: stat(() => trees?.count ?? 0),
     /* Whether ?still=1 was heard: the flash counter reads it, so a world from before the hook never passes for one with its figures
        stilled. */
     still: stat(() => still),
@@ -693,10 +701,12 @@ function start(gl) {
     }
 
     /* The beam stands on the landmark of the song that plays. */
-    const lp = landmarks[index]?.position ?? at(landmarkU[index]);
-    beam.position.set(lp.x, lp.y + 18, lp.z);
-    /* The column is a third as bright in the deep of the night, where at its dusk strength it would outshine the stage. */
-    beam.material.opacity = beamBase * layer2.beam * (1 - 0.65 * look.dark);
+    if (beam) {
+      const lp = landmarks[index]?.position ?? at(landmarkU[index]);
+      beam.position.set(lp.x, lp.y + 18, lp.z);
+      beam.material.opacity = beamBase * layer2.beam * (1 - 0.65 * look.dark);
+    }
+    markers?.cue(index);
 
     /* The bears. Before the show first plays they stand where it is, and a world that opens while it plays places them there in its
        first frame; in the frame it starts they walk on from where they stand, so nothing steps. */
@@ -747,7 +757,11 @@ function start(gl) {
       avatar.step(walker.x, walker.z, walker.heading, dt);
       crowd.part(dt, avatar.feet, avatar.head, reduced);
       spot.stand();
-      if (third) aim(lookTarget.copy(avatar.boom(camera, walker, dt, cut)));
+      if (third) {
+        const lookAt = avatar.boom(camera, walker, dt, cut);
+        garden?.confineCamera(camera.position);
+        aim(lookTarget.copy(lookAt));
+      }
       else {
         placeWalker();
         /* The eye bobs with the walk's pace: fully for a key, less for a gentle push on the stick. */
@@ -766,7 +780,7 @@ function start(gl) {
         const end = postPose(0, 0);
         camera.position.set(end.pos.x * k, DESCENT_FROM + (end.pos.y - DESCENT_FROM) * k, end.pos.z * k);
         aim(lookTarget.set(end.look.x * k, end.look.y * k, -3 + (end.look.z + 3) * k), true);
-      } else if (reduced && mode === "drift") {
+      } else if (!garden && reduced && mode === "drift") {
         /* A settled ride under reduced motion: the trailhead from over the summit, which a frame draws once and nothing moves. */
         const p0 = at(0);
         lean = 1;
@@ -789,6 +803,7 @@ function start(gl) {
           if (post) {
             ridePose(post, craneAt, lean, onWay);
             camera.position.copy(onWay.pos);
+            garden?.confineCamera(camera.position);
             lookTarget.copy(onWay.look);
           }
           camera.lookAt(lookTarget);
@@ -804,6 +819,7 @@ function start(gl) {
     if (over) {
       const o = over.position;
       camera.position.set(o.x, o.y + 30, o.z);
+      garden?.confineCamera(camera.position);
       camera.lookAt(o.x, o.y, o.z - 1);
     }
     cut = false;
@@ -846,7 +862,7 @@ function start(gl) {
      it on layers 1 and 2 (maps.js loadMap). Under reduced motion none of it would run, so it is not asked for. */
   if (!reduced) loadMap(data).then((m) => { map = m; });
   locate(performance.now());
-  if (reduced) { bearD = line.dOf(landmarkU[index]); toSlot(); }
+  if (reduced && !garden) { bearD = line.dOf(landmarkU[index]); toSlot(); }
   if (testPose) { Object.assign(walker, testPose); cut = true; }
   if (nearAt !== null) {
     /* Stands the visitor by song k's landmark, the last bear beside it and the others on ahead, with the camera cut. The frame's size
@@ -869,7 +885,7 @@ function start(gl) {
     /* The sweep's frames are counted, not looked at: they are drawn a twentieth of the size, and with a handful of the land's tufts,
        which are one draw call however many they are. In CI's software renderer the tufts' triangles were most of a sweep's time. */
     quality = { ...quality, scale: 0.05 };
-    flora.sparse();
+    flora?.sparse();
     applyQuality();
     document.addEventListener("world:pose", ({ detail }) => { Object.assign(walker, detail); cut = true; wake(); });
   }

@@ -16,13 +16,15 @@ import { BOUND, PLATFORM_REACH } from "./ground.js";
    `trees` finds near the walker (trees.js), and out of BODY_REACH round each of `bears` (collide.js). `bears` is held, not copied: it
    is the bears' live spots, which a walk reads when it begins and which the downgrade truncates in place. With no stage's reach given,
    the walk keeps to the platform's own (ground.js PLATFORM_REACH), which every era's takes in. */
-export function walkLimits(bears, trees = () => [], treeReach = 0, stage = PLATFORM_REACH) {
-  return { bound: BOUND, stage, trees, treeReach, bears, bearReach: BODY_REACH };
+/** @typedef {{ fits: (x: number, z: number) => boolean, confine: (p: { x: number, z: number }) => void }} WalkBoundary */
+export function walkLimits(bears, trees = () => [], treeReach = 0, stage = PLATFORM_REACH, boundary = /** @type {WalkBoundary | undefined} */ (undefined)) {
+  return { bound: BOUND, boundary, stage, trees, treeReach, bears, bearReach: BODY_REACH };
 }
 
 /* Whether a walker may stand at `p`. */
-export function fits(p, { bound, stage, trees, treeReach, bears, bearReach }) {
-  return Math.hypot(p.x, p.z) <= bound + 1e-9 && outside(stage, p.x, p.z) >= -1e-9 &&
+export function fits(p, { bound, boundary = /** @type {WalkBoundary | undefined} */ (undefined), stage, trees, treeReach, bears, bearReach }) {
+  const inside = boundary ? boundary.fits(p.x, p.z) : Math.hypot(p.x, p.z) <= bound + 1e-9;
+  return inside && outside(stage, p.x, p.z) >= -1e-9 &&
     trees(p.x, p.z, treeReach).every((t) => Math.hypot(p.x - t.x, p.z - t.z) >= treeReach - 1e-9) && bears.every((b) => Math.hypot(p.x - b.x, p.z - b.z) >= bearReach - 1e-9);
 }
 
@@ -31,12 +33,16 @@ export function fits(p, { bound, stage, trees, treeReach, bears, bearReach }) {
    stands near enough to the stage, to the bound, to the bears' line or to another tree for one of those to push a walker back into a
    trunk (trees.js), so the trees near where the walker stands then are all it is tried against. keepOut reads `p.heading` to break a
    tie on a centre (collide.js). */
-export function confine(p, { bound, stage, trees, treeReach, bears, bearReach }) {
-  const d = Math.hypot(p.x, p.z);
-  if (d > bound) { p.x *= bound / d; p.z *= bound / d; }
+export function confine(p, { bound, boundary = /** @type {WalkBoundary | undefined} */ (undefined), stage, trees, treeReach, bears, bearReach }) {
+  if (boundary) boundary.confine(p);
+  else {
+    const d = Math.hypot(p.x, p.z);
+    if (d > bound) { p.x *= bound / d; p.z *= bound / d; }
+  }
   keepOutside(p, stage);
   keepOut(p, trees(p.x, p.z, treeReach), treeReach);
   keepOut(p, bears, bearReach);
+  boundary?.confine(p);
 }
 
 /* Where a walk starts: where the bear last stood in a walk, `stood`, if a walker may still stand there. Else the nearest spot where one

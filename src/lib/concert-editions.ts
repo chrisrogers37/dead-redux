@@ -45,7 +45,7 @@ export const CONCERT_EDITIONS: readonly ConcertEdition[] = [
     showDate: "1991-09-10",
     venue: "Madison Square Garden",
     heading: "Arrival at the Garden",
-    description: "Across the slate plaza, a low entrance canopy sits beneath the Garden’s round, ribbed arena. Listen for the change in feel as Standing On The Moon gives way to this Lovelight.",
+    description: "From the floor, the Garden’s rows of seats rise to a roof held up by radial cables. Listen for the change in feel as Standing On The Moon gives way to this Lovelight.",
     moment: {
       source: "gd91-09-10.sbd.sacks.511.sbeok.shnf",
       index: 15,

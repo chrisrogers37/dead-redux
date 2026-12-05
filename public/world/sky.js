@@ -55,7 +55,7 @@ const STARS = `
    sea fades into (the scene's fog). The night's look (night.js) sets all of it through `grade`.
    Its two lights: the hemisphere light, the sky's own light on the ground, and the key light, the low sun at dusk and at dawn and the
    moon between, whose shadow the stage aims; and the stage panel's material, which plays the same liquid light (panelMaterial). */
-export function buildSky(scene, octaves, seed) {
+export function buildSky(scene, octaves, seed, indoor = false) {
   const skyMat = new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, fog: false,
     uniforms: {
@@ -109,7 +109,7 @@ export function buildSky(scene, octaves, seed) {
         gl_FragColor = vec4(mix(uHaze, sky, smoothstep(0.0, 0.035, see.y)), 1.0);
       }`,
   });
-  scene.add(new THREE.Mesh(new THREE.SphereGeometry(500, 24, 12), skyMat));
+  if (!indoor) scene.add(new THREE.Mesh(new THREE.SphereGeometry(500, 24, 12), skyMat));
   /* Light intensities are in physical units, so the soft daylight look needs a factor of pi. The night scales both (main.js). */
   const hemi = new THREE.HemisphereLight(0xe8b04b, 0x1a1613, 1.1 * Math.PI);
   scene.add(hemi);
@@ -126,6 +126,12 @@ export function buildSky(scene, octaves, seed) {
      shadow was last drawn, which is when the caller redraws it. The look's colours are as the screen shows them: the sky's shader
      writes them as they are, and the lights and the fog take them as sRGB. */
   function grade(look) {
+    if (indoor) {
+      hemi.color.setHex(0xd7c7b7);
+      hemi.groundColor.setHex(0x6a6562);
+      sun.intensity = keyBase * 0.28;
+      return false;
+    }
     const u = skyMat.uniforms;
     u.uZenith.value.fromArray(look.zenith);
     u.uHorizon.value.fromArray(look.horizon);

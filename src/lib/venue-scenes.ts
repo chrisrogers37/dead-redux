@@ -1,11 +1,13 @@
 import type { ShowSummary } from "./types";
 
+export const MSG_INTERIOR_SCENE = "msg-interior-v1";
+
 type VenueScene = Pick<ShowSummary, "venue" | "location"> & { scene: string; from?: string };
 
 const VENUE_SCENES: readonly VenueScene[] = [
   { venue: "The Quadrangle, Washington U.", location: "St. Louis, MO, USA", scene: "quadrangle-v1" },
   { venue: "Rich Stadium", location: "Buffalo, NY, USA", scene: "summer-stadium-v1" },
-  { venue: "Madison Square Garden", location: "New York, NY, USA", scene: "arena-arrival-v1" },
+  { venue: "Madison Square Garden", location: "New York, NY, USA", scene: MSG_INTERIOR_SCENE },
   { venue: "Red Rocks Amphitheatre", location: "Morrison, CO, USA", scene: "red-rocks-v1" },
   // The Tyvola Road arena opened in August 1988. Earlier Charlotte Coliseum shows played at the Independence Boulevard building.
   { venue: "Charlotte Coliseum", location: "Charlotte, NC, USA", scene: "charlotte-coliseum-v1", from: "1988-08-01" },

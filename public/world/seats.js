@@ -574,9 +574,9 @@ export function wholeGroups(list, count) {
 /* The seats of the day's gathering (seed), in its order, each { x, z, r, sit, face, blanket, group } (gathering), for a crowd of
    `count`: whole groups (wholeGroups), and none of a group any of whose people stand within what keepOuts names, which is left out
    whole and moves no one else. */
-export function seats(around, seed = 0, count = Infinity) {
+export function seats(around, seed = 0, count = Infinity, groundFits = () => true) {
   const keeps = keepOuts(around), all = gathering(seed).seats;
-  const clear = (x, z) => keeps.every(([kx, kz, d]) => Math.hypot(x - kx, z - kz) >= d);
+  const clear = (x, z) => groundFits(x, z) && keeps.every(([kx, kz, d]) => Math.hypot(x - kx, z - kz) >= d);
   const out = new Set(all.filter((s) => !clear(s.x, s.z)).map((s) => s.group)), left = all.filter((s) => !out.has(s.group));
   return left.slice(0, wholeGroups(left, count)).map(({ x, z, r, sit, face, blanket, group }) => ({ x, z, r, sit, face, blanket, group }));
 }

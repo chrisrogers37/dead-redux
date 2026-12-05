@@ -20,11 +20,13 @@ import { worldData } from "../../components/world/data";
 
 type Column = { x: number; z: number; r: number; top: number; poly?: number[][] };
 const editionScenes = CONCERT_EDITIONS.map(({ featuredDate }) => venueScene(getDailyShow(featuredDate)));
+const outsideScenes = ["quadrangle-v1", "summer-stadium-v1", "arena-arrival-v1"];
 
 describe("concert editions", () => {
   it("keeps three distinct editions in concert order", () => {
     expect(CONCERT_EDITIONS.map(({ showDate }) => showDate)).toEqual(["1969-04-17", "1986-07-04", "1991-09-10"]);
-    expect(editionScenes).toEqual(["quadrangle-v1", "summer-stadium-v1", "arena-arrival-v1"]);
+    expect(editionScenes).toEqual(["quadrangle-v1", "summer-stadium-v1", "msg-interior-v1"]);
+    expect(worldScene(editionScenes[2])?.interior).toBe("garden");
     expect(worldScene("constructor")).toBeUndefined();
     expect(worldScene("arena-arrival-v2")).toBeUndefined();
   });
@@ -107,7 +109,7 @@ describe("concert editions", () => {
   });
 
   it.each([52, 80])("draws distinct ground colours and gives each venue its own scenery on a %i grid", (grid) => {
-    const scenes = [undefined, ...editionScenes.map(worldScene)].map((recipe) => {
+    const scenes = [undefined, ...outsideScenes.map(worldScene)].map((recipe) => {
       const scene = new THREE.Scene();
       buildIsland(scene, grid, grid === 52, [], undefined, null, null, recipe);
       return scene;
@@ -118,10 +120,10 @@ describe("concert editions", () => {
       a.reduce((total, value, i) => total + Math.abs(value - b[i]), 0) / a.length;
     for (const [i, scene] of editions.entries()) {
       const edition = scene.children[0].geometry;
-      const stadium = editionScenes[i] === "summer-stadium-v1";
+      const stadium = outsideScenes[i] === "summer-stadium-v1";
       const stands = scene.getObjectByName("stadium-stands");
       expect(Boolean(stands)).toBe(stadium);
-      const campus = editionScenes[i] === "quadrangle-v1";
+      const campus = outsideScenes[i] === "quadrangle-v1";
       const hall = scene.getObjectByName("college-hall");
       expect(Boolean(hall)).toBe(campus);
       if (campus) {
@@ -129,7 +131,7 @@ describe("concert editions", () => {
         expect(hall.children[0].isMesh).toBe(true);
         expect(hall.children[0].geometry.groups).toHaveLength(0);
       }
-      const garden = editionScenes[i] === "arena-arrival-v1";
+      const garden = outsideScenes[i] === "arena-arrival-v1";
       const arena = scene.getObjectByName("garden-arena");
       expect(Boolean(arena)).toBe(garden);
       if (garden) {

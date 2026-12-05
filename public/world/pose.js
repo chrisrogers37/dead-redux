@@ -20,12 +20,13 @@ export const CRANE = { back: 14, sway: 2, ahead: 28 };
    `gap`, `line`, whose `tangentAt(d)` is the line's level unit tangent `d` m along it, and `height`. It is written into `to`, a
    { pos, look } of the caller's that is handed back, so that a frame need make none (main.js keeps one); with no `to`, a new one. */
 export function cranePose(deps, elapsed, to = { pos: { x: 0, y: 0, z: 0 }, look: { x: 0, y: 0, z: 0 } }) {
-  const { bearD, count, gap, line, height } = deps;
+  const { bearD, count, gap, line, height, confineCamera } = deps;
   const d = slotDistance(bearD, count, gap) - CRANE.back, p = line.at(d), t = line.tangentAt(d), ahead = line.at(d + CRANE.ahead);
   const sway = CRANE.sway * Math.sin((elapsed * Math.PI * 2) / 30);
   /* To the line's side: its tangent turned a quarter of a turn. */
   const x = p.x - t.z * sway, z = p.z + t.x * sway;
   to.pos.x = x; to.pos.y = height(x, z) + 9; to.pos.z = z;
+  confineCamera?.(to.pos);
   to.look.x = ahead.x; to.look.y = ahead.y + 8; to.look.z = ahead.z;
   return to;
 }
@@ -54,7 +55,7 @@ export function ridePose(post, crane, lean, to = { pos: { x: 0, y: 0, z: 0 }, lo
    up on a phone. Where a climb toward the lead bear would sink the visitor's bear, the view turns down first (keepInView). In first
    person it stands on the line, 6 m behind the last bear, the eye 6.5 m up, and looks 2 m over the lead bear's feet. */
 export function postPose(deps, yaw, pitch) {
-  const { third, phone, bearD, count, gap, line, height, keepInView } = deps;
+  const { third, phone, bearD, count, gap, line, height, keepInView, confineCamera } = deps;
   const lead = line.at(bearD);
   let x, z, eye = 6.5;
   if (third) {
@@ -67,6 +68,8 @@ export function postPose(deps, yaw, pitch) {
     x = p.x; z = p.z;
   }
   const pos = { x, y: height(x, z) + eye, z };
+  confineCamera?.(pos);
+  x = pos.x; z = pos.z;
   const h0 = Math.atan2(-(lead.x - x), -(lead.z - z)), dist = Math.hypot(lead.x - x, lead.z - z);
   let e0 = Math.atan2(lead.y + (third ? 5.6 : 2) - pos.y, dist);
   if (third) e0 -= keepInView(pos, { x: x - Math.sin(h0) * dist, y: pos.y + Math.tan(e0) * dist, z: z - Math.cos(h0) * dist });
