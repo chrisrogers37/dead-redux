@@ -3,6 +3,10 @@ import { describe, expect, it } from "vitest";
 import * as THREE from "three";
 import { buildGardenInterior } from "../../../public/world/garden-interior.js";
 import { GARDEN, gardenHeight, gardenPoint } from "../../../public/world/garden-layout.js";
+import { confineCamera, pathOptions } from "../../../public/world/garden-world.js";
+import { BEAR_GAP } from "../../../public/world/modes.js";
+import { buildPath, buildWalkLine } from "../../../public/world/path.js";
+import { cranePose, postPose, ridePose } from "../../../public/world/pose.js";
 
 function probe(angle: number, radius: number) {
   return gardenPoint(Math.sin(angle) * radius, Math.cos(angle) * radius);
@@ -40,6 +44,30 @@ describe("Garden interior scenery", () => {
       const above = yHit(scene, angle, radius, gardenHeight(x, z) + 0.25, true);
       expect(above).toBeGreaterThan(gardenHeight(x, z) + 10.5);
     }
+  });
+
+  it("eases under the gallery along the ride and between its two camera rigs", () => {
+    const line = buildWalkLine(buildPath(pathOptions), 0, 4.5, 0);
+    const samples = Math.ceil(line.length / 0.02);
+    for (const [phone, count] of [[false, 5], [false, 3], [true, 3], [true, 1]] as const) {
+      const deps = { third: true, phone, bearD: 0, count, gap: BEAR_GAP, line,
+        height: gardenHeight, keepInView: () => 0, confineCamera };
+      for (const lean of [0, 0.5, 1]) {
+        let previous: number | undefined;
+        let biggestStep = 0;
+        for (let i = 0; i <= samples; i++) {
+          deps.bearD = line.length * i / samples;
+          const { pos } = ridePose(postPose(deps, 0, 0), cranePose(deps, deps.bearD / 2.5), lean);
+          confineCamera(pos);
+          if (previous !== undefined) biggestStep = Math.max(biggestStep, Math.abs(pos.y - previous));
+          previous = pos.y;
+        }
+        expect(biggestStep, `phone=${phone}, count=${count}, lean=${lean}`).toBeLessThan(0.06);
+      }
+    }
+    const pos = { ...probe(Math.PI, 68), y: 32 };
+    confineCamera(pos);
+    expect(pos.y).toBeLessThan(20);
   });
 
   it("keeps open sightlines through the concourse into the floor bowl", () => {

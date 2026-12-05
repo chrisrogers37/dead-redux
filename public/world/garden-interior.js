@@ -2,7 +2,8 @@ import * as THREE from "three";
 import { GARDEN, gardenCoordinates, gardenHeight, gardenPoint } from "./garden-layout.js";
 
 const TAU = 2 * Math.PI;
-const STAGE_VOID = 0.48;
+export const GARDEN_GALLERY = Object.freeze({ innerRadius: 65.6, undersideY: 21.6, stageVoid: 0.48 });
+const { innerRadius: galleryRadius, undersideY: galleryY, stageVoid: STAGE_VOID } = GARDEN_GALLERY;
 const PORTAL_ANGLES = [2.04, 2.53, Math.PI, 3.75, 4.24];
 const PORTAL_HALF_WIDTH = 0.045;
 const SECTION_DIGITS = ["bc", "abged", "abgcd", "fgbc", "afgcd"];
@@ -204,9 +205,9 @@ export function buildGardenInterior(scene, { phone, tier }) {
   const roofEdgeY = roofRingHeight(wallRadius);
   ring(shell, 0, TAU, spokeCount * 2, wallRadius, floorY - 1, wallRadius, roofEdgeY,
     [0x302a2c, 0x332e30, 0x342e30, 0x332d31]);
-  ring(shell, STAGE_VOID, TAU - STAGE_VOID, 48, 65.6, 21.86, 66, 22.4, 0x555054);
-  ring(shell, STAGE_VOID, TAU - STAGE_VOID, 48, 65.6, 21.60, 65.6, 21.86, 0x8a705d);
-  ring(shell, STAGE_VOID, TAU - STAGE_VOID, 48, 65.6, 21.60, 74, 21.60, 0x312b2b);
+  ring(shell, STAGE_VOID, TAU - STAGE_VOID, 48, galleryRadius, 21.86, 66, 22.4, 0x555054);
+  ring(shell, STAGE_VOID, TAU - STAGE_VOID, 48, galleryRadius, galleryY, galleryRadius, 21.86, 0x8a705d);
+  ring(shell, STAGE_VOID, TAU - STAGE_VOID, 48, galleryRadius, galleryY, 74, galleryY, 0x312b2b);
   let first = 0;
   for (const [i, angle] of PORTAL_ANGLES.entries()) {
     const lo = angle - PORTAL_HALF_WIDTH, hi = angle + PORTAL_HALF_WIDTH;

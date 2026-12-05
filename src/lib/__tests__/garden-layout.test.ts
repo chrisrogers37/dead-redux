@@ -4,7 +4,7 @@ import { CatmullRomCurve3, Vector3 } from "three";
 import { STAGE } from "../../../public/world/ground.js";
 import {
   GARDEN, GARDEN_ENTRY, GARDEN_LOOP, GARDEN_PINS,
-  confineGarden, gardenCoordinates, gardenHeight, gardenPoint, gardenWalks,
+  confineGarden, gardenCoordinates, gardenHeight, gardenPoint, gardenWalkerFits, gardenWalks,
 } from "../../../public/world/garden-layout.js";
 
 const polar = (radius: number, angle: number) => gardenPoint(radius * Math.sin(angle), radius * Math.cos(angle));
@@ -48,6 +48,8 @@ describe("the Garden layout", () => {
       expect(at(64.001)).toBe(10.5);
       for (const radius of [48, 50, 52, 58, 62, 64, 66, 70]) {
         expect(walks(radius, angle, 1)).toBe(true);
+        const { x, z } = polar(radius, angle);
+        expect(gardenWalkerFits(x, z)).toBe(true);
       }
     }
   });
@@ -69,7 +71,7 @@ describe("the Garden layout", () => {
     const inspect = (radius: number, angle: number, side: number, depth: number) => {
       const p = { ...polar(radius, angle), heading: 1, pitch: 0.2 };
       confineGarden(p);
-      expect(gardenWalks(p.x, p.z)).toBe(true);
+      expect(gardenWalkerFits(p.x, p.z)).toBe(true);
       expect(p).toMatchObject({ heading: 1, pitch: 0.2 });
       const local = gardenCoordinates(p.x, p.z);
       expect(local.side).toBeCloseTo(side, 9);
@@ -78,13 +80,33 @@ describe("the Garden layout", () => {
       confineGarden(p);
       expect(p).toEqual(first);
     };
-    inspect(70, 0, 0, 50);
-    inspect(61, Math.PI, 0, -64);
-    inspect(77, Math.PI, 0, -72);
-    const edge = 1.9 - 0.36;
+    const { floorRadius, concourseStart, walkRadius, walkClearance, rampAngle, rampHalfWidth } = GARDEN;
+    const floor = floorRadius - walkClearance;
+    inspect(70, 0, 0, floor);
+    inspect(61, Math.PI, 0, -(concourseStart + walkClearance));
+    inspect(77, Math.PI, 0, -(walkRadius - walkClearance));
+    const edge = rampAngle - rampHalfWidth + Math.asin(walkClearance / floor);
     const projection = 58 * Math.cos(0.06);
     inspect(58, edge - 0.06, projection * Math.sin(edge), projection * Math.cos(edge));
     inspect(40, Math.PI, 0, -40);
+  });
+
+  it("keeps a bear clear of the handrails on both ramps and the rear concourse", () => {
+    const { rampAngle, rampHalfWidth, concourseStart } = GARDEN;
+    for (const sign of [-1, 1]) {
+      for (const edge of [rampAngle - rampHalfWidth, rampAngle + rampHalfWidth]) {
+        const p = polar(57, sign * edge);
+        const rail = polar(57, sign * (edge + Math.sign(edge - rampAngle) * 0.006));
+        expect(gardenWalkerFits(p.x, p.z)).toBe(false);
+        confineGarden(p);
+        expect(gardenWalkerFits(p.x, p.z)).toBe(true);
+        expect(Math.hypot(p.x - rail.x, p.z - rail.z)).toBeGreaterThan(1.8);
+      }
+    }
+    const p = polar(concourseStart, Math.PI);
+    confineGarden(p);
+    const { side, depth } = gardenCoordinates(p.x, p.z);
+    expect(Math.hypot(side, depth) - concourseStart - 0.08).toBeGreaterThan(1.65);
   });
 
   it("starts indoors at floor level looking toward the stage", () => {

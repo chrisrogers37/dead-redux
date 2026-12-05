@@ -1,11 +1,11 @@
-import { GARDEN, GARDEN_ENTRY, gardenPoint, gardenWalks } from "../../public/world/garden-layout.js";
+import { GARDEN, GARDEN_ENTRY, gardenPoint, gardenWalkerFits } from "../../public/world/garden-layout.js";
 
 export function gardenWalkPoses() {
-  const { floorRadius, concourseStart, walkRadius, rampAngle, rampHalfWidth } = GARDEN;
+  const { floorRadius, concourseStart, walkRadius, walkClearance, rampAngle, rampHalfWidth } = GARDEN;
   const poses = [GARDEN_ENTRY];
   const add = (side, depth) => {
     const p = gardenPoint(side, depth);
-    if (gardenWalks(p.x, p.z, 0.6)) {
+    if (gardenWalkerFits(p.x, p.z)) {
       for (let k = 0; k < 6; k++) poses.push({ ...p, heading: k * Math.PI / 3, pitch: k % 2 === 0 ? 0.15 : -0.15 });
     }
   };
@@ -19,7 +19,7 @@ export function gardenWalkPoses() {
       }
     }
   }
-  for (const r of [concourseStart + 1.6, walkRadius - 1.6]) {
+  for (const r of [concourseStart + walkClearance + 0.2, walkRadius - walkClearance - 0.2]) {
     for (let a = rampAngle; a < 2 * Math.PI - rampAngle + 0.01; a += 0.25) {
       add(r * Math.sin(a), r * Math.cos(a));
     }

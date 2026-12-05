@@ -1,12 +1,12 @@
 import * as THREE from "three";
-import { buildGardenInterior, gardenRoofHeight } from "./garden-interior.js";
-import { confineGarden, GARDEN, GARDEN_ENTRY, GARDEN_LOOP, GARDEN_PINS, gardenCoordinates, gardenHeight, gardenPoint, gardenWalks } from "./garden-layout.js";
+import { buildGardenInterior, GARDEN_GALLERY, gardenRoofHeight } from "./garden-interior.js";
+import { confineGarden, GARDEN, GARDEN_ENTRY, GARDEN_LOOP, GARDEN_PINS, gardenCoordinates, gardenHeight, gardenPoint, gardenWalkerFits, gardenWalks } from "./garden-layout.js";
 import { STAGE } from "./ground.js";
 
 export { buildGardenInterior as buildRoom, GARDEN_ENTRY as entry, gardenHeight as ground };
 export const pathOptions = { points: GARDEN_LOOP, ground: gardenHeight, pins: GARDEN_PINS, aim: 0 };
 export const stageOptions = { indoor: true, ground: gardenHeight, ceiling: gardenRoofHeight };
-export const boundary = { fits: gardenWalks, confine: confineGarden };
+export const boundary = { fits: gardenWalkerFits, confine: confineGarden };
 
 export function crowdFloor(x, z) {
   const { side, depth } = gardenCoordinates(x, z);
@@ -24,8 +24,11 @@ export function keepCameraInRoom(p, room = 1.2) {
 
 export function ceiling(x, _y, z, room) {
   const { side, depth } = gardenCoordinates(x, z);
-  const underGallery = Math.hypot(side, depth) > 65 && Math.abs(Math.atan2(side, depth)) > 0.46;
-  return (underGallery ? 20.65 : GARDEN.ceilingY - 3) - room;
+  const gallery = GARDEN_GALLERY;
+  // Lower the camera on its approach so it has full clearance before reaching the fascia.
+  const radial = THREE.MathUtils.smoothstep(Math.hypot(side, depth), gallery.innerRadius - 6.6, gallery.innerRadius - 0.6);
+  const angular = THREE.MathUtils.smoothstep(Math.abs(Math.atan2(side, depth)), gallery.stageVoid - 0.12, gallery.stageVoid - 0.02);
+  return THREE.MathUtils.lerp(GARDEN.ceilingY - 3, gallery.undersideY - 0.95, radial * angular) - room;
 }
 
 export function confineCamera(p) {

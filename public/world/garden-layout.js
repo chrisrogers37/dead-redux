@@ -12,13 +12,14 @@ export const GARDEN = Object.freeze({
   floorRadius: 50,
   concourseStart: 64,
   walkRadius: 72,
+  walkClearance: 1.8,
   wallRadius: 76,
   ceilingY: 35,
   rampAngle: 1.9,
   rampHalfWidth: 0.36,
 });
 
-const { center, floorY, concourseY, floorRadius, concourseStart, walkRadius, rampAngle, rampHalfWidth } = GARDEN;
+const { center, floorY, concourseY, floorRadius, concourseStart, walkRadius, walkClearance, rampAngle, rampHalfWidth } = GARDEN;
 const frontEdge = rampAngle - rampHalfWidth;
 const rearEdge = rampAngle + rampHalfWidth;
 const EPSILON = 1e-9;
@@ -47,26 +48,27 @@ export function gardenHeight(x, z) {
   return floorY + slope * (concourseY - floorY);
 }
 
-// The walkable region is symmetric, so one half of its perimeter describes both.
-const arcs = [
-  [floorRadius, 0, frontEdge],
-  [floorRadius, rearEdge, Math.PI],
-  [concourseStart, rearEdge, Math.PI],
-  [walkRadius, frontEdge, Math.PI],
-];
-const edges = [
-  [frontEdge, floorRadius, walkRadius],
-  [rearEdge, floorRadius, concourseStart],
-].map(([angle, inner, outer]) => ({ sin: Math.sin(angle), cos: Math.cos(angle), inner, outer }));
+// Half of the perimeter describes both sides. The player keeps room for the bear beside each rail.
+function walkRegion(floor, concourse, outer, front, rear) {
+  const arcs = [[floor, 0, front], [floor, rear, Math.PI], [concourse, rear, Math.PI], [outer, front, Math.PI]];
+  const edges = [[front, floor, outer], [rear, floor, concourse]]
+    .map(([angle, inner, outer]) => ({ sin: Math.sin(angle), cos: Math.cos(angle), inner, outer }));
+  return { floor, concourse, outer, front, rear, arcs, edges };
+}
 
-function inside(radius, angle) {
-  if (radius <= floorRadius + EPSILON) return true;
-  if (radius > walkRadius + EPSILON || angle < frontEdge - EPSILON) return false;
-  return radius >= concourseStart - EPSILON || angle <= rearEdge + EPSILON;
+const grounds = walkRegion(floorRadius, concourseStart, walkRadius, frontEdge, rearEdge);
+const clearanceAngle = Math.asin(walkClearance / (floorRadius - walkClearance));
+const walker = walkRegion(floorRadius - walkClearance, concourseStart + walkClearance, walkRadius - walkClearance,
+  frontEdge + clearanceAngle, rearEdge - clearanceAngle);
+
+function inside(radius, angle, { floor, concourse, outer, front, rear }) {
+  if (radius <= floor + EPSILON) return true;
+  if (radius > outer + EPSILON || angle < front - EPSILON) return false;
+  return radius >= concourse - EPSILON || angle <= rear + EPSILON;
 }
 
 // Find the closest perimeter point. With a destination, also project onto it.
-function boundaryDistanceSquared(side, depth, angle, destination = null) {
+function boundaryDistanceSquared(side, depth, angle, { arcs, edges }, destination = null) {
   const foldedSide = Math.abs(side);
   let best = Infinity;
   let bestSide = 0;
@@ -111,7 +113,13 @@ export function gardenWalks(x, z, margin = 0) {
   const side = sideOf(dx, dz);
   const depth = depthOf(dx, dz);
   const angle = Math.atan2(Math.abs(side), depth);
-  return inside(radius, angle) && (margin <= 0 || boundaryDistanceSquared(side, depth, angle) >= margin ** 2);
+  return inside(radius, angle, grounds) && (margin <= 0 || boundaryDistanceSquared(side, depth, angle, grounds) >= margin ** 2);
+}
+
+export function gardenWalkerFits(x, z) {
+  const dx = x - center.x, dz = z - center.z;
+  const angle = Math.atan2(Math.abs(sideOf(dx, dz)), depthOf(dx, dz));
+  return inside(Math.hypot(dx, dz), angle, walker);
 }
 
 /**
@@ -123,11 +131,11 @@ export function confineGarden(p) {
   const dx = p.x - center.x;
   const dz = p.z - center.z;
   const radius = Math.hypot(dx, dz);
-  if (radius <= floorRadius) return p;
+  if (radius <= walker.floor) return p;
   const side = sideOf(dx, dz);
   const depth = depthOf(dx, dz);
   const angle = Math.atan2(Math.abs(side), depth);
-  if (!inside(radius, angle)) boundaryDistanceSquared(side, depth, angle, p);
+  if (!inside(radius, angle, walker)) boundaryDistanceSquared(side, depth, angle, walker, p);
   return p;
 }
 
