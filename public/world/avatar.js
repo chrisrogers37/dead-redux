@@ -88,7 +88,7 @@ export function keepOutBox(landmark) {
   return box;
 }
 
-export function buildAvatar(scene, landmarks, { phone, reduced, columns = [], over = () => {}, ahead = (point, way) => { way[6] = 0; way[7] = 0; }, slide = () => {}, ceiling = () => Infinity, height = islandHeight }) {
+export function buildAvatar(scene, landmarks, { phone, reduced, columns = [], over = () => {}, ahead = (point, way) => { way[6] = 0; way[7] = 0; }, slide = () => {}, ceiling = () => Infinity, height = islandHeight, cameraGround = height }) {
   const bear = buildBear(scene, 0xeceae4), { g, legs, color } = bear;
   g.rotation.order = "YXZ";
   /* The head, for the stats and the sound's listener; the top of the head and the ground point under the bear, which the cameras
@@ -185,7 +185,7 @@ export function buildAvatar(scene, landmarks, { phone, reduced, columns = [], ov
 
   /* Keeps the point `p` FLOOR m over the ground. */
   function floored(p) {
-    p.y = Math.max(p.y, height(p.x, p.z) + FLOOR);
+    p.y = Math.max(p.y, cameraGround(p.x, p.z) + FLOOR);
   }
 
   /* Whether the point `p` is more than SLACK m further from where the camera will rest than its place has been since the
@@ -198,7 +198,7 @@ export function buildAvatar(scene, landmarks, { phone, reduced, columns = [], ov
      FLOOR m over the ground there and halfway along the boom, and under a crown. */
   function hang(p, room) {
     slide(p, room, tip);
-    p.y = Math.max(p.y, height(p.x, p.z) + FLOOR, 2 * (height((pivot.x + p.x) / 2, (pivot.z + p.z) / 2) + FLOOR) - pivot.y);
+    p.y = Math.max(p.y, cameraGround(p.x, p.z) + FLOOR, 2 * (cameraGround((pivot.x + p.x) / 2, (pivot.z + p.z) / 2) + FLOOR) - pivot.y);
     under(p, room);
   }
 

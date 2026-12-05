@@ -18,6 +18,7 @@ import {
 } from "./assets.mjs";
 import { BAND_DAYS, bandPath } from "./band.mjs";
 import { gardenWalkPoses } from "./garden.mjs";
+import { winterlandWalkPoses } from "./winterland.mjs";
 import { CARD, foldBack, forgetShelves, hudAway, keepsShelves, PARTS, reach, servedFailure, shelfAt, shelfTab } from "./hud.mjs";
 import { shaderProblem } from "./shader.mjs";
 import { stagePages, stageWholePages } from "./stage.mjs";
@@ -125,7 +126,12 @@ const PAGES = [
   { path: "/2026-11-30", devices: ["desktop", "phone", "desktop-reduced"], ready: "#world[data-world='ready']", shots: ["1991-09-12-garden-repeat"] },
   { path: "/2026-12-07?pose=garden-concourse", devices: ["desktop", "phone", "phone-landscape"], ready: "#world[data-world='ready']", shots: ["1987-09-18-garden-concourse"] },
   { path: "/2026-11-30", devices: ["desktop-nowebgl", "phone-nowebgl"], ready: "#world[data-world='fallback']", shots: ["1991-09-12-garden-still"] },
-  { path: "/2026-11-30?pose=sweep", devices: ["desktop", "phone", "tv"], ready: "#world[data-world='ready']", shots: [], sweep: [0, 7], gardenSweep: true },
+  { path: "/2026-11-30?pose=sweep", devices: ["desktop", "phone", "tv"], ready: "#world[data-world='ready']", shots: [], sweep: [0, 7], walkLayout: "garden" },
+  // Winterland in 1967 and 1977, plus its still without WebGL.
+  { path: "/2026-12-06", devices: ["desktop", "phone", "desktop-reduced"], ready: "#world[data-world='ready']", shots: ["1967-10-22-winterland-entry"] },
+  { path: "/2027-01-07?pose=winterland-gallery", devices: ["desktop", "phone"], ready: "#world[data-world='ready']", shots: ["1977-06-09-winterland-gallery"] },
+  { path: "/2027-01-07", devices: ["desktop-nowebgl", "phone-nowebgl"], ready: "#world[data-world='fallback']", shots: ["1977-06-09-winterland-still"] },
+  { path: "/2026-12-06?pose=sweep", devices: ["desktop", "phone", "tv"], ready: "#world[data-world='ready']", shots: [], sweep: [0, 4], walkLayout: "winterland", sweepInRest: true },
   // A fixed day whose show never changes, so every run plays the same tracks.
   {
     path: "/2026-10-20",
@@ -763,8 +769,12 @@ const sweeps = [];
 // For each track index, puts the world on that track, as the player's player:track event does, then the visitor's bear at each of the
 // sweep's poses, and logs the most draw calls a frame drew, the pose that drew them, the tier's budget and the test poses' calls. A
 // peak over the budget is a failure, named with its pose.
-const sweepWalk = async (page, device, tracks, gardenSweep) => {
-  const poses = gardenSweep ? gardenWalkPoses() : SWEEP_POSES;
+const WALK_LAYOUTS = new Map([
+  ["garden", gardenWalkPoses],
+  ["winterland", winterlandWalkPoses],
+]);
+const sweepWalk = async (page, device, tracks, walkLayout) => {
+  const poses = walkLayout ? WALK_LAYOUTS.get(walkLayout)() : SWEEP_POSES;
   for (const index of tracks) {
     const started = Date.now();
     const [tier, title] = await page.evaluate((i) => {
@@ -774,7 +784,7 @@ const sweepWalk = async (page, device, tracks, gardenSweep) => {
     const calls = await page.evaluate(readWalkCalls, poses);
     const { calls: peak, pose } = sweepPeak(poses, calls);
     const where = `x ${pose.x.toFixed(1)}, z ${pose.z.toFixed(1)}, heading ${pose.heading.toFixed(3)}`;
-    const labels = gardenSweep ? ["garden-entry"] : Object.keys(TEST_POSES);
+    const labels = walkLayout ? [walkLayout + "-entry"] : Object.keys(TEST_POSES);
     const tests = labels.map((name, i) => `${name} ${calls[i]}`).join(", ");
     // One line, in the log and in the summary, whatever the track's title holds.
     const line = logText(
@@ -888,7 +898,7 @@ try {
       height: options.viewport.height * MAX_SCREENS,
     };
 
-    for (const [k, { path, shots, steps, end, ready, sweep, gardenSweep, failAudio, status, served, whole, ownIdle }] of pages.entries()) {
+    for (const [k, { path, shots, steps, end, ready, sweep, walkLayout, failAudio, status, served, whole, ownIdle }] of pages.entries()) {
       // A page with a step that needs the ride in one of its looks loads with this device's wait, unless it keeps the page's own.
       const url = pageUrl(path, device, steps?.some((step) => step.ride) && !ownIdle ? rideIdle(device) : null);
       // Each page loads as on a first visit, with nothing stored for the shelves or the card, unless it reads what the page before it
@@ -936,7 +946,7 @@ try {
       // A page shot whole is in first person with the shelves away, until its steps are done. After a page shot whole it is so already.
       if (whole) await showWhole(page, true, `${device} ${path}`);
       // A sweep that cannot finish fails the run at the end, so the shots after it are still taken.
-      if (sweep) await sweepWalk(page, device, sweep, gardenSweep).catch((error) => failures.push(`sweep ${device}: ${error.message}`));
+      if (sweep) await sweepWalk(page, device, sweep, walkLayout).catch((error) => failures.push(`sweep ${device}: ${error.message}`));
 
       for (const [i, shot] of shots.entries()) {
         if (i > 0) {

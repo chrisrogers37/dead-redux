@@ -3,6 +3,7 @@ import { buildGardenInterior, GARDEN_GALLERY, gardenRoofHeight } from "./garden-
 import { confineGarden, GARDEN, GARDEN_ENTRY, GARDEN_LOOP, GARDEN_PINS, gardenCoordinates, gardenHeight, gardenPoint, gardenWalkerFits, gardenWalks } from "./garden-layout.js";
 import { STAGE } from "./ground.js";
 
+export { frameCrane } from "./pose.js";
 export { buildGardenInterior as buildRoom, GARDEN_ENTRY as entry, gardenHeight as ground };
 export const pathOptions = { points: GARDEN_LOOP, ground: gardenHeight, pins: GARDEN_PINS, aim: 0 };
 export const stageOptions = { indoor: true, ground: gardenHeight, ceiling: gardenRoofHeight };
@@ -34,22 +35,6 @@ export function ceiling(x, _y, z, room) {
 export function confineCamera(p) {
   keepCameraInRoom(p);
   p.y = Math.min(ceiling(p.x, p.y, p.z, 1.2), Math.max(p.y, gardenHeight(p.x, p.z) + 1.6));
-}
-
-// A tight turn in the bowl can leave the visitor out of the frame.
-export function frameCrane(camera, look, head) {
-  const { x, z } = camera.position;
-  const dx = look.x - x, dz = look.z - z;
-  const heading = Math.atan2(dx, dz);
-  const bearHeading = Math.atan2(head.x - x, head.z - z);
-  const delta = Math.atan2(Math.sin(heading - bearHeading), Math.cos(heading - bearHeading));
-  const limit = Math.atan(Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.aspect) * 0.45;
-  const beyond = delta - THREE.MathUtils.clamp(delta, -limit, limit);
-  if (!beyond) return;
-  const corrected = heading - beyond;
-  const distance = Math.hypot(dx, dz);
-  look.x = x + Math.sin(corrected) * distance;
-  look.z = z + Math.cos(corrected) * distance;
 }
 
 function facingStage(side, depth, pitch) {

@@ -248,6 +248,7 @@ const planOf = (shard?: string): Files => {
   }
   return plans.get(shard)!;
 };
+const sweeping = (page: Files["pages"][number]) => page.path.endsWith("?pose=sweep");
 const pageKey = ({ device, path, stills }: Files["pages"][number]) => `${device} ${path} ${stills.join(",")}`;
 const filesOf = ({ pages, recordings, assets }: Files) => [...pages.flatMap((page) => page.stills), ...recordings, ...assets];
 // The page of a plan that takes a still, as its place in the plan's order; -1 when the plan does not take it.
@@ -297,17 +298,18 @@ describe("the shoot's shards, by the script's own lists", () => {
     }
   });
 
-  it("shoots every device but the desktop in `rest`, all but its sweep, with the recordings and the images; the desktop in the other two, and the sweeps with its pages that only look", () => {
+  it("runs later venue sweeps in `rest` and keeps the fixed island and Garden sweeps in `desktop-looks`", () => {
     const whole = planOf(), rest = planOf(REST), looks = planOf(LOOKS);
-    const sweeping = (page: Files["pages"][number]) => page.path.endsWith("?pose=sweep");
-    expect(rest.pages).toEqual(whole.pages.filter((page) => page.device !== SPLIT_DEVICE && !sweeping(page)));
+    const restSweep = (page: Files["pages"][number]) => page.path === "/2026-12-06?pose=sweep";
+    expect(rest.pages).toEqual(whole.pages.filter((page) => restSweep(page) || (page.device !== SPLIT_DEVICE && !sweeping(page))));
     expect(rest.recordings).toEqual(whole.recordings);
     expect(rest.assets).toEqual(whole.assets);
-    expect(looks.pages.filter((page) => page.device !== SPLIT_DEVICE)).toEqual(whole.pages.filter((page) => page.device !== SPLIT_DEVICE && sweeping(page)));
+    expect(looks.pages.filter((page) => page.device !== SPLIT_DEVICE)).toEqual(whole.pages.filter((page) => page.device !== SPLIT_DEVICE && sweeping(page) && !restSweep(page)));
     expect(looks.pages.filter((page) => page.device !== SPLIT_DEVICE).map((page) => [page.device, page.path])).toEqual([
       ["phone", "/2026-11-30?pose=sweep"], ["phone", "/2026-10-20?pose=sweep"],
       ["tv", "/2026-11-30?pose=sweep"], ["tv", "/2026-10-20?pose=sweep"],
     ]);
+    expect(rest.pages.filter(restSweep).map(({ device }) => device)).toEqual(["desktop", "phone", "tv"]);
     for (const shard of [ACTS, LOOKS]) {
       const part = planOf(shard);
       expect(part.pages.filter((page) => page.device === SPLIT_DEVICE).length, shard).toBeGreaterThan(0);
@@ -330,6 +332,7 @@ describe("the shoot's shards, by the script's own lists", () => {
 
   it("keeps each desktop page that depends on an earlier one in that page's shard, after it, with the same pages that act between them", () => {
     const whole = planOf(), acts = planOf(ACTS), looks = planOf(LOOKS);
+    const looking = [...looks.pages, ...planOf(REST).pages.filter(sweeping)].map(pageKey);
     for (const [still, earlier, why] of NEEDS) {
       // A still that was renamed, or that the shoot no longer takes, is not a failure of the split: the list above is out of date.
       for (const name of [still, earlier]) {
@@ -341,7 +344,6 @@ describe("the shoot's shards, by the script's own lists", () => {
       expect(after, `${still}: ${why}`).toBeGreaterThan(before);
       // The pages between the two in the whole shoot are between them here, bar the ones that only look.
       const between = whole.pages.slice(pageTaking(whole, earlier) + 1, pageTaking(whole, still)).map(pageKey);
-      const looking = looks.pages.map(pageKey);
       expect(acts.pages.slice(before + 1, after).map(pageKey), why).toEqual(between.filter((key) => !looking.includes(key)));
     }
     // The shelves' two pages stand next to each other: a page between them would be shot with the shelves away.
@@ -353,7 +355,7 @@ describe("the shoot's shards, by the script's own lists", () => {
     for (const still of ["desktop-fixed-stage-slope.png", "desktop-fixed-crowd.png", "desktop-fixed-grove-pines.png", "desktop-fixed-near-tuning.png", "desktop-fixed-stone-cassidy.png", "desktop-archive.png", "desktop-2026-05-10.png"]) {
       expect(pageTaking(looks, still), still).toBeGreaterThanOrEqual(0);
     }
-    // Both layouts are swept on the three rendering tiers in the looks shard.
+    // Three rendering tiers cover both the Garden and the standard island in this shard.
     for (const date of ["2026-10-20", "2026-11-30"]) {
       const sweeps = looks.pages.filter((page) => page.path === `/${date}?pose=sweep` && page.stills.length === 0);
       expect(sweeps.map((page) => page.device)).toEqual(["desktop", "phone", "tv"]);
@@ -398,9 +400,9 @@ describe("the shoot's shards, by the script's own lists", () => {
     const script = readFileSync(join(ROOT, ".github/screenshots/shoot.mjs"), "utf8");
     expect(script).toContain("const noWebGL = plan.pages.some(([device]) => NO_WEBGL.has(device)) ? await chromium.launch({");
     expect(script).toContain("await noWebGL?.close();");
-    // And the two desktop shards have none, while the rest has both views of the island and the Garden.
+    // And the two desktop shards have none, while the rest has both views of the island, the Garden and Winterland.
     const webglOff = (shard: string) => planOf(shard).pages.filter((page) => page.device.endsWith("-nowebgl")).length;
-    expect([webglOff(ACTS), webglOff(LOOKS), webglOff(REST)]).toEqual([0, 0, 4]);
+    expect([webglOff(ACTS), webglOff(LOOKS), webglOff(REST)]).toEqual([0, 0, 6]);
   });
 
   it("loads the browser's package only once it has a site to shoot, so its plan prints where the package is not installed", () => {
