@@ -4,7 +4,8 @@ import * as THREE from "three";
 import { buildGardenInterior } from "../../../public/world/garden-interior.js";
 import { GARDEN, gardenHeight, gardenPoint } from "../../../public/world/garden-layout.js";
 import { confineCamera, frameCrane, pathOptions } from "../../../public/world/garden-world.js";
-import { BEAR_GAP, slotDistance } from "../../../public/world/modes.js";
+import { buildAvatar } from "../../../public/world/avatar.js";
+import { BEAR_GAP, slotAt, slotDistance } from "../../../public/world/modes.js";
 import { buildPath, buildWalkLine } from "../../../public/world/path.js";
 import { cranePose, postPose, ridePose } from "../../../public/world/pose.js";
 
@@ -96,6 +97,23 @@ describe("Garden interior scenery", () => {
       }
       expect(worst).toBeLessThan(0.83);
     }
+  });
+
+  it("keeps the visitor's feet in frame when the desktop crane crosses the steep turn", () => {
+    const line = buildWalkLine(buildPath(pathOptions), 0, 4.5, 0);
+    const deps = { third: true, phone: false, bearD: 83, count: 5, gap: BEAR_GAP, line,
+      height: gardenHeight, keepInView: () => 0, confineCamera };
+    const camera = new THREE.PerspectiveCamera(60, 16 / 9, 0.5, 900);
+    const avatar = buildAvatar(new THREE.Scene(), [], { phone: false, reduced: true, height: gardenHeight });
+    const visitor = slotAt(line, slotDistance(deps.bearD, deps.count, deps.gap));
+    avatar.step(visitor.x, visitor.z, visitor.heading, 1 / 60);
+    const crane = cranePose(deps, 21, { pos: new THREE.Vector3(), look: new THREE.Vector3() });
+    camera.position.copy(crane.pos);
+    frameCrane(camera, crane.look, avatar.head);
+    avatar.tilt(camera, crane.look, avatar.feet, -0.85, 0.45);
+    camera.lookAt(crane.look);
+    camera.updateMatrixWorld();
+    expect(avatar.report(camera, null).clear).toBe(true);
   });
 
   it("settles without cutting the look a phone visitor turned away from the route", () => {

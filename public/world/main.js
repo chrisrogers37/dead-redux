@@ -812,7 +812,8 @@ function start(gl) {
           camera.position.copy(craneAt.pos);
           if (third) {
             garden?.frameCrane(camera, lookTarget, avatar.head);
-            if (phone || garden) avatar.tilt(camera, lookTarget, avatar.feet, phone ? plateY() : -0.85);
+            if (phone) avatar.tilt(camera, lookTarget, avatar.feet, plateY());
+            else if (garden) avatar.tilt(camera, lookTarget, avatar.feet, -0.85, 0.45);
           }
           if (post) {
             ridePose(post, craneAt, lean, onWay);

@@ -439,8 +439,8 @@ export function buildAvatar(scene, landmarks, { phone, reduced, columns = [], ov
     return Math.max(0, Math.min(cap, Math.atan(ndcY * T) - Math.atan2(f.dot(u), f.dot(d))));
   }
   /* Turns `aim` down about the camera that far. */
-  function tilt(camera, aim, point, ndcY) {
-    const turn = turnDown(camera, camera.position, aim, point, ndcY), dist = aim.distanceTo(camera.position);
+  function tilt(camera, aim, point, ndcY, cap) {
+    const turn = turnDown(camera, camera.position, aim, point, ndcY, cap), dist = aim.distanceTo(camera.position);
     if (turn > 0) aim.copy(camera.position).addScaledVector(d.multiplyScalar(Math.cos(turn)).addScaledVector(u, -Math.sin(turn)), dist);
   }
 
