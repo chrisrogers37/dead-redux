@@ -5,31 +5,33 @@ import { hull, outside, standClear } from "./collide.js";
 import { isDrums, isSpace } from "./seats.js";
 
 /* The setlist is the path: a closed loop over the island, with a landmark at each song's point. */
-export function buildPath() {
-  const LOOP = [TRAILHEAD, G(97, 172), G(94, 158), G(90, 144), G(86, 128), G(82, 112), G(100, 100), G(118, 92), G(110, 72), G(104, 50),
+const ISLAND_LOOP = [TRAILHEAD, G(97, 172), G(94, 158), G(90, 144), G(86, 128), G(82, 112), G(100, 100), G(118, 92), G(110, 72), G(104, 50),
     G(100, 14), G(42, 40), G(12, 100), G(66, 108), G(134, 108), G(188, 100), G(160, 160), G(122, 184), G(104, 180)];
-  const curve = new THREE.CatmullRomCurve3(LOOP.map(([x, z]) => new THREE.Vector3(x, 0, z)), true, "catmullrom", 0.5);
+const ISLAND_PINS = [6, 13, 14];
+
+export function buildPath({ points = ISLAND_LOOP, ground = height, pins = ISLAND_PINS, aim = 4 } = {}) {
+  const curve = new THREE.CatmullRomCurve3(points.map(([x, z]) => new THREE.Vector3(x, 0, z)), true, "catmullrom", 0.5);
   /* Twenty arc-length steps per loop point, so each loop point falls on a step. */
-  curve.arcLengthDivisions = LOOP.length * 20;
+  curve.arcLengthDivisions = points.length * 20;
   const lengths = curve.getLengths();
   const curveLength = lengths[lengths.length - 1];
-  const at = (u) => { const p = curve.getPointAt(((u % 1) + 1) % 1); p.y = height(p.x, p.z); return p; };
+  const at = (u) => { const p = curve.getPointAt(((u % 1) + 1) % 1); p.y = ground(p.x, p.z); return p; };
   const tangentAt = (u) => curve.getTangentAt(((u % 1) + 1) % 1);
   /* Where loop point k lies along the loop, from 0 at the trailhead to 1 back at it. */
   const pointU = (k) => lengths[k * 20] / curveLength;
-  return { curve, curveLength, at, tangentAt, pointU };
+  return { curve, curveLength, at, tangentAt, pointU, ground, pins, aim };
 }
 
 /* Where each song's landmark stands along the loop (0 to 1 from the trailhead), with one more entry, 1, for the show's end.
    Songs are spaced by their start times between pins: set 2's opener on the summit (loop point 6), Drums in the left cave
    (point 13) and Space in the right one (point 14). A pin that does not apply, or would run backward, is left out. */
-export function layout(tracks, set2Start, { pointU }) {
+export function layout(tracks, set2Start, { pointU, pins: [set2Pin, drumsPin, spacePin] = ISLAND_PINS }) {
   const N = tracks.length;
   const start = [0];
   for (const t of tracks) start.push(start[start.length - 1] + t.duration);
   const drums = tracks.findIndex((t) => isDrums(t.title)), space = tracks.findIndex((t) => isSpace(t.title));
   const pins = [[0, 0]];
-  for (const [i, u] of [[set2Start, pointU(6)], [drums, pointU(13)], [space, pointU(14)]]) {
+  for (const [i, u] of [[set2Start, pointU(set2Pin)], [drums, pointU(drumsPin)], [space, pointU(spacePin)]]) {
     if (i !== null && i > pins[pins.length - 1][0] && i < N) pins.push([i, u]);
   }
   pins.push([N, 1]);
@@ -47,7 +49,7 @@ export function layout(tracks, set2Start, { pointU }) {
    NEAR_ROOM beside it from the landmark's furthest reach (placeLandmarks), so that a long landmark's near end is not under the
    frame: the road's slab reaches 9.2 m. The first-person view is centred NEAR_AIM m up the landmark, which at 14 m keeps the foot
    and the top of a 12 m landmark in a desktop's frame, and a flat one, lying downhill, in it too. */
-const NEAR_SHORT = 14, NEAR_CLOSER = [11, 8], NEAR_ROOM = [8, 6, 4], NEAR_CLEAR = 4, NEAR_AIM = 4;
+const NEAR_SHORT = 14, NEAR_CLOSER = [11, 8], NEAR_ROOM = [8, 6, 4], NEAR_CLEAR = 4;
 
 /* Where ?pose=near-K stands the visitor: on the path, `short` metres in a straight line from where landmark k really stands, which may be
    off its song's point (placeLandmarks), or as far as its reach asks, found by stepping back along the path from that point, the
@@ -56,7 +58,7 @@ const NEAR_SHORT = 14, NEAR_CLOSER = [11, 8], NEAR_ROOM = [8, 6, 4], NEAR_CLEAR 
    stands in the view from there, the visitor stands closer, at the first of NEAR_CLOSER that clears it, or the last, and `clear` says
    whether the view is clear in the end. It faces the landmark and looks NEAR_AIM m up it, no steeper than the walk's own tilt goes
    (0.8 rad, main.js). Null where there is no landmark k, or the path never gets `short` metres from it. */
-export function nearStand({ at, curveLength }, landmarkU, landmarks, k, short = NEAR_SHORT) {
+export function nearStand({ at, curveLength, aim = 4 }, landmarkU, landmarks, k, short = NEAR_SHORT) {
   const to = landmarks[k]?.position;
   if (!to) return null;
   const gap = (p) => Math.hypot(p.x - to.x, p.z - to.z);
@@ -87,7 +89,7 @@ export function nearStand({ at, curveLength }, landmarkU, landmarks, k, short = 
     if (closer >= short || !blocked(p)) break;
     p = spot(Math.max(closer, reach + NEAR_ROOM[n + 1]));
   }
-  const pitch = Math.atan2(to.y + NEAR_AIM - p.y - FIRST_EYE, gap(p));
+  const pitch = Math.atan2(to.y + aim - p.y - FIRST_EYE, gap(p));
   return { x: p.x, z: p.z, heading: Math.atan2(p.x - to.x, p.z - to.z), pitch: Math.max(-0.8, Math.min(0.8, pitch)), clear: !blocked(p) };
 }
 
@@ -96,7 +98,7 @@ export function nearStand({ at, curveLength }, landmarkU, landmarks, k, short = 
    tightest turn wider than a bear. On a right bend it stays out: the outside of a bend, even where the loop doubles back at its
    closing, is rounder than the path. It keeps its own arc-length table, so bears spaced along it by distance keep their gaps and an
    even pace. `dOf` converts the path's u to distance on the line. */
-export function buildWalkLine({ curve, curveLength }, side, rMin = 4.5, passes = 200, ease = 8) {
+export function buildWalkLine({ curve, curveLength, ground = height }, side, rMin = 4.5, passes = 200, ease = 8) {
   const M = 1600, ds = curveLength / M;
   const P = [], T = [], N = [];
   for (let i = 0; i < M; i++) {
@@ -129,7 +131,7 @@ export function buildWalkLine({ curve, curveLength }, side, rMin = 4.5, passes =
   const at = (d) => {
     const f = sampleAt(d), i = Math.floor(f), w = f - i, a = Q[i % M], b = Q[(i + 1) % M];
     const x = a[0] + (b[0] - a[0]) * w, z = a[1] + (b[1] - a[1]) * w;
-    return new THREE.Vector3(x, height(x, z), z);
+    return new THREE.Vector3(x, ground(x, z), z);
   };
   const tangentAt = (d) => { const a = at(d - 1), b = at(d + 1); return new THREE.Vector3(b.x - a.x, 0, b.z - a.z).normalize(); };
   const dOf = (u) => { const f = (((u % 1) + 1) % 1) * M, i = Math.floor(f); return D[i] + (D[i + 1] - D[i]) * (f - i); };

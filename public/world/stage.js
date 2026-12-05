@@ -159,12 +159,17 @@ const SIDE_COLS = 2, SIDE_ROWS = 2, SIDE_AT = [7.76, 2.7];
 const AMP = [0.8, 0.95, 0.45, 0.3], GRILLE = 0x635c53, AMP_TURN = 0.35;
 const AMPS = [{ role: "lead", at: [-8.25, -1.05] }, { role: "bass", at: [-8.45, 0.25] }, { role: "rhythm", at: [8.45, -0.85] }];
 
+const defaultCeiling = () => 35;
+
 /* Builds the stage. With `shadows` the sun casts the desktop's one shadow map, framed on the stage alone. `panelMat` is the light panel's
    material (sky.js) and `colors` the sky's uniforms, whose two colours the rig's beams take. Returns the group, the light panel, the stage
    light (the downgrade turns it off), the rig (rig.js), the band (band.js), `move`, which plays it, `fit`, which fits its thin parts
    to the canvas, and `lightBand`, which sets the band's own steady light for the hour (band.js `light`). The stage and the band are those of the show on `showDate` (YYYY-MM-DD, STAGES and lineup.js); without one, the roof's
-   stage and the six of 1979 to 1990. */
-export function buildStage(scene, sun, shadows, panelMat, colors, showDate) {
+   stage and the six of 1979 to 1990. The indoor profile uses the same line-up and takes the arena's
+   ground function for the deck and walking clearance and the ceiling height at each suspension point. */
+/** @param {{ indoor?: boolean, ground?: (x: number, z: number) => number, ceiling?: (x: number, z: number) => number }} [options] */
+export function buildStage(scene, sun, shadows, panelMat, colors, showDate = /** @type {string | null} */ (null), options = {}) {
+  const { indoor = false, ground = height, ceiling = defaultCeiling } = options;
   const group = new THREE.Group();
   group.position.set(STAGE[0], SHELF_Y, STAGE[1]);
   group.rotation.y = FACING;
@@ -177,10 +182,15 @@ export function buildStage(scene, sun, shadows, panelMat, colors, showDate) {
   const stone = new THREE.MeshLambertMaterial({ color: 0x8e8a82, flatShading: true });
   const dark = new THREE.MeshLambertMaterial({ color: 0x1a1816, flatShading: true });
   const still = new THREE.Group();
-  still.add(mesh(new THREE.CylinderGeometry(FLOOR_R, 9.5, 2.7, FLOOR_SIDES), wood, 0, -0.15, 0));
-  STILL[showDate ? stageOn(showDate).stage : "roof"](still, group, { dark, stone });
+  const era = showDate ? stageOn(showDate).stage : "roof";
+  if (indoor) {
+    gardenStage(still, group, { dark, ground, ceiling, late: era === "stadium" });
+  } else {
+    still.add(mesh(new THREE.CylinderGeometry(FLOOR_R, 9.5, 2.7, FLOOR_SIDES), wood, 0, -0.15, 0));
+    STILL[era](still, group, { dark, stone });
+  }
   group.add(still);
-  const reach = reachRound(still.children.slice(1), group);
+  const reach = indoor ? reachRound(still.children, group, ground, []) : reachRound(still.children.slice(1), group);
   mergeStill(still);
   for (const m of still.children) { m.castShadow = true; m.receiveShadow = true; }
 
@@ -193,6 +203,14 @@ export function buildStage(scene, sun, shadows, panelMat, colors, showDate) {
   /* The band and its furniture stand on the platform's floor (band.js), as the show's line-up (lineup.js). */
   const band = buildBand(group, FLOOR, showDate ? lineupOn(showDate).roles : SIX, showDate ?? null);
   const rig = buildRig(group, colors);
+  if (indoor) {
+    // Shorten the cones in lamp space, leaving their origin, normalized fade and animated aim intact.
+    const scale = new THREE.Vector3().setScalar(0.46), lamp = new THREE.Matrix4();
+    for (let i = 0; i < BEAMS; i++) {
+      rig.mesh.getMatrixAt(i, lamp);
+      rig.mesh.setMatrixAt(i, lamp.scale(scale));
+    }
+  }
 
   if (shadows) {
     /* The sun keeps its direction but aims at the stage, so its shadow camera frames the stage alone. */
@@ -221,8 +239,9 @@ export function buildStage(scene, sun, shadows, panelMat, colors, showDate) {
    bear's feet as standing as high or as low as the ground does anywhere they could stand while a part is within its reach (ground.js
    height). Convex, so a walk slides along it and never into a corner of it; where the parts stand back from the platform's edge, as
    at the front, it is the platform's own. In the world's frame, counter-clockwise, as collide.js's outlines are. A part is each
-   mesh among `parts`, a group's too: what is not a mesh has no shape of its own. */
-export function reachRound(parts, group) {
+   mesh among `parts`, a group's too: what is not a mesh has no shape of its own. An empty platform outline includes the deck's
+   actual shape in `parts` instead. */
+export function reachRound(parts, group, ground = height, platform = PLATFORM_REACH) {
   const p = new THREE.Vector3(), each = [], meshes = [];
   let far = 0;
   group.updateMatrixWorld(true);
@@ -242,8 +261,8 @@ export function reachRound(parts, group) {
      out to the furthest part's reach, read every degree round and every quarter metre out. */
   const out = far + reachOver(-Infinity, Infinity);
   let rise = -Infinity, dip = -Infinity;
-  for (let k = 0; k < 360; k++) for (let r = STAGE_REACH; r <= out + 0.25; r += 0.25) {
-    const a = (k * Math.PI) / 180, h = height(STAGE[0] + r * Math.sin(a), STAGE[1] + r * Math.cos(a)) - SHELF_Y;
+  for (let k = 0; k < 360; k++) for (let r = platform.length ? STAGE_REACH : 0; r <= out + 0.25; r += 0.25) {
+    const a = (k * Math.PI) / 180, h = ground(STAGE[0] + r * Math.sin(a), STAGE[1] + r * Math.cos(a)) - SHELF_Y;
     rise = Math.max(rise, h); dip = Math.max(dip, -h);
   }
   /* The parts by how far the bear reaches at their heights, each reach's parts as one outline; each corner of it carried that far out
@@ -255,7 +274,7 @@ export function reachRound(parts, group) {
     if (!byReach.has(reach)) byReach.set(reach, []);
     byReach.get(reach).push(...feet);
   }
-  const corners = [...PLATFORM_REACH], k = 1 / Math.cos(Math.PI / 32);
+  const corners = [...platform], k = 1 / Math.cos(Math.PI / 32);
   for (const [reach, feet] of byReach) for (const [x, z] of hull(feet)) {
     for (let j = 0; j < 32; j++) corners.push([x + reach * k * Math.sin((j * Math.PI) / 16), z + reach * k * Math.cos((j * Math.PI) / 16)]);
   }
@@ -312,24 +331,66 @@ STILL.arena = function arena(still, group, { dark, stone }) {
   for (let i = 0; i < BEAMS; i++) still.add(mesh(new THREE.BoxGeometry(CLAMP[0], CHORD, CLAMP[1]), grey, lampOf(i).x, under, lampOf(i).z));
 
   for (const side of [-1, 1]) {
-    /* The flown PA, on two chains from the truss's bottom chords. */
-    const fly = new THREE.Group(), top = ROOF_UNDER - FLY_HANG;
-    fly.position.set(side * FLY_AT[0], top, FLY_AT[1]);
-    fly.rotation.set(FLY_DOWN, -side * FLY_IN, 0, "YXZ");
-    fly.add(mesh(new THREE.BoxGeometry(FLY_COLS * CAB[0] + 0.1, 0.08, CAB[2]), dark, 0, -0.04, 0));
-    for (let c = 0; c < FLY_COLS; c++) for (let r = 0; r < FLY_ROWS; r++) {
-      cabinet(fly, mats, (c + 0.5 - FLY_COLS / 2) * CAB[0], -0.08 - (r + 0.5) * CAB[1]);
-    }
-    fly.updateMatrix();
-    for (const u of [-0.5, 0.5]) {
-      const hook = new THREE.Vector3(u * CAB[0], 0, 0).applyMatrix4(fly.matrix), drop = ROOF_UNDER - hook.y;
-      still.add(mesh(new THREE.BoxGeometry(0.04, drop, 0.04), dark, hook.x, hook.y + drop / 2, hook.z));
-    }
-    bake(still, fly);
+    flownPA(still, mats, side);
     sideFill(still, mats, side);
   }
   backline(still, dark);
 };
+
+/* The flown PA, on two chains from the truss's bottom chords. */
+function flownPA(still, mats, side, rows = FLY_ROWS) {
+  const { dark } = mats, fly = new THREE.Group(), top = ROOF_UNDER - FLY_HANG;
+  fly.position.set(side * FLY_AT[0], top, FLY_AT[1]);
+  fly.rotation.set(FLY_DOWN, -side * FLY_IN, 0, "YXZ");
+  fly.add(mesh(new THREE.BoxGeometry(FLY_COLS * CAB[0] + 0.1, 0.08, CAB[2]), dark, 0, -0.04, 0));
+  for (let c = 0; c < FLY_COLS; c++) for (let r = 0; r < rows; r++) {
+    cabinet(fly, mats, (c + 0.5 - FLY_COLS / 2) * CAB[0], -0.08 - (r + 0.5) * CAB[1]);
+  }
+  fly.updateMatrix();
+  for (const u of [-0.5, 0.5]) {
+    const hook = new THREE.Vector3(u * CAB[0], 0, 0).applyMatrix4(fly.matrix), drop = ROOF_UNDER - hook.y;
+    still.add(mesh(new THREE.BoxGeometry(0.04, drop, 0.04), dark, hook.x, hook.y + drop / 2, hook.z));
+  }
+  bake(still, fly);
+}
+
+/* The Garden's end stage is a straight-sided rolling deck with a black upstage drape. The lighting
+   bridge and cabinet clusters hang from the house roof, leaving the space over the band open. */
+function gardenStage(still, group, { dark, ground, ceiling, late }) {
+  const deckWidth = 19, deckBack = -7, deckFront = 8.5;
+  const probe = new THREE.Vector3();
+  let base = SHELF_Y;
+  for (const x of [-deckWidth / 2, 0, deckWidth / 2]) for (const z of [deckBack, 0, deckFront]) {
+    group.localToWorld(probe.set(x, 0, z));
+    base = Math.min(base, ground(probe.x, probe.z));
+  }
+  const bottom = base - SHELF_Y - 0.04, middle = (deckFront + deckBack) / 2, depth = deckFront - deckBack;
+  const deckTop = new THREE.MeshLambertMaterial({ color: 0x464045, flatShading: true });
+  const cloth = new THREE.MeshLambertMaterial({ color: 0x17131a, flatShading: true });
+  const grey = new THREE.MeshLambertMaterial({ color: TRUSS, flatShading: true });
+  still.add(
+    mesh(new THREE.BoxGeometry(deckWidth, 0.1, depth), deckTop, 0, FLOOR - 0.05, middle),
+    mesh(new THREE.BoxGeometry(deckWidth - 0.04, FLOOR - 0.1 - bottom, depth - 0.04), dark, 0, (FLOOR - 0.1 + bottom) / 2, middle),
+    folds(cloth, (u) => [deckWidth * (u - 0.5), -4.55], [0, 1], FLOOR, ROOF_TOP, deckWidth, 0.12, 36),
+  );
+
+  const front = [4.5 - TRUSS_D, 4.5];
+  truss(still, grey, -TRUSS_X, TRUSS_X, front, [ROOF_UNDER, ROOF_TOP], ["front", "back", "top"]);
+  for (let i = 0; i < BEAMS; i++) {
+    const lamp = lampOf(i);
+    still.add(mesh(new THREE.BoxGeometry(CLAMP[0], ROOF_UNDER - lamp.y + CHORD, CLAMP[1]), grey, lamp.x, (ROOF_UNDER + lamp.y + CHORD) / 2, lamp.z));
+  }
+  const mats = { dark, seam: new THREE.Color(SEAM), speaker: new THREE.MeshLambertMaterial({ color: SPEAKER, flatShading: true }) };
+  for (const side of [-1, 1]) {
+    const x = side * 9.32, z = 4;
+    group.localToWorld(probe.set(x, 0, z));
+    const roof = ceiling(probe.x, probe.z) - SHELF_Y + 0.05;
+    still.add(mesh(new THREE.BoxGeometry(0.065, roof - ROOF_TOP, 0.065), grey, x, (roof + ROOF_TOP) / 2, z));
+    flownPA(still, mats, side, late ? FLY_ROWS + 1 : FLY_ROWS);
+    sideFill(still, mats, side);
+  }
+  backline(still, dark);
+}
 
 /* The side-fill at one side (SIDE_AT), on the floor at its wing, facing across the stage. */
 function sideFill(still, mats, side, at = SIDE_AT) {

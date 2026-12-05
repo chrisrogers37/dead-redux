@@ -17,6 +17,7 @@ import {
   walkPoses,
 } from "./assets.mjs";
 import { BAND_DAYS, bandPath } from "./band.mjs";
+import { gardenWalkPoses } from "./garden.mjs";
 import { CARD, foldBack, forgetShelves, hudAway, keepsShelves, PARTS, reach, servedFailure, shelfAt, shelfTab } from "./hud.mjs";
 import { shaderProblem } from "./shader.mjs";
 import { stagePages, stageWholePages } from "./stage.mjs";
@@ -120,8 +121,11 @@ const PAGES = [
   { path: "/2026-11-09?pose=5,-4.35,-0.855,-0.12", devices: ["desktop", "phone"], ready: "#world[data-world='ready']", shots: ["1979-08-12-red-rocks"] },
   // Charlotte's diamond windows seen from the hill above the stage.
   { path: "/2026-12-04?pose=6,-11,-0.93,-0.12", devices: ["desktop", "phone"], ready: "#world[data-world='ready']", shots: ["1995-03-22-charlotte-coliseum"] },
-  // The same Garden scene on the 1991-09-12 show, whose setlist has no listening guide.
-  { path: "/2026-11-30?pose=5,-4.35,-0.67,-0.12", devices: ["desktop", "phone"], ready: "#world[data-world='ready']", shots: ["1991-09-12-garden-repeat"] },
+  // The Garden opens indoors on both concert dates and retains a static room without WebGL.
+  { path: "/2026-11-30", devices: ["desktop", "phone", "desktop-reduced"], ready: "#world[data-world='ready']", shots: ["1991-09-12-garden-repeat"] },
+  { path: "/2026-12-07?pose=garden-concourse", devices: ["desktop", "phone", "phone-landscape"], ready: "#world[data-world='ready']", shots: ["1987-09-18-garden-concourse"] },
+  { path: "/2026-11-30", devices: ["desktop-nowebgl", "phone-nowebgl"], ready: "#world[data-world='fallback']", shots: ["1991-09-12-garden-still"] },
+  { path: "/2026-11-30?pose=sweep", devices: ["desktop", "phone", "tv"], ready: "#world[data-world='ready']", shots: [], sweep: [0, 7], gardenSweep: true },
   // A fixed day whose show never changes, so every run plays the same tracks.
   {
     path: "/2026-10-20",
@@ -759,17 +763,19 @@ const sweeps = [];
 // For each track index, puts the world on that track, as the player's player:track event does, then the visitor's bear at each of the
 // sweep's poses, and logs the most draw calls a frame drew, the pose that drew them, the tier's budget and the test poses' calls. A
 // peak over the budget is a failure, named with its pose.
-const sweepWalk = async (page, device, tracks) => {
+const sweepWalk = async (page, device, tracks, gardenSweep) => {
+  const poses = gardenSweep ? gardenWalkPoses() : SWEEP_POSES;
   for (const index of tracks) {
     const started = Date.now();
     const [tier, title] = await page.evaluate((i) => {
       document.dispatchEvent(new CustomEvent("player:track", { detail: { index: i, position: 0 } }));
       return [window.__hill.tier, JSON.parse(document.getElementById("world-data").textContent).tracks[i]?.title ?? null];
     }, index);
-    const calls = await page.evaluate(readWalkCalls, SWEEP_POSES);
-    const { calls: peak, pose } = sweepPeak(SWEEP_POSES, calls);
+    const calls = await page.evaluate(readWalkCalls, poses);
+    const { calls: peak, pose } = sweepPeak(poses, calls);
     const where = `x ${pose.x.toFixed(1)}, z ${pose.z.toFixed(1)}, heading ${pose.heading.toFixed(3)}`;
-    const tests = Object.keys(TEST_POSES).map((name, i) => `${name} ${calls[i]}`).join(", ");
+    const labels = gardenSweep ? ["garden-entry"] : Object.keys(TEST_POSES);
+    const tests = labels.map((name, i) => `${name} ${calls[i]}`).join(", ");
     // One line, in the log and in the summary, whatever the track's title holds.
     const line = logText(
       `${device}, track index ${index} (${title}): at most ${peak} draw calls over ${calls.length} poses (the ${tier} budget is ` +
@@ -882,7 +888,7 @@ try {
       height: options.viewport.height * MAX_SCREENS,
     };
 
-    for (const [k, { path, shots, steps, end, ready, sweep, failAudio, status, served, whole, ownIdle }] of pages.entries()) {
+    for (const [k, { path, shots, steps, end, ready, sweep, gardenSweep, failAudio, status, served, whole, ownIdle }] of pages.entries()) {
       // A page with a step that needs the ride in one of its looks loads with this device's wait, unless it keeps the page's own.
       const url = pageUrl(path, device, steps?.some((step) => step.ride) && !ownIdle ? rideIdle(device) : null);
       // Each page loads as on a first visit, with nothing stored for the shelves or the card, unless it reads what the page before it
@@ -930,7 +936,7 @@ try {
       // A page shot whole is in first person with the shelves away, until its steps are done. After a page shot whole it is so already.
       if (whole) await showWhole(page, true, `${device} ${path}`);
       // A sweep that cannot finish fails the run at the end, so the shots after it are still taken.
-      if (sweep) await sweepWalk(page, device, sweep).catch((error) => failures.push(`sweep ${device}: ${error.message}`));
+      if (sweep) await sweepWalk(page, device, sweep, gardenSweep).catch((error) => failures.push(`sweep ${device}: ${error.message}`));
 
       for (const [i, shot] of shots.entries()) {
         if (i > 0) {

@@ -1,6 +1,6 @@
 /* eslint-disable */
 import * as THREE from "three";
-import { height } from "./ground.js";
+import { height as islandHeight } from "./ground.js";
 import { buildBear, stride } from "./bears.js";
 import { goRound, HAIR, LEAST, NIL, pressed, rise, standOff } from "./boom.js";
 
@@ -88,7 +88,7 @@ export function keepOutBox(landmark) {
   return box;
 }
 
-export function buildAvatar(scene, landmarks, { phone, reduced, columns = [], over = () => {}, ahead = (point, way) => { way[6] = 0; way[7] = 0; }, slide = () => {}, ceiling = () => Infinity }) {
+export function buildAvatar(scene, landmarks, { phone, reduced, columns = [], over = () => {}, ahead = (point, way) => { way[6] = 0; way[7] = 0; }, slide = () => {}, ceiling = () => Infinity, height = islandHeight }) {
   const bear = buildBear(scene, 0xeceae4), { g, legs, color } = bear;
   g.rotation.order = "YXZ";
   /* The head, for the stats and the sound's listener; the top of the head and the ground point under the bear, which the cameras
@@ -439,8 +439,8 @@ export function buildAvatar(scene, landmarks, { phone, reduced, columns = [], ov
     return Math.max(0, Math.min(cap, Math.atan(ndcY * T) - Math.atan2(f.dot(u), f.dot(d))));
   }
   /* Turns `aim` down about the camera that far. */
-  function tilt(camera, aim, point, ndcY) {
-    const turn = turnDown(camera, camera.position, aim, point, ndcY), dist = aim.distanceTo(camera.position);
+  function tilt(camera, aim, point, ndcY, cap) {
+    const turn = turnDown(camera, camera.position, aim, point, ndcY, cap), dist = aim.distanceTo(camera.position);
     if (turn > 0) aim.copy(camera.position).addScaledVector(d.multiplyScalar(Math.cos(turn)).addScaledVector(u, -Math.sin(turn)), dist);
   }
 

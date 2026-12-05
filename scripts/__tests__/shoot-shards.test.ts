@@ -304,7 +304,10 @@ describe("the shoot's shards, by the script's own lists", () => {
     expect(rest.recordings).toEqual(whole.recordings);
     expect(rest.assets).toEqual(whole.assets);
     expect(looks.pages.filter((page) => page.device !== SPLIT_DEVICE)).toEqual(whole.pages.filter((page) => page.device !== SPLIT_DEVICE && sweeping(page)));
-    expect(looks.pages.filter((page) => page.device !== SPLIT_DEVICE).map((page) => page.device)).toEqual(["phone", "tv"]);
+    expect(looks.pages.filter((page) => page.device !== SPLIT_DEVICE).map((page) => [page.device, page.path])).toEqual([
+      ["phone", "/2026-11-30?pose=sweep"], ["phone", "/2026-10-20?pose=sweep"],
+      ["tv", "/2026-11-30?pose=sweep"], ["tv", "/2026-10-20?pose=sweep"],
+    ]);
     for (const shard of [ACTS, LOOKS]) {
       const part = planOf(shard);
       expect(part.pages.filter((page) => page.device === SPLIT_DEVICE).length, shard).toBeGreaterThan(0);
@@ -350,8 +353,11 @@ describe("the shoot's shards, by the script's own lists", () => {
     for (const still of ["desktop-fixed-stage-slope.png", "desktop-fixed-crowd.png", "desktop-fixed-grove-pines.png", "desktop-fixed-near-tuning.png", "desktop-fixed-stone-cassidy.png", "desktop-archive.png", "desktop-2026-05-10.png"]) {
       expect(pageTaking(looks, still), still).toBeGreaterThanOrEqual(0);
     }
-    // The desktop's sweep, the phone's and the TV's.
-    expect(looks.pages.filter((page) => page.path.includes("pose=sweep") && page.stills.length === 0).map((page) => page.device)).toEqual(["desktop", "phone", "tv"]);
+    // Both layouts are swept on the three rendering tiers in the looks shard.
+    for (const date of ["2026-10-20", "2026-11-30"]) {
+      const sweeps = looks.pages.filter((page) => page.path === `/${date}?pose=sweep` && page.stills.length === 0);
+      expect(sweeps.map((page) => page.device)).toEqual(["desktop", "phone", "tv"]);
+    }
     for (const [still, earlier] of NEEDS) expect([pageTaking(looks, still), pageTaking(looks, earlier)], still).toEqual([-1, -1]);
   });
 
@@ -392,9 +398,9 @@ describe("the shoot's shards, by the script's own lists", () => {
     const script = readFileSync(join(ROOT, ".github/screenshots/shoot.mjs"), "utf8");
     expect(script).toContain("const noWebGL = plan.pages.some(([device]) => NO_WEBGL.has(device)) ? await chromium.launch({");
     expect(script).toContain("await noWebGL?.close();");
-    // And the two desktop shards have none, while the rest has both.
+    // And the two desktop shards have none, while the rest has both views of the island and the Garden.
     const webglOff = (shard: string) => planOf(shard).pages.filter((page) => page.device.endsWith("-nowebgl")).length;
-    expect([webglOff(ACTS), webglOff(LOOKS), webglOff(REST)]).toEqual([0, 0, 2]);
+    expect([webglOff(ACTS), webglOff(LOOKS), webglOff(REST)]).toEqual([0, 0, 4]);
   });
 
   it("loads the browser's package only once it has a site to shoot, so its plan prints where the package is not installed", () => {

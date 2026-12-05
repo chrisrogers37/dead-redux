@@ -3,7 +3,7 @@
 const ease = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const toLine = (position, period) => Math.abs(position - period * Math.round(position / period));
 
-/** @type {Map<string, { rocks?: boolean, coliseum?: boolean, hall?: boolean, stands?: boolean, arena?: boolean, low?: number, high?: number,
+/** @type {Map<string, { rocks?: boolean, coliseum?: boolean, hall?: boolean, stands?: boolean, arena?: boolean, interior?: string, low?: number, high?: number,
  * summit?: number, accent?: number, pattern?: (x: number, z: number) => number, groves?: (x: number, z: number) => number }>} */
 const SCENES = new Map([
   ["red-rocks-v1", { rocks: true }],
@@ -29,6 +29,7 @@ const SCENES = new Map([
     pattern: (x, z) => 0.43 * (0.5 + 0.5 * Math.cos((z + x * 0.25) * Math.PI / 10)),
     groves: (x, z) => x + z > 25 ? 0.75 : 0.96,
   }],
+  ["msg-interior-v1", { interior: "garden" }],
   ["arena-arrival-v1", {
     arena: true,
     low: 0x596069,
