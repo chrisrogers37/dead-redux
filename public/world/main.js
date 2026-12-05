@@ -128,13 +128,13 @@ function start(gl) {
   new ResizeObserver(resize).observe(container);
 
   /* ---------- the path and the landmarks ---------- */
-  /* The setlist's path first, a point of it every 2 m, and the landmarks on it: the trees keep clear of both, and the island keeps
-     what grows on it off the path and out of the trees' trunks. */
+  /* The setlist's path first, then its landmarks. */
   const path = buildPath(garden?.pathOptions);
-  const loop = Array.from({ length: Math.ceil(path.curveLength / 2) || 0 }, (_, k) => { const p = path.at((2 * k) / path.curveLength); return [p.x, p.z]; });
   const { at, tangentAt } = path;
+  // The island and its trees share the path sampled every 2 m.
+  const loop = garden ? null : Array.from({ length: Math.ceil(path.curveLength / 2) || 0 }, (_, k) => { const p = at((2 * k) / path.curveLength); return [p.x, p.z]; });
   const landmarkU = layout(tracks, set2Start, path);
-  /* The bears' own line, 7 m to the left of the path, which every landmark stands clear of (path.js). */
+  /* The bears follow the path indoors and walk their own line 7 m to its left on the island (path.js). */
   const line = garden ? buildWalkLine(path, 0, 4.5, 0) : buildWalkLine(path, 7);
   const builders = garden ? null : makeBuilders(phone);
   const moving = builders?.moving ?? [];
@@ -153,19 +153,22 @@ function start(gl) {
      among them the view of each landmark from the path (path.js nearStand) and from where the bears stand as its song begins,
      with nothing behind it, and the sight of every landmark in the frame of a camera the visitor rides. */
   const treeStart = performance.now();
-  const bearCounts = [];
-  for (let q = quality; q; q = stepDown(q)) if (!bearCounts.includes(q.bears)) bearCounts.push(q.bears);
-  const marks = landmarks.map((g, k) => {
-    const s = nearStand(path, landmarkU, landmarks, k);
-    return { x: g.position.x, z: g.position.z, rot: g.rotation.y, poly: outline(g, moving), d: line.dOf(landmarkU[k]), stand: s ? { x: s.x, z: s.z } : null };
-  });
-  const placed = garden ? null : placeTrees({
-    count: TARGET[tier], loop,
-    line: Array.from({ length: Math.ceil(line.length) }, (_, d) => { const p = line.at(d); return [p.x, p.z]; }),
-    landmarks: marks,
-    groves: recipe?.groves,
-    ...cameraWays({ line, height, phone, bears: bearCounts, marks }),
-  });
+  let placed;
+  if (!garden) {
+    const bearCounts = [];
+    for (let q = quality; q; q = stepDown(q)) if (!bearCounts.includes(q.bears)) bearCounts.push(q.bears);
+    const marks = landmarks.map((g, k) => {
+      const s = nearStand(path, landmarkU, landmarks, k);
+      return { x: g.position.x, z: g.position.z, rot: g.rotation.y, poly: outline(g, moving), d: line.dOf(landmarkU[k]), stand: s ? { x: s.x, z: s.z } : null };
+    });
+    placed = placeTrees({
+      count: TARGET[tier], loop,
+      line: Array.from({ length: Math.ceil(line.length) }, (_, d) => { const p = line.at(d); return [p.x, p.z]; }),
+      landmarks: marks,
+      groves: recipe?.groves,
+      ...cameraWays({ line, height, phone, bears: bearCounts, marks }),
+    });
+  }
   /* How long the trees took to place, the cameras' ways among it; the stats report it beside the landmarks'. */
   window.__hill.treesMs = Math.round((performance.now() - treeStart) * 10) / 10;
   /* The lit bands that join a song to the one it runs into, for the ground to wear: the mask its shader draws them from, of the path

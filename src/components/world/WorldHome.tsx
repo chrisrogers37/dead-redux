@@ -222,9 +222,10 @@ function RideRow({ ride, sleepEndsAt, unit, settled }: { ride: Ride; sleepEndsAt
 export function WorldHome({ show, featuredDate, today, renderedAt, pastPick, bestSource, isToday, tourName, testHooks, lookupFailed, shelves, momentStart, momentUnavailable, recordingResumeKey }: Props) {
   const tracks = useMemo(() => flatten(bestSource), [bestSource]);
   const sets = useMemo(() => (bestSource ? deriveSets(bestSource) : NO_SETS), [bestSource]);
-  const world = useMemo(() => worldData(featuredDate, show, bestSource, tracks, sets), [featuredDate, show, bestSource, tracks, sets]);
-  const data = JSON.stringify(world);
-  const inGarden = world.scene === MSG_INTERIOR_SCENE;
+  const { data, inGarden } = useMemo(() => {
+    const world = worldData(featuredDate, show, bestSource, tracks, sets);
+    return { data: JSON.stringify(world).replace(/</g, "\\u003c"), inGarden: world.scene === MSG_INTERIOR_SCENE };
+  }, [featuredDate, show, bestSource, tracks, sets]);
   const edition = concertEdition(featuredDate, show.date);
 
   /* The ride (ride.ts): whether the visitor rides with the bears, whether the page has settled since they last touched it, and when
@@ -346,7 +347,7 @@ export function WorldHome({ show, featuredDate, today, renderedAt, pastPick, bes
 
   return (
     <main data-ride={riding ? (settled ? "settled" : "awake") : undefined} data-state={playerState} data-routing={routing} data-joined={joined ? "true" : undefined} data-single-key={singleKey ? "on" : "off"} data-view={first ? "first" : "third"} data-shelves={stored || undefined} data-test-hooks={testHooks ? "1" : undefined} className="world-page relative h-screen">
-      <script type="application/json" id="world-data" dangerouslySetInnerHTML={{ __html: data.replace(/</g, "\\u003c") }} />
+      <script type="application/json" id="world-data" dangerouslySetInnerHTML={{ __html: data }} />
       <div id="world" data-world="loading" tabIndex={fallback ? undefined : 0} role="application" aria-hidden={fallback || undefined}
         aria-label={`${inGarden ? "Madison Square Garden" : "The island"}. Walk and turn with the arrow keys or W A S D, and look up and down with T and G; the first move starts the show.`} />
       <div className={inGarden ? "world-fallback garden" : "world-fallback"} aria-hidden="true">
