@@ -269,7 +269,7 @@ describe("concert editions", () => {
   it.each(Object.values(TARGET))("changes the grove mix of %i trees while keeping their spatial envelopes", (count) => {
     const shapes = ({ spots }: ReturnType<typeof placeTrees>) => spots.map(({ x, y, z, base, top, reach }) => ({ x, y, z, base, top, reach }));
     const neutral = placeTrees({ count });
-    const pines = editionScenes.map((scene) => {
+    const pines = outsideScenes.map((scene) => {
       const trees = placeTrees({ count, groves: worldScene(scene)?.groves });
       expect(trees.spots).toHaveLength(count);
       expect(shapes(trees)).toEqual(shapes(neutral));
