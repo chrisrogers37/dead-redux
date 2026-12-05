@@ -17,8 +17,8 @@
 // together, in the list's order, and each finds the browser as it does in the whole shoot. A page that only looks starts no show and
 // leaves the view as it found it, so the pages that act are the same without it, and it is the same without them: before each of
 // them in the list, the view is third person and nothing is stored for the shelves, as in a new browser. Every other device's pages
-// are shot in `rest`, in the list's order, all but its walk's sweep (`sweep`): that page only looks, and is shot with the desktop's
-// pages that only look. It reads the draw calls of poses the shoot sends, which no page before it changes.
+// are shot in `rest`, in the list's order. The fixed island and Garden sweeps use `desktop-looks`. New venue sweeps can use
+// `rest` where there is more runner time. These pages only read draw calls at the poses the shoot sends.
 //
 // What each shard's pages took in two one-job runs, by their logs: 98680e8's, of main's world, then c9753ad's, of the heaviest world
 // shot so far.
@@ -47,7 +47,7 @@ export const SPLIT_DEVICE = "desktop";
 // What a page may name and still only look: where it is, who shoots it, its shots, and what the shoot waits for or checks in its
 // answer. `whole` has the shoot press V and the shelves' tabs, and put both back after the last of a run of pages shot whole
 // (showWhole, shoot.mjs); `sweep` sends the world events, as a near step does. Neither starts the show.
-const LOOKING = new Set(["path", "devices", "shots", "end", "ready", "status", "whole", "sweep", "gardenSweep", "steps"]);
+const LOOKING = new Set(["path", "devices", "shots", "end", "ready", "status", "whole", "sweep", "walkLayout", "sweepInRest", "steps"]);
 // What a step may name and still only look: a near step, which moves the visitor with an event the shoot sends (near.mjs).
 const NEAR_STEP = new Set(["near", "title", "shot"]);
 
@@ -75,9 +75,15 @@ export function devicePages(device, pages, byName) {
 
 /**
  * The shard that shoots a page on a device: the desktop's pages that act in one, and in another its pages that only look, with every
- * device's sweep that only looks; and every other page in `rest`.
+ * device's sweep that only looks unless it is assigned to `rest`; and every other page in `rest`.
  */
-export const pageShard = (device, page) => (onlyLooks(page) && (device === SPLIT_DEVICE || page.sweep) ? LOOKS : device === SPLIT_DEVICE ? ACTS : REST);
+export function pageShard(device, page) {
+  if (onlyLooks(page)) {
+    if (page.sweep) return page.sweepInRest ? REST : LOOKS;
+    if (device === SPLIT_DEVICE) return LOOKS;
+  }
+  return device === SPLIT_DEVICE ? ACTS : REST;
+}
 
 /**
  * The part of the shoot a shard does, or the whole shoot when `shard` is undefined: each device's pages, as [device, pages], in the

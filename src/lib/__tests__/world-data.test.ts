@@ -79,6 +79,19 @@ describe("worldData", () => {
     expect(indoors).toEqual(garden);
   });
 
+  it("matches all 50 verified Winterland dates", () => {
+    const matches = catalog.filter((concert) => worldData(FEATURED, concert, null, [], NO_SETS).scene === "winterland-interior-v1");
+    expect(matches).toHaveLength(50);
+    expect(matches.every((concert) => concert.venue === "Winterland Arena" && concert.location === "San Francisco, CA, USA")).toBe(true);
+  });
+
+  it("leaves Winterland's post-closure catalog entry on the default map", () => {
+    const record = catalog.find((concert) => concert.date === "1979-12-29")!;
+    expect(record.venue).toBe("Winterland Arena");
+    expect(worldData(FEATURED, record, null, [], NO_SETS).scene).toBeUndefined();
+    expect(worldData(FEATURED, { ...record, location: "San Francisco, CA, USA" }, null, [], NO_SETS).scene).toBeUndefined();
+  });
+
   it("has no identifier, null, for a show with no recording", () => {
     expect(worldData(FEATURED, show, null, [], NO_SETS).identifier).toBeNull();
   });

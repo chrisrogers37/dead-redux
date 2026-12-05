@@ -167,9 +167,9 @@ const defaultCeiling = () => 35;
    to the canvas, and `lightBand`, which sets the band's own steady light for the hour (band.js `light`). The stage and the band are those of the show on `showDate` (YYYY-MM-DD, STAGES and lineup.js); without one, the roof's
    stage and the six of 1979 to 1990. The indoor profile uses the same line-up and takes the arena's
    ground function for the deck and walking clearance and the ceiling height at each suspension point. */
-/** @param {{ indoor?: boolean, ground?: (x: number, z: number) => number, ceiling?: (x: number, z: number) => number }} [options] */
+/** @param {{ indoor?: boolean, ground?: (x: number, z: number) => number, ceiling?: (x: number, z: number) => number, profile?: (still: any, context: {era: string}) => void, rigScale?: number }} [options] */
 export function buildStage(scene, sun, shadows, panelMat, colors, showDate = /** @type {string | null} */ (null), options = {}) {
-  const { indoor = false, ground = height, ceiling = defaultCeiling } = options;
+  const { indoor = false, ground = height, ceiling = defaultCeiling, profile, rigScale = indoor ? 0.46 : 1 } = options;
   const group = new THREE.Group();
   group.position.set(STAGE[0], SHELF_Y, STAGE[1]);
   group.rotation.y = FACING;
@@ -183,14 +183,16 @@ export function buildStage(scene, sun, shadows, panelMat, colors, showDate = /**
   const dark = new THREE.MeshLambertMaterial({ color: 0x1a1816, flatShading: true });
   const still = new THREE.Group();
   const era = showDate ? stageOn(showDate).stage : "roof";
-  if (indoor) {
+  if (profile) {
+    profile(still, { era });
+  } else if (indoor) {
     gardenStage(still, group, { dark, ground, ceiling, late: era === "stadium" });
   } else {
     still.add(mesh(new THREE.CylinderGeometry(FLOOR_R, 9.5, 2.7, FLOOR_SIDES), wood, 0, -0.15, 0));
     STILL[era](still, group, { dark, stone });
   }
   group.add(still);
-  const reach = indoor ? reachRound(still.children, group, ground, []) : reachRound(still.children.slice(1), group);
+  const reach = indoor || profile ? reachRound(still.children, group, ground, []) : reachRound(still.children.slice(1), group);
   mergeStill(still);
   for (const m of still.children) { m.castShadow = true; m.receiveShadow = true; }
 
@@ -203,9 +205,9 @@ export function buildStage(scene, sun, shadows, panelMat, colors, showDate = /**
   /* The band and its furniture stand on the platform's floor (band.js), as the show's line-up (lineup.js). */
   const band = buildBand(group, FLOOR, showDate ? lineupOn(showDate).roles : SIX, showDate ?? null);
   const rig = buildRig(group, colors);
-  if (indoor) {
+  if (rigScale !== 1) {
     // Shorten the cones in lamp space, leaving their origin, normalized fade and animated aim intact.
-    const scale = new THREE.Vector3().setScalar(0.46), lamp = new THREE.Matrix4();
+    const scale = new THREE.Vector3().setScalar(rigScale), lamp = new THREE.Matrix4();
     for (let i = 0; i < BEAMS; i++) {
       rig.mesh.getMatrixAt(i, lamp);
       rig.mesh.setMatrixAt(i, lamp.scale(scale));
@@ -284,6 +286,23 @@ export function reachRound(parts, group, ground = height, platform = PLATFORM_RE
 /* The two posts, of stone, at the front of the platform: the roof's stage's and the Wall's, each era's first parts. */
 const posts = (still, stone) => { for (const x of [-8, 8]) still.add(mesh(new THREE.BoxGeometry(0.6, 8, 0.6), stone, x, 4, 4)); };
 
+/* The 1974 speaker wall in the stage's own frame. The backing ends below the speaker faces,
+   and the front bridge holds the rig at the same height and depth as the roof's rig. */
+export function buildWallOfSound(still, dark, stone) {
+  posts(still, stone);
+  const mats = { dark, seam: new THREE.Color(SEAM), speaker: new THREE.MeshLambertMaterial({ color: SPEAKER, flatShading: true }) };
+  still.add(mesh(new THREE.BoxGeometry(18, 0.5, BRIDGE), dark, 0, 8.2, 4.5 - BRIDGE / 2));
+  still.add(mesh(new THREE.BoxGeometry(WALL_COLS * TOP_W, TOP_Y - FLOOR, 0.4), dark, 0, (TOP_Y + FLOOR) / 2, TOP_Z - 0.2));
+  TOP_ROWS.forEach((rows, c) => stack(still, mats, [TOP_W * (c + 0.5 - WALL_COLS / 2), TOP_Z], 0, TOP_Y, TOP_W, TOP_H, TOP_D, rows, TOP_R));
+  for (const side of [-1, 1]) {
+    const at = [side * END_AT[0], END_AT[1]], turn = -side * END_TURN;
+    for (let c = 0; c < END_COLS; c++) {
+      const along = side * END_W * (c + 0.5);
+      stack(still, mats, [at[0] + along * Math.cos(turn), at[1] - along * Math.sin(turn)], turn, 0, END_W, END_H, END_D, END_ROWS[c], END_R);
+    }
+  }
+}
+
 /* Each era's still parts, added to `still` in the stage's `group`, after the platform, in the stage's dark and stone. */
 const STILL = {
   /* The posts; the roof on them, 18 m by 9 at 8.2 m up; the back wall behind the panel; and the PA stacks, standing on the ground beside
@@ -296,24 +315,8 @@ const STILL = {
       still.add(mesh(new THREE.BoxGeometry(1.6, 3.2, 1.2), dark, x, height(p.x, p.z) - SHELF_Y + 1.6, 3));
     }
   },
-  /* The Wall of Sound, 1974, behind the band, with no stacks at the sides and no roof behind the rig's bridge, so that it stands
-     against the sky (WALL_COLS and the rest): its cabinets above the panel and its towers at the ends, and the panel's backing, the back
-     wall's below the cabinets, up to their faces' foot and no further, so that no face shares its plane; and over the front, on the
-     posts, the bridge (BRIDGE), the roof's front with the same front edge. The towers stand on the ground, which there is 3 to 14 cm
-     over the shelf. */
-  wall(still, group, { dark, stone }) {
-    posts(still, stone);
-    const mats = { dark, seam: new THREE.Color(SEAM), speaker: new THREE.MeshLambertMaterial({ color: SPEAKER, flatShading: true }) };
-    still.add(mesh(new THREE.BoxGeometry(18, 0.5, BRIDGE), dark, 0, 8.2, 4.5 - BRIDGE / 2));
-    still.add(mesh(new THREE.BoxGeometry(WALL_COLS * TOP_W, TOP_Y - FLOOR, 0.4), dark, 0, (TOP_Y + FLOOR) / 2, TOP_Z - 0.2));
-    TOP_ROWS.forEach((rows, c) => stack(still, mats, [TOP_W * (c + 0.5 - WALL_COLS / 2), TOP_Z], 0, TOP_Y, TOP_W, TOP_H, TOP_D, rows, TOP_R));
-    for (const side of [-1, 1]) {
-      const at = [side * END_AT[0], END_AT[1]], turn = -side * END_TURN;
-      for (let c = 0; c < END_COLS; c++) {
-        const along = side * END_W * (c + 0.5);
-        stack(still, mats, [at[0] + along * Math.cos(turn), at[1] - along * Math.sin(turn)], turn, 0, END_W, END_H, END_D, END_ROWS[c], END_R);
-      }
-    }
+  wall(still, _group, { dark, stone }) {
+    buildWallOfSound(still, dark, stone);
   },
 };
 

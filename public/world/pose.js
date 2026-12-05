@@ -5,7 +5,7 @@ import { slotDistance } from "./modes.js";
    three's Vector3. `deps` is what it reads of the world, at each call: `third` (third person, else first) and `phone`; `bearD`, how
    far the lead bear is along the bears' line (m); `count`, how many bears are shown, which a downgrade lowers; `gap`, the distance
    between neighbours on the line (m); `line`, whose `at(d)` is the line's point `d` m along it; `height`, the ground's (ground.js);
-   and `keepInView(from, look)`, how far (rad) a third-person view from `from` toward `look` turns down, which reads the visitor's
+   optional `cameraGround` for the camera's own surface; and `keepInView(from, look)`, how far (rad) a third-person view from `from` toward `look` turns down, which reads the visitor's
    bear and the camera, so main.js holds it. The visitor's bear stands where slotDistance (modes.js) puts it. */
 
 /* The opening's descent comes straight down from this high over the island's middle to the camera that walks with the bears. */
@@ -20,12 +20,12 @@ export const CRANE = { back: 14, sway: 2, ahead: 28 };
    `gap`, `line`, whose `tangentAt(d)` is the line's level unit tangent `d` m along it, and `height`. It is written into `to`, a
    { pos, look } of the caller's that is handed back, so that a frame need make none (main.js keeps one); with no `to`, a new one. */
 export function cranePose(deps, elapsed, to = { pos: { x: 0, y: 0, z: 0 }, look: { x: 0, y: 0, z: 0 } }) {
-  const { bearD, count, gap, line, height, confineCamera } = deps;
+  const { bearD, count, gap, line, height, cameraGround = height, confineCamera } = deps;
   const d = slotDistance(bearD, count, gap) - CRANE.back, p = line.at(d), t = line.tangentAt(d), ahead = line.at(d + CRANE.ahead);
   const sway = CRANE.sway * Math.sin((elapsed * Math.PI * 2) / 30);
   /* To the line's side: its tangent turned a quarter of a turn. */
   const x = p.x - t.z * sway, z = p.z + t.x * sway;
-  to.pos.x = x; to.pos.y = height(x, z) + 9; to.pos.z = z;
+  to.pos.x = x; to.pos.y = cameraGround(x, z) + 9; to.pos.z = z;
   confineCamera?.(to.pos);
   to.look.x = ahead.x; to.look.y = ahead.y + 8; to.look.z = ahead.z;
   return to;
@@ -55,7 +55,7 @@ export function ridePose(post, crane, lean, to = { pos: { x: 0, y: 0, z: 0 }, lo
    up on a phone. Where a climb toward the lead bear would sink the visitor's bear, the view turns down first (keepInView). In first
    person it stands on the line, 6 m behind the last bear, the eye 6.5 m up, and looks 2 m over the lead bear's feet. */
 export function postPose(deps, yaw, pitch) {
-  const { third, phone, bearD, count, gap, line, height, keepInView, confineCamera } = deps;
+  const { third, phone, bearD, count, gap, line, height, cameraGround = height, keepInView, confineCamera } = deps;
   const lead = line.at(bearD);
   let x, z, eye = 6.5;
   if (third) {
@@ -67,7 +67,7 @@ export function postPose(deps, yaw, pitch) {
     const p = line.at(bearD - ((count - 1) * gap + 6));
     x = p.x; z = p.z;
   }
-  const pos = { x, y: height(x, z) + eye, z };
+  const pos = { x, y: cameraGround(x, z) + eye, z };
   confineCamera?.(pos);
   x = pos.x; z = pos.z;
   const h0 = Math.atan2(-(lead.x - x), -(lead.z - z)), dist = Math.hypot(lead.x - x, lead.z - z);
@@ -75,4 +75,20 @@ export function postPose(deps, yaw, pitch) {
   if (third) e0 -= keepInView(pos, { x: x - Math.sin(h0) * dist, y: pos.y + Math.tan(e0) * dist, z: z - Math.cos(h0) * dist });
   const h = h0 + yaw, e = Math.max(-1.3, Math.min(1.3, e0 + pitch));
   return { pos, look: { x: x - Math.sin(h) * dist, y: pos.y + Math.tan(e) * dist, z: z - Math.cos(h) * dist } };
+}
+
+// A tight turn along the route can leave the visitor behind the edge of the frame.
+export function frameCrane(camera, look, head) {
+  const { x, z } = camera.position;
+  const dx = look.x - x, dz = look.z - z;
+  const heading = Math.atan2(dx, dz);
+  const bearHeading = Math.atan2(head.x - x, head.z - z);
+  const delta = Math.atan2(Math.sin(heading - bearHeading), Math.cos(heading - bearHeading));
+  const limit = Math.atan(Math.tan(camera.fov * Math.PI / 360) * camera.aspect) * 0.45;
+  const beyond = delta - Math.max(-limit, Math.min(delta, limit));
+  if (!beyond) return;
+  const corrected = heading - beyond;
+  const distance = Math.hypot(dx, dz);
+  look.x = x + Math.sin(corrected) * distance;
+  look.z = z + Math.cos(corrected) * distance;
 }
