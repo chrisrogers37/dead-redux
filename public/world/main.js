@@ -802,16 +802,15 @@ function start(gl) {
              in third person turned down from where it hangs until the visitor's bear stands above the now-plate. */
           cranePose(depsNow(), elapsed, craneAt);
           camera.position.copy(craneAt.pos);
-          if (phone && third && !garden) avatar.tilt(camera, lookTarget, avatar.feet, plateY());
+          if (phone && third) {
+            garden?.framePhoneCrane(camera, lookTarget, avatar.head);
+            avatar.tilt(camera, lookTarget, avatar.feet, plateY());
+          }
           if (post) {
             ridePose(post, craneAt, lean, onWay);
             camera.position.copy(onWay.pos);
             garden?.confineCamera(camera.position);
             lookTarget.copy(onWay.look);
-          }
-          if (garden && phone && third) {
-            garden.framePhoneRide(camera, lookTarget, avatar.head, lean);
-            avatar.tilt(camera, lookTarget, avatar.feet, plateY());
           }
           camera.lookAt(lookTarget);
         } else {

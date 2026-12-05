@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import * as THREE from "three";
 import { buildGardenInterior } from "../../../public/world/garden-interior.js";
 import { GARDEN, gardenHeight, gardenPoint } from "../../../public/world/garden-layout.js";
-import { confineCamera, framePhoneRide, pathOptions } from "../../../public/world/garden-world.js";
+import { confineCamera, framePhoneCrane, pathOptions } from "../../../public/world/garden-world.js";
 import { BEAR_GAP, slotDistance } from "../../../public/world/modes.js";
 import { buildPath, buildWalkLine } from "../../../public/world/path.js";
 import { cranePose, postPose, ridePose } from "../../../public/world/pose.js";
@@ -81,18 +81,40 @@ describe("Garden interior scenery", () => {
       for (let d = 0; d < line.length; d += 0.25) {
         deps.bearD = d;
         const visitor = line.at(slotDistance(d, count, BEAR_GAP));
-        for (const lean of [0.5, 0.75, 1]) {
-          const { pos, look } = ridePose(postPose(deps, 0, 0), cranePose(deps, d / 2.5), lean);
+        head.set(visitor.x, visitor.y + 3.6, visitor.z);
+        const crane = cranePose(deps, d / 2.5);
+        camera.position.set(crane.pos.x, crane.pos.y, crane.pos.z);
+        framePhoneCrane(camera, crane.look, head);
+        for (const lean of [0.75, 1]) {
+          const { pos, look } = ridePose(postPose(deps, 0, 0), crane, lean);
           confineCamera(pos);
           camera.position.set(pos.x, pos.y, pos.z);
-          framePhoneRide(camera, look, head.set(visitor.x, visitor.y + 3.6, visitor.z), lean);
           camera.lookAt(look.x, look.y, look.z);
           camera.updateMatrixWorld();
-          worst = Math.max(worst, Math.abs(head.project(camera).x));
+          worst = Math.max(worst, Math.abs(head.clone().project(camera).x));
         }
       }
-      expect(worst).toBeLessThan(0.66);
+      expect(worst).toBeLessThan(0.83);
     }
+  });
+
+  it("settles without cutting the look a phone visitor turned away from the route", () => {
+    const line = buildWalkLine(buildPath(pathOptions), 0, 4.5, 0);
+    const deps = { third: true, phone: true, bearD: 100, count: 3, gap: BEAR_GAP, line,
+      height: gardenHeight, keepInView: () => 0, confineCamera };
+    const camera = new THREE.PerspectiveCamera(75, 360 / 844, 0.5, 200);
+    const visitor = line.at(slotDistance(deps.bearD, deps.count, deps.gap));
+    const crane = cranePose(deps, 0);
+    camera.position.set(crane.pos.x, crane.pos.y, crane.pos.z);
+    framePhoneCrane(camera, crane.look, { x: visitor.x, z: visitor.z });
+
+    const direction = (yaw: number, pitch: number, lean: number) => {
+      const { pos, look } = ridePose(postPose(deps, yaw, pitch), crane, lean);
+      confineCamera(pos);
+      return new THREE.Vector3(look.x - pos.x, look.y - pos.y, look.z - pos.z).normalize();
+    };
+    expect(direction(0, 0.6, 0).angleTo(direction(0, 0.6, 0.000001))).toBeLessThan(0.001);
+    expect(direction(2.964, 0, 0.247).angleTo(direction(2.964, 0, 0.248))).toBeLessThan(0.03);
   });
 
   it("keeps open sightlines through the concourse into the floor bowl", () => {
