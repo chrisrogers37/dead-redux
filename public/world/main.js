@@ -34,8 +34,9 @@ const recipe = worldScene(data.scene);
 const layouts = new Map([
   ["garden", () => import("./garden-world.js")],
   ["winterland", () => import("./winterland-world.js")],
+  ["red-rocks", () => import("./red-rocks-world.js")],
 ]);
-const openLayout = layouts.get(recipe?.interior);
+const openLayout = layouts.get(recipe?.interior ?? recipe?.terrain);
 const venueWorld = openLayout ? await openLayout() : null;
 const frameVenueCrane = venueWorld?.frameCrane;
 const height = venueWorld?.ground ?? islandHeight;
