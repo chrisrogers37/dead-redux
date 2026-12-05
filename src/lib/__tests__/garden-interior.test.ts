@@ -3,8 +3,8 @@ import { describe, expect, it } from "vitest";
 import * as THREE from "three";
 import { buildGardenInterior } from "../../../public/world/garden-interior.js";
 import { GARDEN, gardenHeight, gardenPoint } from "../../../public/world/garden-layout.js";
-import { confineCamera, pathOptions } from "../../../public/world/garden-world.js";
-import { BEAR_GAP } from "../../../public/world/modes.js";
+import { confineCamera, framePhoneRide, pathOptions } from "../../../public/world/garden-world.js";
+import { BEAR_GAP, slotDistance } from "../../../public/world/modes.js";
 import { buildPath, buildWalkLine } from "../../../public/world/path.js";
 import { cranePose, postPose, ridePose } from "../../../public/world/pose.js";
 
@@ -68,6 +68,31 @@ describe("Garden interior scenery", () => {
     const pos = { ...probe(Math.PI, 68), y: 32 };
     confineCamera(pos);
     expect(pos.y).toBeLessThan(20);
+  });
+
+  it("keeps the visitor away from the edge of the portrait view during the tighter crane turns", () => {
+    const line = buildWalkLine(buildPath(pathOptions), 0, 4.5, 0);
+    const camera = new THREE.PerspectiveCamera(75, 360 / 844, 0.5, 200);
+    const head = new THREE.Vector3();
+    for (const count of [1, 3]) {
+      const deps = { third: true, phone: true, bearD: 0, count, gap: BEAR_GAP, line,
+        height: gardenHeight, keepInView: () => 0, confineCamera };
+      let worst = 0;
+      for (let d = 0; d < line.length; d += 0.25) {
+        deps.bearD = d;
+        const visitor = line.at(slotDistance(d, count, BEAR_GAP));
+        for (const lean of [0.5, 0.75, 1]) {
+          const { pos, look } = ridePose(postPose(deps, 0, 0), cranePose(deps, d / 2.5), lean);
+          confineCamera(pos);
+          camera.position.set(pos.x, pos.y, pos.z);
+          framePhoneRide(camera, look, head.set(visitor.x, visitor.y + 3.6, visitor.z), lean);
+          camera.lookAt(look.x, look.y, look.z);
+          camera.updateMatrixWorld();
+          worst = Math.max(worst, Math.abs(head.project(camera).x));
+        }
+      }
+      expect(worst).toBeLessThan(0.66);
+    }
   });
 
   it("keeps open sightlines through the concourse into the floor bowl", () => {

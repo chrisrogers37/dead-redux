@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { buildGardenInterior, GARDEN_GALLERY, gardenRoofHeight } from "./garden-interior.js";
 import { confineGarden, GARDEN, GARDEN_ENTRY, GARDEN_LOOP, GARDEN_PINS, gardenCoordinates, gardenHeight, gardenPoint, gardenWalkerFits, gardenWalks } from "./garden-layout.js";
 import { STAGE } from "./ground.js";
+import { rigShare } from "./pose.js";
 
 export { buildGardenInterior as buildRoom, GARDEN_ENTRY as entry, gardenHeight as ground };
 export const pathOptions = { points: GARDEN_LOOP, ground: gardenHeight, pins: GARDEN_PINS, aim: 0 };
@@ -34,6 +35,23 @@ export function ceiling(x, _y, z, room) {
 export function confineCamera(p) {
   keepCameraInRoom(p);
   p.y = Math.min(ceiling(p.x, p.y, p.z, 1.2), Math.max(p.y, gardenHeight(p.x, p.z) + 1.6));
+}
+
+// A tight turn in the bowl can leave the visitor behind the phone's narrow side edge.
+export function framePhoneRide(camera, look, head, lean) {
+  const { x, z } = camera.position;
+  const dx = look.x - x, dz = look.z - z;
+  const heading = Math.atan2(dx, dz);
+  const bearHeading = Math.atan2(head.x - x, head.z - z);
+  const delta = Math.atan2(Math.sin(heading - bearHeading), Math.cos(heading - bearHeading));
+  const limit = Math.atan(Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.aspect) * 0.55;
+  const beyond = delta - THREE.MathUtils.clamp(delta, -limit, limit);
+  if (!beyond) return;
+  // Ease into the correction during the first half of settling, while the follow view is still close.
+  const corrected = heading - beyond * rigShare(Math.min(1, lean * 2));
+  const distance = Math.hypot(dx, dz);
+  look.x = x + Math.sin(corrected) * distance;
+  look.z = z + Math.cos(corrected) * distance;
 }
 
 function facingStage(side, depth, pitch) {
