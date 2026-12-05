@@ -36,8 +36,8 @@ export function confineCamera(p) {
   p.y = Math.min(ceiling(p.x, p.y, p.z, 1.2), Math.max(p.y, gardenHeight(p.x, p.z) + 1.6));
 }
 
-// A tight turn in the bowl can leave the visitor behind the phone's narrow side edge.
-export function framePhoneCrane(camera, look, head) {
+// A tight turn in the bowl can leave the visitor out of the frame.
+export function frameCrane(camera, look, head) {
   const { x, z } = camera.position;
   const dx = look.x - x, dz = look.z - z;
   const heading = Math.atan2(dx, dz);

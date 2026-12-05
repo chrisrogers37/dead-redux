@@ -425,7 +425,9 @@ function start(gl) {
     return poseOver(depsNow(), yaw, pitch);
   }
   /* Where the visitor's feet stand on a phone: 24 px above the now-plate, as a share of the frame's height from -1 to 1. */
-  const plateY = () => 1 - (2 * (plateTop - 24)) / frameH;
+  const measuredPlateY = () => 1 - (2 * (plateTop - 24)) / frameH;
+  let ridePlateY = null;
+  const plateY = () => ridePlateY ?? measuredPlateY();
   /* How far a third-person view from `from` toward `look` turns down to keep the visitor's bear in the frame: on a phone until its feet
      stand above the now-plate, at most 0.45 rad, which still keeps the lead bear below the top plates; elsewhere until the top of its
      head stands 36 % up the frame, at most 0.3 rad. */
@@ -743,6 +745,12 @@ function start(gl) {
       bearPose = null; cut = true;
     }
 
+    /* The Garden's phone rider eases toward the new framing when the shelves change during a ride. */
+    if (garden && phone && third && !reduced && (mode === "follow" || mode === "drift")) {
+      const target = measuredPlateY();
+      ridePlateY = toward(ridePlateY ?? target, target, 1.6 * dt);
+    } else ridePlateY = null;
+
     /* The camera. T and G (or a vertical drag) look up and down, up to 0.8 rad either way, while walking or with the bears. */
     const tilt = (keys.lookUp ? 1 : 0) - (keys.lookDown ? 1 : 0);
     if (tilt && (mode === "walk" || mode === "follow")) walker.pitch = Math.max(-0.8, Math.min(0.8, walker.pitch + tilt * 1.2 * dt));
@@ -802,9 +810,9 @@ function start(gl) {
              in third person turned down from where it hangs until the visitor's bear stands above the now-plate. */
           cranePose(depsNow(), elapsed, craneAt);
           camera.position.copy(craneAt.pos);
-          if (phone && third) {
-            garden?.framePhoneCrane(camera, lookTarget, avatar.head);
-            avatar.tilt(camera, lookTarget, avatar.feet, plateY());
+          if (third) {
+            garden?.frameCrane(camera, lookTarget, avatar.head);
+            if (phone || garden) avatar.tilt(camera, lookTarget, avatar.feet, phone ? plateY() : -0.85);
           }
           if (post) {
             ridePose(post, craneAt, lean, onWay);

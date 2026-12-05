@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import * as THREE from "three";
 import { buildGardenInterior } from "../../../public/world/garden-interior.js";
 import { GARDEN, gardenHeight, gardenPoint } from "../../../public/world/garden-layout.js";
-import { confineCamera, framePhoneCrane, pathOptions } from "../../../public/world/garden-world.js";
+import { confineCamera, frameCrane, pathOptions } from "../../../public/world/garden-world.js";
 import { BEAR_GAP, slotDistance } from "../../../public/world/modes.js";
 import { buildPath, buildWalkLine } from "../../../public/world/path.js";
 import { cranePose, postPose, ridePose } from "../../../public/world/pose.js";
@@ -84,7 +84,7 @@ describe("Garden interior scenery", () => {
         head.set(visitor.x, visitor.y + 3.6, visitor.z);
         const crane = cranePose(deps, d / 2.5);
         camera.position.set(crane.pos.x, crane.pos.y, crane.pos.z);
-        framePhoneCrane(camera, crane.look, head);
+        frameCrane(camera, crane.look, head);
         for (const lean of [0.75, 1]) {
           const { pos, look } = ridePose(postPose(deps, 0, 0), crane, lean);
           confineCamera(pos);
@@ -106,7 +106,7 @@ describe("Garden interior scenery", () => {
     const visitor = line.at(slotDistance(deps.bearD, deps.count, deps.gap));
     const crane = cranePose(deps, 0);
     camera.position.set(crane.pos.x, crane.pos.y, crane.pos.z);
-    framePhoneCrane(camera, crane.look, { x: visitor.x, z: visitor.z });
+    frameCrane(camera, crane.look, { x: visitor.x, z: visitor.z });
 
     const direction = (yaw: number, pitch: number, lean: number) => {
       const { pos, look } = ridePose(postPose(deps, yaw, pitch), crane, lean);
