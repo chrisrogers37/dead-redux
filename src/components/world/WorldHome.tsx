@@ -15,7 +15,7 @@ import { keyBelongsToControl, lettersActive, setSingleKey, singleKeyOn, subscrib
 import { useEventListener } from "@/components/player/useEventListener";
 import type { ResumePoint } from "@/components/player/useResume";
 import { worldData } from "./data";
-import { MSG_INTERIOR_SCENE, WINTERLAND_INTERIOR_SCENE, RED_ROCKS_FULL_SCENE, SHORELINE_SCENE } from "@/lib/venue-scenes";
+import { MSG_INTERIOR_SCENE, WINTERLAND_INTERIOR_SCENE, RED_ROCKS_FULL_SCENE, SHORELINE_SCENE, OAKLAND_SCENE } from "@/lib/venue-scenes";
 import { firstPersonOn, setFirstPerson, subscribeView } from "./view";
 import { cardPlace, choose, heldShelves, letGo, matchShelvesCookie, narrowNow, placeNow, placeOf, refocusFolded, storedShelves, subscribeNarrow, subscribeShelves, type Place, type Shelf } from "./shelves";
 import { NoRecording } from "./NoRecording";
@@ -27,6 +27,7 @@ const VENUE_STILLS = new Map([
   [MSG_INTERIOR_SCENE, "/world/garden-still.webp"],
   [WINTERLAND_INTERIOR_SCENE, "/world/winterland-still.webp"],
   [RED_ROCKS_FULL_SCENE, "/world/red-rocks-still.webp"],
+  [OAKLAND_SCENE, "/world/oakland-still.webp"],
   [SHORELINE_SCENE, "/world/shoreline-still.webp"],
 ]);
 
@@ -233,7 +234,9 @@ export function WorldHome({ show, featuredDate, today, renderedAt, pastPick, bes
     const world = worldData(featuredDate, show, bestSource, tracks, sets);
     return {
       data: JSON.stringify(world).replace(/</g, "\\u003c"),
-      venueStill: world.scene && VENUE_STILLS.get(world.scene),
+      venueStill: world.scene === OAKLAND_SCENE && show.date >= "1985-02-18"
+        ? "/world/oakland-kaiser-still.webp"
+        : world.scene && VENUE_STILLS.get(world.scene),
     };
   }, [featuredDate, show, bestSource, tracks, sets]);
   const edition = concertEdition(featuredDate, show.date);

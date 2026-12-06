@@ -20,6 +20,7 @@ import { BAND_DAYS, bandPath } from "./band.mjs";
 import { gardenWalkPoses } from "./garden.mjs";
 import { winterlandWalkPoses } from "./winterland.mjs";
 import { redRocksWalkPoses } from "./red-rocks.mjs";
+import { oaklandWalkPoses } from "./oakland.mjs";
 import { shorelineWalkPoses } from "./shoreline.mjs";
 import { CARD, foldBack, forgetShelves, hudAway, keepsShelves, PARTS, reach, servedFailure, shelfAt, shelfTab } from "./hud.mjs";
 import { shaderProblem } from "./shader.mjs";
@@ -120,6 +121,12 @@ const PAGES = [
     shots: ["home-1", "home-2"],
     steps: playerSteps("", undefined, RIDE_PAGES.home.steps),
   },
+  // Oakland from the floor and the balcony, before and after the renovation.
+  { path: "/2026-08-01", devices: ["desktop", "phone", "tv"], ready: "#world[data-world='ready']", shots: ["1979-12-30-oakland-floor"] },
+  { path: "/2026-10-06?pose=oakland-balcony", devices: ["desktop", "phone"], ready: "#world[data-world='ready']", shots: ["1985-09-10-oakland-balcony"] },
+  { path: "/2026-08-01", devices: ["desktop-reduced"], ready: "#world[data-world='ready']", shots: ["oakland-1", "oakland-2"] },
+  { path: "/2026-10-06", devices: ["desktop-nowebgl", "phone-nowebgl"], ready: "#world[data-world='fallback']", shots: ["oakland-still"] },
+  { path: "/2026-08-01?pose=sweep", devices: ["desktop", "phone", "tv"], ready: "#world[data-world='ready']", shots: [], sweep: [0, 12], walkLayout: "oakland", sweepInRest: true },
   // Shoreline's lawn, twin canopy and lower rows, on two different concert dates.
   { path: "/2026-07-10", devices: ["desktop", "phone", "tv"], ready: "#world[data-world='ready']", shots: ["1993-08-27-shoreline-lawn"] },
   { path: "/2026-03-28?pose=shoreline-bowl", devices: ["desktop", "phone"], ready: "#world[data-world='ready']", shots: ["1991-08-18-shoreline-bowl"] },
@@ -784,6 +791,7 @@ const WALK_LAYOUTS = new Map([
   ["garden", gardenWalkPoses],
   ["winterland", winterlandWalkPoses],
   ["red-rocks", redRocksWalkPoses],
+  ["oakland", oaklandWalkPoses],
   ["shoreline", shorelineWalkPoses],
 ]);
 const sweepWalk = async (page, device, tracks, walkLayout) => {
