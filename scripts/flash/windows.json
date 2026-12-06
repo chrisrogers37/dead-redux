@@ -45,20 +45,6 @@
       "J": { "name": "Jack Straw, 130 to 142 s: where the band's still of the six of 1972-74, with the piano and the singer, is taken (band.mjs), and a count from the stage (pose=stage)", "track": 17, "from": 130, "to": 142 }
     }
   },
-  "2026-07-10": {
-    "show": "1993-08-27",
-    "windows": {
-      "H": { "name": "Mississippi Half-Step Uptown Toodlelo at dusk", "track": 0, "from": 158, "to": 165 },
-      "X": { "name": "Space under the canopy in deep night", "track": 13, "from": 120, "to": 127 },
-      "Y": {
-        "name": "Shoreline seeks from dusk to Space and back",
-        "track": 0,
-        "from": 158,
-        "to": 172,
-        "cues": [[2, 13, 120], [9, 0, 158]]
-      }
-    }
-  },
   "2026-12-06": {
     "show": "1967-10-22",
     "windows": {
