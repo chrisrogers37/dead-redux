@@ -3,8 +3,8 @@ import { keepOuts } from "./seats.js";
 import { buildShorelineStage } from "./shoreline-scenery.js";
 import { buildVenueMarkers } from "./venue-markers.js";
 import {
-  AISLE_HALF, BANKS, SHORELINE_ENTRY, SHORELINE_LOOP, SHORELINE_PINS, WALK_ANGLE, WALK_BACK,
-  aisleDistance, confineShoreline, facingShoreline, shorelineCoordinates, shorelineHeight,
+  AISLE_HALF, BANKS, CANOPY_CLEARANCE, SHORELINE_ENTRY, SHORELINE_LOOP, SHORELINE_PINS, WALK_ANGLE, WALK_BACK,
+  aisleDistance, confineShoreline, facingShoreline, gradeAt, shorelineCoordinates, shorelineHeight,
   shorelinePolar, shorelineWalks,
 } from "./shoreline-layout.js";
 
@@ -22,13 +22,27 @@ export const poses = {
   "shoreline-wing": facingShoreline(27, 0.57, 0.21),
 };
 
+const ROOF_RADIUS = 80;
+const local = { radius: 0, angle: 0 };
+
+function cameraTop(radius, angle, room) {
+  // Leave room for the near plane, and ease the cap away past the eaves.
+  const headroom = CANOPY_CLEARANCE - 1.2 - room;
+  return gradeAt(radius, angle) + headroom + Math.max(0, radius - ROOF_RADIUS);
+}
+
+export function ceiling(x, _y, z, room) {
+  const { radius, angle } = shorelineCoordinates(x, z, local);
+  return cameraTop(radius, angle, room);
+}
+
 export function confineCamera(point) {
-  const { radius, angle } = shorelineCoordinates(point.x, point.z);
-  if (radius > WALK_BACK + 12 || Math.abs(angle) > WALK_ANGLE + 0.06) {
-    Object.assign(point, shorelinePolar(Math.min(radius, WALK_BACK + 12),
-      Math.max(-WALK_ANGLE - 0.06, Math.min(WALK_ANGLE + 0.06, angle))));
-  }
-  point.y = Math.max(point.y, shorelineHeight(point.x, point.z) + 1.5);
+  const current = shorelineCoordinates(point.x, point.z, local);
+  const radius = Math.min(current.radius, WALK_BACK + 12);
+  const angle = Math.max(-WALK_ANGLE - 0.06, Math.min(WALK_ANGLE + 0.06, current.angle));
+  if (radius !== current.radius || angle !== current.angle) Object.assign(point, shorelinePolar(radius, angle));
+  const ground = gradeAt(radius, angle);
+  point.y = Math.max(ground + 1.5, Math.min(point.y, cameraTop(radius, angle, 0.8)));
 }
 
 export function buildMarkers(scene, path, landmarkU, tracks) {

@@ -3,7 +3,7 @@ import { mergeStill, mesh } from "./landmarks.js";
 import { FLOOR, PANEL } from "./stage.js";
 import { FACING, SHELF_Y, STAGE } from "./ground.js";
 import {
-  AISLE_HALF, BANKS, GRADE, WALK_ANGLE, aisleDistance, gradeAt, shorelineCoordinates, shorelineHeight, shorelinePoint, shorelinePolar,
+  AISLE_HALF, BANKS, CANOPY_CLEARANCE, GRADE, WALK_ANGLE, aisleDistance, gradeAt, shorelineCoordinates, shorelineHeight, shorelinePoint, shorelinePolar,
 } from "./shoreline-layout.js";
 
 const material = (color) => new THREE.MeshLambertMaterial({ color });
@@ -170,7 +170,7 @@ function buildCanopy(scene) {
         // The hem can trail down past the shoulders of the bowl. Over the
         // playable land it must clear the raised rear camera as well as the bears.
         const outside = Math.max(0, radius * (Math.abs(angle) - WALK_ANGLE - 0.12));
-        const clearance = gradeAt(radius, angle) + 13.2 - outside;
+        const clearance = gradeAt(radius, angle) + CANOPY_CLEARANCE - outside;
         positions.push(x, Math.max(SHELF_Y + lift, clearance), z);
         const tint = i % 8 === 0 ? woven : cream;
         colors.push(tint.r, tint.g, tint.b);

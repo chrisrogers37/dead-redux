@@ -3,6 +3,7 @@ import { FACING, SHELF_Y, STAGE } from "./ground.js";
 export const AISLES = [-1.11, -0.57, 0, 0.57, 1.11];
 export const BANKS = [[27, 42], [48, 63]];
 export const AISLE_HALF = 4.5;
+export const CANOPY_CLEARANCE = 13.2;
 export const WALK_ANGLE = 1.25;
 export const WALK_BACK = 124;
 const WALK_FRONT = 24;
@@ -112,13 +113,14 @@ export function facingShoreline(radius, angle, pitch) {
 export const SHORELINE_ENTRY = facingShoreline(118, 0, -0.08);
 
 // An outer ramp descends from the lawn, then the crosswalk and the opposite ramp
-// bring the bears back uphill. Pins put set two by the stage and Drums/Space
-// under the opposite side of the canopy.
+// bring the bears back uphill. They cross behind the arrival so the central
+// descent stays clear. Pins put set two by the stage and Drums/Space opposite.
 const ROUTE = [
-  [101, 0], [102, 0.30], [99, 0.52], [84, 0.57], [69, 0.57], [55, 0.57],
+  [107, 0.47], [101, 0.53], [94, 0.57], [84, 0.57], [69, 0.57], [55, 0.57],
   [46, 0.57], [34, 0.57], [26, 0.57], [25.6, 0.31], [25.6, 0],
   [25.6, -0.31], [26, -0.57], [34, -0.57], [46, -0.57], [55, -0.57],
-  [69, -0.57], [84, -0.57], [99, -0.52], [102, -0.30],
+  [69, -0.57], [84, -0.57], [99, -0.52], [113, -0.43],
+  [121, -0.24], [123, 0], [121, 0.24], [115, 0.37],
 ];
 
 export const SHORELINE_LOOP = ROUTE.map(([r, a]) => {

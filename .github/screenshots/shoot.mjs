@@ -121,7 +121,7 @@ const PAGES = [
     steps: playerSteps("", undefined, RIDE_PAGES.home.steps),
   },
   // Shoreline's lawn, twin canopy and lower rows, on two different concert dates.
-  { path: "/2026-07-10", devices: ["desktop", "phone"], ready: "#world[data-world='ready']", shots: ["1993-08-27-shoreline-lawn"] },
+  { path: "/2026-07-10", devices: ["desktop", "phone", "tv"], ready: "#world[data-world='ready']", shots: ["1993-08-27-shoreline-lawn"] },
   { path: "/2026-03-28?pose=shoreline-bowl", devices: ["desktop", "phone"], ready: "#world[data-world='ready']", shots: ["1991-08-18-shoreline-bowl"] },
   { path: "/2026-07-10", devices: ["desktop-reduced"], ready: "#world[data-world='ready']", shots: ["shoreline-1", "shoreline-2"] },
   { path: "/2026-07-10", devices: ["desktop-nowebgl", "phone-nowebgl"], ready: "#world[data-world='fallback']", shots: ["shoreline-still"] },

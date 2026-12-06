@@ -1,12 +1,13 @@
 import { describe, expect, it } from "vitest";
 // @ts-expect-error -- three does not ship declarations.
 import * as THREE from "three";
+import { buildAvatar } from "../../../public/world/avatar.js";
 import { STAGE } from "../../../public/world/ground.js";
 import { buildPath, buildWalkLine } from "../../../public/world/path.js";
 import { cranePose, postPose, ridePose } from "../../../public/world/pose.js";
 import { buildShorelineRoom } from "../../../public/world/shoreline-scenery.js";
-import { confineShoreline, shorelineCoordinates, shorelineHeight, shorelinePolar, shorelineWalks } from "../../../public/world/shoreline-layout.js";
-import { confineCamera, pathOptions, placeCrowd } from "../../../public/world/shoreline-world.js";
+import { confineShoreline, facingShoreline, shorelineCoordinates, shorelineHeight, shorelinePolar, shorelineWalks } from "../../../public/world/shoreline-layout.js";
+import { ceiling, confineCamera, pathOptions, placeCrowd } from "../../../public/world/shoreline-world.js";
 
 const above = (point: { x: number; z: number }) => shorelineHeight(point.x, point.z);
 
@@ -91,6 +92,37 @@ describe("Shoreline's playable bowl", () => {
         }
       }
     }
+  });
+
+  it("keeps the walking boom under the roof even at full look-down pitch", () => {
+    const scene = new THREE.Scene();
+    buildShorelineRoom(scene, { tier: "desktop" });
+    scene.updateMatrixWorld(true);
+    const roof = scene.getObjectByName("shoreline-twin-sail-canopy");
+    const ray = new THREE.Raycaster(new THREE.Vector3(), new THREE.Vector3(0, -1, 0));
+    let underRoof = 0;
+    for (const phone of [false, true]) {
+      const avatar = buildAvatar(scene, [], { phone, reduced: false, height: shorelineHeight, ceiling });
+      const camera = new THREE.PerspectiveCamera(phone ? 75 : 60, phone ? 390 / 844 : 16 / 10, 0.5, 900);
+      for (const radius of [29, 35, 44, 50, 57, 65, 71]) {
+        for (const angle of [-0.57, 0, 0.57]) {
+          for (const pitch of [-0.8, 0, 0.8]) {
+            const pose = facingShoreline(radius, angle, pitch);
+            if (!shorelineWalks(pose.x, pose.z)) continue;
+            avatar.step(pose.x, pose.z, pose.heading, 0);
+            avatar.boom(camera, pose, 0, true);
+            confineCamera(camera.position);
+            ray.ray.origin.set(camera.position.x, 100, camera.position.z);
+            const cloth = ray.intersectObject(roof)[0];
+            if (cloth) {
+              underRoof++;
+              expect(cloth.point.y - camera.position.y).toBeGreaterThan(1);
+            }
+          }
+        }
+      }
+    }
+    expect(underRoof).toBeGreaterThan(10);
   });
 
   it("populates both seats and lawn on the phone while leaving the ride clear", () => {
