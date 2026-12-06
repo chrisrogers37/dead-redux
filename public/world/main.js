@@ -35,6 +35,7 @@ const layouts = new Map([
   ["garden", () => import("./garden-world.js")],
   ["winterland", () => import("./winterland-world.js")],
   ["red-rocks", () => import("./red-rocks-world.js")],
+  ["oakland", () => import("./oakland-world.js")],
   ["shoreline", () => import("./shoreline-world.js")],
 ]);
 const openLayout = layouts.get(recipe?.interior ?? recipe?.terrain);
@@ -191,7 +192,7 @@ function start(gl) {
   const crowd = buildCrowd(scene, { count: budget.crowd, path, line, landmarks, plain: tier !== "desktop", seed: data.seed, surface, date: data.showDate, groundFits: venueWorld?.crowdFloor, placeCrowd: venueWorld?.placeCrowd });
 
   /* Nothing grows or lies within TRUNK_ROOM of a trunk. */
-  const room = venueWorld?.buildRoom(scene, { phone, tier });
+  const room = venueWorld?.buildRoom(scene, { phone, tier, showDate: data.showDate });
   const { caves, shade, flora, lit } = room
     ? { caves: [], shade: room.shade }
     : buildIsland(scene, budget.grid, phone, loop, (x, z) => placed.near(x, z, TRUNK_ROOM), bands, crowd.ground, recipe);
