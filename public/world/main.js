@@ -35,6 +35,7 @@ const layouts = new Map([
   ["garden", () => import("./garden-world.js")],
   ["winterland", () => import("./winterland-world.js")],
   ["red-rocks", () => import("./red-rocks-world.js")],
+  ["shoreline", () => import("./shoreline-world.js")],
 ]);
 const openLayout = layouts.get(recipe?.interior ?? recipe?.terrain);
 const venueWorld = openLayout ? await openLayout() : null;
@@ -187,7 +188,7 @@ function start(gl) {
 
   /* ---------- the crowd ---------- */
   /* The day's gathering (seats.js), before the ground, which wears it: the grass its people tread and the blankets they sit on. */
-  const crowd = buildCrowd(scene, { count: budget.crowd, path, line, landmarks, plain: tier !== "desktop", seed: data.seed, surface, date: data.showDate, groundFits: venueWorld?.crowdFloor });
+  const crowd = buildCrowd(scene, { count: budget.crowd, path, line, landmarks, plain: tier !== "desktop", seed: data.seed, surface, date: data.showDate, groundFits: venueWorld?.crowdFloor, placeCrowd: venueWorld?.placeCrowd });
 
   /* Nothing grows or lies within TRUNK_ROOM of a trunk. */
   const room = venueWorld?.buildRoom(scene, { phone, tier });

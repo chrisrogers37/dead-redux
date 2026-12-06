@@ -20,6 +20,7 @@ import { BAND_DAYS, bandPath } from "./band.mjs";
 import { gardenWalkPoses } from "./garden.mjs";
 import { winterlandWalkPoses } from "./winterland.mjs";
 import { redRocksWalkPoses } from "./red-rocks.mjs";
+import { shorelineWalkPoses } from "./shoreline.mjs";
 import { CARD, foldBack, forgetShelves, hudAway, keepsShelves, PARTS, reach, servedFailure, shelfAt, shelfTab } from "./hud.mjs";
 import { shaderProblem } from "./shader.mjs";
 import { stagePages, stageWholePages } from "./stage.mjs";
@@ -119,6 +120,12 @@ const PAGES = [
     shots: ["home-1", "home-2"],
     steps: playerSteps("", undefined, RIDE_PAGES.home.steps),
   },
+  // Shoreline's lawn, twin canopy and lower rows, on two different concert dates.
+  { path: "/2026-07-10", devices: ["desktop", "phone"], ready: "#world[data-world='ready']", shots: ["1993-08-27-shoreline-lawn"] },
+  { path: "/2026-03-28?pose=shoreline-bowl", devices: ["desktop", "phone"], ready: "#world[data-world='ready']", shots: ["1991-08-18-shoreline-bowl"] },
+  { path: "/2026-07-10", devices: ["desktop-reduced"], ready: "#world[data-world='ready']", shots: ["shoreline-1", "shoreline-2"] },
+  { path: "/2026-07-10", devices: ["desktop-nowebgl", "phone-nowebgl"], ready: "#world[data-world='fallback']", shots: ["shoreline-still"] },
+  { path: "/2026-07-10?pose=sweep", devices: ["desktop", "phone", "tv"], ready: "#world[data-world='ready']", shots: [], sweep: [0, 13], walkLayout: "shoreline", sweepInRest: true },
   // The Red Rocks amphitheatre in 1979 and 1985, from the hillside and beside the stage.
   { path: "/2026-11-09", devices: ["desktop", "phone", "desktop-reduced"], ready: "#world[data-world='ready']", shots: ["1979-08-12-red-rocks"] },
   { path: "/2026-10-05?pose=red-rocks-floor", devices: ["desktop", "phone"], ready: "#world[data-world='ready']", shots: ["1985-09-07-red-rocks-floor"] },
@@ -777,6 +784,7 @@ const WALK_LAYOUTS = new Map([
   ["garden", gardenWalkPoses],
   ["winterland", winterlandWalkPoses],
   ["red-rocks", redRocksWalkPoses],
+  ["shoreline", shorelineWalkPoses],
 ]);
 const sweepWalk = async (page, device, tracks, walkLayout) => {
   const poses = walkLayout ? WALK_LAYOUTS.get(walkLayout)() : SWEEP_POSES;

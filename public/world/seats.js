@@ -105,12 +105,12 @@ const KEEP = { path: 4, line: 4, landmark: 1.5 };
 
 /* What a figure keeps clear of, each [x, z, distance]: the points of `path` and `line` ([x, z] each) and `landmarks`, each a circle
    [x, z, radius] round one, those near the crowd. */
-export function keepOuts({ path, line, landmarks }) {
+export function keepOuts({ path, line, landmarks }, far = FAR) {
   return [
     ...path.map(([x, z]) => [x, z, KEEP.path]),
     ...line.map(([x, z]) => [x, z, KEEP.line]),
     ...landmarks.map(([x, z, radius]) => [x, z, radius + KEEP.landmark]),
-  ].filter(([x, z, d]) => Math.hypot(x - STAGE[0], z - STAGE[1]) < FAR + d);
+  ].filter(([x, z, d]) => Math.hypot(x - STAGE[0], z - STAGE[1]) < far + d);
 }
 
 /* ---------- the gathering ---------- */

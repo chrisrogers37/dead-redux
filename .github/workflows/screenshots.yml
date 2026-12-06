@@ -169,7 +169,7 @@ jobs:
             "$ffmpeg" -hide_banner -loglevel error -i "$f" \
               -c:v libx264 -pix_fmt yuv420p -crf 20 -movflags +faststart "${f%.webm}.mp4"
           done
-      # Writes each pair's count to the job summary and its diff into the artifact: the home page's, and the crowd's from ?pose=crowd. A
+      # Writes each pair's count to the job summary and its diff into the artifact. A
       # change in either fails the step only when enforced, once both are compared. The pairs are the desktop-reduced device's, which
       # `rest` shoots.
       - name: Compare the reduced-motion stills
@@ -178,7 +178,7 @@ jobs:
         run: |
           echo "### Reduced-motion compare" >> "$GITHUB_STEP_SUMMARY"
           failed=0
-          for page in home fixed-crowd; do
+          for page in home fixed-crowd shoreline; do
             node compare.mjs \
               "$OUT_DIR/desktop-reduced-$page-1.png" \
               "$OUT_DIR/desktop-reduced-$page-2.png" \

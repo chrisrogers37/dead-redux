@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import catalog from "../../../data/shows.json";
+import schedule from "../../../data/pick-schedule.json";
 import { worldData } from "../../components/world/data";
 import { getDailyShow } from "../daily-show";
 import type { DerivedSets, ShowSummary, Source } from "../types";
@@ -53,6 +54,8 @@ describe("worldData", () => {
     ["2026-11-30", "1991-09-12", "msg-interior-v1"],
     ["2026-12-07", "1987-09-18", "msg-interior-v1"],
     ["2026-11-09", "1979-08-12", "red-rocks-v2"],
+    ["2026-07-10", "1993-08-27", "shoreline-v1"],
+    ["2029-04-10", "1991-08-16", "shoreline-v1"],
     ["2026-10-05", "1985-09-07", "red-rocks-v2"],
     ["2026-12-04", "1995-03-22", "charlotte-coliseum-v1"],
     ["2026-03-09", "1992-06-17", "charlotte-coliseum-v1"],
@@ -86,6 +89,18 @@ describe("worldData", () => {
     const matches = catalog.filter((concert) => worldData(FEATURED, concert, null, [], NO_SETS).scene === scene);
     expect(matches).toHaveLength(count);
     expect(matches.every((concert) => concert.venue === venue && concert.location === location)).toBe(true);
+  });
+
+  it("matches both Shoreline spellings for 39 Mountain View dates and 39 rotation slots", () => {
+    const sceneOf = (concert: ShowSummary) => worldData(FEATURED, concert, null, [], NO_SETS).scene;
+    const matches = catalog.filter((concert) => sceneOf(concert) === "shoreline-v1");
+    const dates = new Set(matches.map((concert) => concert.date));
+    expect(dates.size).toBe(39);
+    expect(schedule.rotation.filter((date) => dates.has(date))).toHaveLength(39);
+    expect(matches.every((concert) => concert.location === "Mountain View, CA, USA")).toBe(true);
+    expect(new Set(matches.map((concert) => concert.venue))).toEqual(new Set(["Shoreline Amphitheatre", "Shoreline Amphitheater"]));
+    expect(sceneOf({ ...matches[0], location: "Palo Alto, CA, USA" })).toBeUndefined();
+    expect(sceneOf({ ...matches[0], date: "1986-06-28" })).toBeUndefined();
   });
 
   it("leaves Winterland's post-closure catalog entry on the default map", () => {

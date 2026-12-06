@@ -8,6 +8,7 @@ const toLine = (position, period) => Math.abs(position - period * Math.round(pos
 const SCENES = new Map([
   ["red-rocks-v1", { rocks: true }],
   ["red-rocks-v2", { terrain: "red-rocks" }],
+  ["shoreline-v1", { terrain: "shoreline" }],
   ["winterland-interior-v1", { interior: "winterland" }],
   ["charlotte-coliseum-v1", { coliseum: true }],
   ["quadrangle-v1", {
