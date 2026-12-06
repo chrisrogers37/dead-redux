@@ -19,6 +19,7 @@ import {
 import { BAND_DAYS, bandPath } from "./band.mjs";
 import { gardenWalkPoses } from "./garden.mjs";
 import { winterlandWalkPoses } from "./winterland.mjs";
+import { redRocksWalkPoses } from "./red-rocks.mjs";
 import { CARD, foldBack, forgetShelves, hudAway, keepsShelves, PARTS, reach, servedFailure, shelfAt, shelfTab } from "./hud.mjs";
 import { shaderProblem } from "./shader.mjs";
 import { stagePages, stageWholePages } from "./stage.mjs";
@@ -118,8 +119,11 @@ const PAGES = [
     shots: ["home-1", "home-2"],
     steps: playerSteps("", undefined, RIDE_PAGES.home.steps),
   },
-  // The 1979 Red Rocks edition, from the hill where the two outcrops frame the stage.
-  { path: "/2026-11-09?pose=5,-4.35,-0.855,-0.12", devices: ["desktop", "phone"], ready: "#world[data-world='ready']", shots: ["1979-08-12-red-rocks"] },
+  // The Red Rocks amphitheatre in 1979 and 1985, from the hillside and beside the stage.
+  { path: "/2026-11-09", devices: ["desktop", "phone", "desktop-reduced"], ready: "#world[data-world='ready']", shots: ["1979-08-12-red-rocks"] },
+  { path: "/2026-10-05?pose=red-rocks-floor", devices: ["desktop", "phone"], ready: "#world[data-world='ready']", shots: ["1985-09-07-red-rocks-floor"] },
+  { path: "/2026-10-05", devices: ["desktop-nowebgl", "phone-nowebgl"], ready: "#world[data-world='fallback']", shots: ["1985-09-07-red-rocks-still"] },
+  { path: "/2026-11-09?pose=sweep", devices: ["desktop", "phone", "tv"], ready: "#world[data-world='ready']", shots: [], sweep: [0, 15], walkLayout: "red-rocks", sweepInRest: true },
   // Charlotte's diamond windows seen from the hill above the stage.
   { path: "/2026-12-04?pose=6,-11,-0.93,-0.12", devices: ["desktop", "phone"], ready: "#world[data-world='ready']", shots: ["1995-03-22-charlotte-coliseum"] },
   // The Garden opens indoors on both concert dates and retains a static room without WebGL.
@@ -772,6 +776,7 @@ const sweeps = [];
 const WALK_LAYOUTS = new Map([
   ["garden", gardenWalkPoses],
   ["winterland", winterlandWalkPoses],
+  ["red-rocks", redRocksWalkPoses],
 ]);
 const sweepWalk = async (page, device, tracks, walkLayout) => {
   const poses = walkLayout ? WALK_LAYOUTS.get(walkLayout)() : SWEEP_POSES;

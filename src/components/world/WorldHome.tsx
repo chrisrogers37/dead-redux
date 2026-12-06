@@ -15,7 +15,7 @@ import { keyBelongsToControl, lettersActive, setSingleKey, singleKeyOn, subscrib
 import { useEventListener } from "@/components/player/useEventListener";
 import type { ResumePoint } from "@/components/player/useResume";
 import { worldData } from "./data";
-import { MSG_INTERIOR_SCENE, WINTERLAND_INTERIOR_SCENE } from "@/lib/venue-scenes";
+import { MSG_INTERIOR_SCENE, WINTERLAND_INTERIOR_SCENE, RED_ROCKS_FULL_SCENE } from "@/lib/venue-scenes";
 import { firstPersonOn, setFirstPerson, subscribeView } from "./view";
 import { cardPlace, choose, heldShelves, letGo, matchShelvesCookie, narrowNow, placeNow, placeOf, refocusFolded, storedShelves, subscribeNarrow, subscribeShelves, type Place, type Shelf } from "./shelves";
 import { NoRecording } from "./NoRecording";
@@ -26,6 +26,7 @@ import { NextChip, useNextShow, type PastPick } from "./NextShow";
 const VENUE_STILLS = new Map([
   [MSG_INTERIOR_SCENE, "/world/garden-still.webp"],
   [WINTERLAND_INTERIOR_SCENE, "/world/winterland-still.webp"],
+  [RED_ROCKS_FULL_SCENE, "/world/red-rocks-still.webp"],
 ]);
 
 interface Props {

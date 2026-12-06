@@ -50,5 +50,11 @@
     "windows": {
       "W": { "name": "Winterland, Turn On Your Lovelight around the 138 second peak", "track": 4, "from": 135, "to": 141 }
     }
+  },
+  "2026-11-09": {
+    "show": "1979-08-12",
+    "windows": {
+      "R": { "name": "Red Rocks, Estimated Prophet around the 621 second peak", "track": 15, "from": 618, "to": 624 }
+    }
   }
 }
