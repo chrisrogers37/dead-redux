@@ -50,6 +50,11 @@ export function markerPlacement(point) {
   const incline = (radius > 1 && radius < lowerEnd) || (radius > crossEnd && radius < upperEnd);
   if (incline) {
     angle = AISLE_STEP * Math.round(angle / AISLE_STEP);
+    const [foot, landing] = radius < lowerEnd ? [1, lowerEnd] : [crossEnd, upperEnd];
+    // The plaque is a flat mesh. Its footprint must stay on one slope
+    // so the change in grade at a landing cannot cut through its middle.
+    const inset = 1.9 / halfWidth; // The plaque's half-diagonal rounds up to 1.9 m.
+    radius = Math.max(foot + inset, Math.min(radius, landing - inset));
   } else if (radius <= 1) {
     radius = Math.min(0.956, radius);
   } else if (radius >= upperEnd) {

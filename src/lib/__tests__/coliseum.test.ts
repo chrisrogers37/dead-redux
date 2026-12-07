@@ -107,6 +107,31 @@ describe("Oakland Coliseum aisle and ride", () => {
     }
   });
 
+  it("keeps each plaque on one incline before the grade changes at either end", () => {
+    for (const angle of [0, AISLE_STEP, -2 * AISLE_STEP, 3 * AISLE_STEP]) {
+      for (const [foot, landing] of [[1, BOWL.lowerEnd], [BOWL.crossEnd, BOWL.upperEnd]]) {
+        for (const radius of [foot + 0.001, landing - 0.001]) {
+          const { x, z, tangent } = markerPlacement(atBowl(radius, angle));
+          const corners = [[-1.7, 0.775], [-1.7, -0.775], [1.7, -0.775], [1.7, 0.775]]
+            .map(([across, along]) => {
+              const px = x - across * tangent.z + along * tangent.x;
+              const pz = z + across * tangent.x + along * tangent.z;
+              const corner = bowlCoordinates(px, pz);
+              expect(corner.radius).toBeGreaterThan(foot);
+              expect(corner.radius).toBeLessThan(landing);
+              return { x: px, z: pz, y: coliseumHeight(px, pz) + 0.13 };
+            });
+          for (const [a, b, c] of [[corners[0], corners[1], corners[2]], [corners[0], corners[2], corners[3]]]) {
+            for (const weights of [[0.25, 0.25, 0.5], [0.5, 0.25, 0.25], [0.25, 0.5, 0.25]]) {
+              const mix = (key: "x" | "y" | "z") => a[key] * weights[0] + b[key] * weights[1] + c[key] * weights[2];
+              expect(mix("y") - coliseumHeight(mix("x"), mix("z"))).toBeGreaterThan(0.09);
+            }
+          }
+        }
+      }
+    }
+  });
+
   it("pins the second set, Drums and Space to the bowl and completes the loop on walkable ground", () => {
     const path = buildPath(pathOptions);
     const line = buildWalkLine(path, 0, 4.5, 0);
