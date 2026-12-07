@@ -47,7 +47,7 @@ export const SPLIT_DEVICE = "desktop";
 // What a page may name and still only look: where it is, who shoots it, its shots, and what the shoot waits for or checks in its
 // answer. `whole` has the shoot press V and the shelves' tabs, and put both back after the last of a run of pages shot whole
 // (showWhole, shoot.mjs); `sweep` sends the world events, as a near step does. Neither starts the show.
-const LOOKING = new Set(["path", "devices", "shots", "end", "ready", "status", "whole", "sweep", "walkLayout", "sweepInRest", "steps"]);
+const LOOKING = new Set(["path", "devices", "shots", "end", "ready", "status", "scene", "whole", "sweep", "walkLayout", "sweepInRest", "steps"]);
 // What a step may name and still only look: a near step, which moves the visitor with an event the shoot sends (near.mjs).
 const NEAR_STEP = new Set(["near", "title", "shot"]);
 

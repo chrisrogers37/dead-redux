@@ -3,9 +3,10 @@ import shows from "../../../data/shows.json";
 import schedule from "../../../data/pick-schedule.json";
 import { COLISEUM_SCENE, OAKLAND_SCENE, venueScene } from "../venue-scenes";
 import {
-  AISLE_STEP, BOWL, bowlPoint, coliseumHeight, coliseumWalks, confineColiseum, worldPoint,
+  AISLE_HALF, AISLE_STEP, AISLE_WALK_HALF, BOWL, WALK_RIM, bowlCoordinates, bowlPoint, coliseumHeight, coliseumWalks, confineColiseum, worldPoint,
 } from "../../../public/world/coliseum-layout.js";
-import { pathOptions } from "../../../public/world/coliseum-world.js";
+import { confineCamera, markerPlacement, pathOptions } from "../../../public/world/coliseum-world.js";
+import { reachOver } from "../../../public/world/avatar.js";
 import { buildPath, buildWalkLine, layout } from "../../../public/world/path.js";
 
 const soundcheck = "1994-02-24";
@@ -51,7 +52,7 @@ function atBowl(radius: number, angle: number) {
 describe("Oakland Coliseum aisle and ride", () => {
   it.each([-2 * AISLE_STEP, 0, 2 * AISLE_STEP])("joins the upper bowl to the floor at %s radians", (angle) => {
     let previous = BOWL.upperY;
-    for (let radius = 1.64; radius >= 0.66; radius -= 0.004) {
+    for (let radius = WALK_RIM; radius >= 0.66; radius -= 0.004) {
       const { x, z } = atBowl(radius, angle);
       expect(coliseumWalks(x, z)).toBe(true);
       const y = coliseumHeight(x, z);
@@ -64,6 +65,35 @@ describe("Oakland Coliseum aisle and ride", () => {
     expect(coliseumWalks(seat.x, seat.z)).toBe(false);
     confineColiseum(seat);
     expect(coliseumWalks(seat.x, seat.z)).toBe(true);
+  });
+
+  it("keeps an outward-facing bear and its camera inside the gallery wall", () => {
+    const edge = atBowl(WALK_RIM, Math.PI / 2);
+    const wall = atBowl(BOWL.galleryWall - 0.001, Math.PI / 2);
+    expect(Math.hypot(wall.x - edge.x, wall.z - edge.z)).toBeGreaterThan(reachOver(0, 4.9));
+
+    const camera = { ...atBowl(2, Math.PI / 2), y: 17.5 };
+    confineCamera(camera);
+    expect(bowlCoordinates(camera.x, camera.z).radius).toBeLessThan(BOWL.galleryWall - 0.02);
+    expect(camera.y).toBeGreaterThan(BOWL.upperY);
+
+    const aisleEdge = atBowl(1.088, AISLE_WALK_HALF);
+    const rail = atBowl(1.088, AISLE_HALF + 0.014);
+    expect(Math.hypot(rail.x - aisleEdge.x, rail.z - aisleEdge.z)).toBeGreaterThan(reachOver(0, 0.75));
+  });
+
+  it("fits all four plaque corners inside the gallery and cross aisle", () => {
+    for (const angle of [-1.04, -0.4, 0, 0.39, 0.91]) {
+      for (const [from, to] of [[BOWL.lowerEnd, BOWL.crossEnd], [BOWL.upperEnd, BOWL.galleryWall]]) {
+        const { x, z, tangent } = markerPlacement(atBowl(from + 0.01, angle));
+        for (const across of [-1.7, 1.7]) for (const along of [-0.775, 0.775]) {
+          const point = bowlCoordinates(x - across * tangent.z + along * tangent.x,
+            z + across * tangent.x + along * tangent.z);
+          expect(point.radius).toBeGreaterThan(from);
+          expect(point.radius).toBeLessThan(to);
+        }
+      }
+    }
   });
 
   it("pins the second set, Drums and Space to the bowl and completes the loop on walkable ground", () => {

@@ -1,7 +1,7 @@
 import { FACING, STAGE } from "./ground.js";
 import { buildColiseumRoom, buildColiseumStage } from "./coliseum-interior.js";
 import {
-  BOWL, bowlCoordinates, bowlPose, coliseumHeight, coliseumWalks, confineColiseum, ENTRY, LOOP, PINS, worldPoint,
+  AISLE_STEP, BOWL, bowlCoordinates, bowlPose, coliseumHeight, coliseumWalks, confineColiseum, ENTRY, LOOP, PINS, worldPoint,
 } from "./coliseum-layout.js";
 import { keepOuts } from "./seats.js";
 import { buildVenueMarkers } from "./venue-markers.js";
@@ -24,10 +24,10 @@ const sin = Math.sin(FACING), cos = Math.cos(FACING);
 
 export function keepCameraInRoom(point, margin = 1.2) {
   const dx = point.x - STAGE[0], dz = point.z - STAGE[1];
-  const side = dx * cos - dz * sin, front = dx * sin + dz * cos - BOWL.center;
-  const radius = Math.hypot(side, front);
-  const limit = BOWL.roof - margin;
-  if (radius > limit) worldPoint(side * limit / radius, BOWL.center + front * limit / radius, point);
+  const side = dx * cos - dz * sin, depth = dx * sin + dz * cos - BOWL.center;
+  const limit = Math.hypot(side / (BOWL.galleryWall * BOWL.halfWidth - margin),
+    depth / (BOWL.galleryWall * BOWL.halfLength - margin));
+  if (limit > 1) worldPoint(side / limit, BOWL.center + depth / limit, point);
 }
 
 export function ceiling(x, _y, z, margin = 1.2) {
@@ -42,9 +42,33 @@ export function confineCamera(point) {
   point.y = Math.max(min, Math.min(point.y, ceiling(point.x, point.y, point.z)));
 }
 
+// Present the short dimension across the level walkways. On the
+// inclines, center the plaque between the handrails and aim it uphill.
+export function markerPlacement(point) {
+  const { lowerEnd, crossEnd, upperEnd, galleryWall, halfWidth, halfLength } = BOWL;
+  let { radius, angle } = bowlCoordinates(point.x, point.z);
+  const incline = (radius > 1 && radius < lowerEnd) || (radius > crossEnd && radius < upperEnd);
+  if (incline) {
+    angle = AISLE_STEP * Math.round(angle / AISLE_STEP);
+  } else if (radius <= 1) {
+    radius = Math.min(0.956, radius);
+  } else if (radius >= upperEnd) {
+    radius = Math.max(upperEnd + 0.041, Math.min(radius, galleryWall - 0.041));
+  } else {
+    radius = (lowerEnd + crossEnd) / 2;
+  }
+  const side = Math.sin(angle), depth = Math.cos(angle);
+  const position = worldPoint(halfWidth * radius * side, BOWL.center + halfLength * radius * depth);
+  const axisX = incline ? side * halfWidth : side / halfWidth;
+  const axisZ = incline ? depth * halfLength : depth / halfLength;
+  const magnitude = Math.hypot(axisX, axisZ);
+  const tangent = { x: (axisX * cos + axisZ * sin) / magnitude, z: (axisZ * cos - axisX * sin) / magnitude };
+  return { ...position, tangent };
+}
+
 export function buildMarkers(scene, path, landmarkU, tracks) {
   return buildVenueMarkers(scene, path, landmarkU, tracks, {
-    ground: coliseumHeight, fits: coliseumWalks, name: "coliseum-setlist",
+    ground: coliseumHeight, fits: coliseumWalks, name: "coliseum-setlist", place: markerPlacement,
     palette: { base: "#413238", rim: "#d4af75" },
   });
 }

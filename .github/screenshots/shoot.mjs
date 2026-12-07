@@ -123,11 +123,11 @@ const PAGES = [
     steps: playerSteps("", undefined, RIDE_PAGES.home.steps),
   },
   // Coliseum Arena from the upper bowl and the floor.
-  { path: "/2026-07-06", devices: ["desktop", "phone", "tv"], ready: "#world[data-world='ready']", shots: ["1993-12-18-coliseum-upper"] },
-  { path: "/2026-08-05?pose=coliseum-lookback", devices: ["desktop", "phone"], ready: "#world[data-world='ready']", shots: ["1980-01-13-coliseum-lookback"] },
-  { path: "/2026-07-06", devices: ["desktop-reduced"], ready: "#world[data-world='ready']", shots: ["coliseum-1", "coliseum-2"] },
-  { path: "/2026-07-06", devices: ["desktop-nowebgl", "phone-nowebgl"], ready: "#world[data-world='fallback']", shots: ["coliseum-still"] },
-  { path: "/2026-07-06?pose=sweep", devices: ["desktop", "phone", "tv"], ready: "#world[data-world='ready']", shots: [], sweep: [1, 16], walkLayout: "coliseum", sweepInRest: true },
+  { path: "/2026-07-06", devices: ["desktop", "phone", "tv"], scene: "oakland-coliseum-arena-v1", ready: "#world[data-world='ready']", shots: ["1993-12-18-coliseum-upper"] },
+  { path: "/2026-08-05?pose=coliseum-lookback", devices: ["desktop", "phone"], scene: "oakland-coliseum-arena-v1", ready: "#world[data-world='ready']", shots: ["1980-01-13-coliseum-lookback"] },
+  { path: "/2026-07-06", devices: ["desktop-reduced"], scene: "oakland-coliseum-arena-v1", ready: "#world[data-world='ready']", shots: ["coliseum-1", "coliseum-2"] },
+  { path: "/2026-07-06", devices: ["desktop-nowebgl", "phone-nowebgl"], scene: "oakland-coliseum-arena-v1", ready: "#world[data-world='fallback']", shots: ["coliseum-still"] },
+  { path: "/2026-07-06?pose=sweep", devices: ["desktop", "phone", "tv"], scene: "oakland-coliseum-arena-v1", ready: "#world[data-world='ready']", shots: [], sweep: [1, 16], walkLayout: "coliseum", sweepInRest: true },
 
   // Oakland Auditorium from the floor and the balcony, before and after the renovation.
   { path: "/2026-08-01", devices: ["desktop", "phone", "tv"], ready: "#world[data-world='ready']", shots: ["1979-12-30-oakland-floor"] },
@@ -928,7 +928,7 @@ try {
       height: options.viewport.height * MAX_SCREENS,
     };
 
-    for (const [k, { path, shots, steps, end, ready, sweep, walkLayout, failAudio, status, served, whole, ownIdle }] of pages.entries()) {
+    for (const [k, { path, shots, steps, end, ready, sweep, walkLayout, failAudio, status, served, scene, whole, ownIdle }] of pages.entries()) {
       // A page with a step that needs the ride in one of its looks loads with this device's wait, unless it keeps the page's own.
       const url = pageUrl(path, device, steps?.some((step) => step.ride) && !ownIdle ? rideIdle(device) : null);
       // Each page loads as on a first visit, with nothing stored for the shelves or the card, unless it reads what the page before it
@@ -959,7 +959,14 @@ try {
       if (ready) {
         await page
           .waitForSelector(ready, { timeout: 15_000 })
-          .catch(() => console.log(`${url} never reached ${ready}; shooting anyway`));
+          .catch(() => {
+            console.log(`${url} never reached ${ready}; shooting anyway`);
+            if (scene) failures.push(`${device} ${path}: never reached ${ready}`);
+          });
+      }
+      if (scene) {
+        const actual = await page.evaluate(() => JSON.parse(document.getElementById("world-data")?.textContent || "{}").scene);
+        if (actual !== scene) failures.push(`${device} ${path}: expected scene ${scene}, got ${actual ?? "island"}`);
       }
       // A running clock is not motion, so the reduced-motion shots hide it to stay comparable. A constructed stylesheet hides it: the
       // Content-Security-Policy refuses a style element, but not the CSSOM.

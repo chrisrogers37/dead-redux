@@ -4,7 +4,7 @@ import { mergeStill, mesh } from "./landmarks.js";
 import { FLOOR } from "./stage.js";
 import { AISLE_HALF, AISLE_STEP, aisleHeight, BOWL, bowlPoint } from "./coliseum-layout.js";
 
-const { center, floor, roof, lowerEnd, crossEnd, upperEnd, rim } = BOWL;
+const { center, floor, roof, lowerEnd, crossEnd, upperEnd, galleryWall } = BOWL;
 const UP = new THREE.Vector3(0, 1, 0);
 const CONCRETE = 0x7b756e;
 const AISLE = 0xa1927c;
@@ -111,9 +111,9 @@ function buildWalls(shell, detail) {
       }
     }
   }
-  arc(shell, 0x5e5551, rim, BOWL.upperY, rim + 0.024, BOWL.upperY + 1.05);
-  arc(shell, 0x4a4141, rim + 0.024, BOWL.upperY + 1.05, rim + 0.024, 17.7);
-  strip(shell, 0x615859, ring(rim + 0.024, 17.7), round(roof, 17.7), 0, 2 * Math.PI, 96);
+  arc(shell, 0x5e5551, galleryWall, BOWL.upperY, galleryWall, BOWL.upperY + 1.05);
+  arc(shell, 0x4a4141, galleryWall, BOWL.upperY + 1.05, galleryWall, 17.7);
+  strip(shell, 0x615859, ring(galleryWall, 17.7), round(roof, 17.7), 0, 2 * Math.PI, 96);
 }
 
 function seatRows(terraces, chairs, start, end, from, to, section, compact) {
@@ -151,14 +151,14 @@ function seatRows(terraces, chairs, start, end, from, to, section, compact) {
 function buildBowl(shell, detail, lights, compact) {
   arc(shell, 0x474245, 0, floor, 1, floor);
   arc(shell, AISLE, lowerEnd, BOWL.midY, crossEnd, BOWL.midY);
-  arc(shell, AISLE, upperEnd, BOWL.upperY, rim, BOWL.upperY);
+  arc(shell, AISLE, upperEnd, BOWL.upperY, galleryWall, BOWL.upperY);
   for (let i = 0; i < 12; i++) {
     const a = i * AISLE_STEP;
     const left = a - AISLE_HALF, right = a + AISLE_HALF;
     for (const [lo, hi] of [[1, lowerEnd], [crossEnd, upperEnd]]) {
       arc(shell, AISLE, lo, aisleHeight(lo), hi, aisleHeight(hi), left, right, 4);
       seatRows(shell, detail, lo, hi, right, a + AISLE_STEP - AISLE_HALF, i, compact);
-      for (const edge of [left + 0.014, right - 0.014]) {
+      for (const edge of [left - 0.014, right + 0.014]) {
         beam(detail, 0x423a39, bowlPoint(lo + 0.016, edge, aisleHeight(lo + 0.016) + 0.71),
           bowlPoint(hi - 0.016, edge, aisleHeight(hi - 0.016) + 0.71), 0.07);
         for (let post = 1; post <= 4; post++) {
@@ -174,9 +174,9 @@ function buildBowl(shell, detail, lights, compact) {
       arc(lights, BRASS, r, aisleHeight(r) + 0.017, r + 0.004, aisleHeight(r + 0.004) + 0.017,
         left + 0.012, right - 0.012, 4);
     }
-    const [x, , z] = bowlPoint(rim + 0.013, a, BOWL.upperY);
-    box(detail, 0x302b2d, x, BOWL.upperY + 1.0, z, 3.9, 2, 0.37, a);
-    box(lights, 0x87a080, x - 0.23 * Math.sin(a), BOWL.upperY + 2.2, z - 0.23 * Math.cos(a),
+    const [x, , z] = bowlPoint(galleryWall - 0.001, a, BOWL.upperY);
+    box(detail, 0x302b2d, x, BOWL.upperY + 1.0, z, 3.9, 2, 0.045, a);
+    box(lights, 0x87a080, x - 0.045 * Math.sin(a), BOWL.upperY + 2.2, z - 0.045 * Math.cos(a),
       0.64, 0.19, 0.12, a);
   }
   // Taped lanes lead from the lowest aisle into the general-admission floor.
