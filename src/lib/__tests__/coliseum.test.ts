@@ -52,7 +52,7 @@ function atBowl(radius: number, angle: number) {
 describe("Oakland Coliseum aisle and ride", () => {
   it.each([-2 * AISLE_STEP, 0, 2 * AISLE_STEP])("joins the upper bowl to the floor at %s radians", (angle) => {
     let previous = BOWL.upperY;
-    for (let radius = WALK_RIM; radius >= 0.66; radius -= 0.004) {
+    for (let radius = WALK_RIM; radius >= 0.66; radius -= 0.003) {
       const { x, z } = atBowl(radius, angle);
       expect(coliseumWalks(x, z)).toBe(true);
       const y = coliseumHeight(x, z);
@@ -80,6 +80,17 @@ describe("Oakland Coliseum aisle and ride", () => {
     const aisleEdge = atBowl(1.088, AISLE_WALK_HALF);
     const rail = atBowl(1.088, AISLE_HALF + 0.014);
     expect(Math.hypot(rail.x - aisleEdge.x, rail.z - aisleEdge.z)).toBeGreaterThan(reachOver(0, 0.75));
+  });
+
+  it("keeps the visitor's paws clear of seating beside each level aisle", () => {
+    const angle = 7 * AISLE_STEP / 2;
+    for (const [walkRadius, riser] of [[0.977, 1], [BOWL.crossEnd - 0.013, BOWL.crossEnd],
+      [BOWL.upperEnd + 0.013, BOWL.upperEnd]]) {
+      const point = atBowl(walkRadius, angle);
+      const edge = atBowl(riser, angle);
+      confineColiseum(point);
+      expect(Math.hypot(edge.x - point.x, edge.z - point.z)).toBeGreaterThan(reachOver(0, 0.75));
+    }
   });
 
   it("fits all four plaque corners inside the gallery and cross aisle", () => {

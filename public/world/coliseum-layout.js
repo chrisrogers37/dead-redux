@@ -2,7 +2,7 @@ import { FACING, SHELF_Y, STAGE } from "./ground.js";
 
 export const BOWL = {
   center: 23, halfWidth: 24, halfLength: 31, floor: SHELF_Y,
-  roof: 54.5, lowerEnd: 1.22, crossEnd: 1.33, upperEnd: 1.58,
+  roof: 54.5, lowerEnd: 1.20, crossEnd: 1.36, upperEnd: 1.55,
   galleryWall: 1.755,
   midY: SHELF_Y + 4.6, upperY: SHELF_Y + 10.6,
 };
@@ -51,7 +51,13 @@ export function coliseumHeight(x, z) {
 export const WALK_RIM = 1.632;
 export const AISLE_WALK_HALF = 0.060;
 const walkTolerance = 1e-9;
-const walkBands = [[0, 0.977], [lowerEnd + 0.014, crossEnd - 0.014], [upperEnd + 0.014, WALK_RIM]];
+// Inset the walker's center from every seating riser by at least 1.64 m,
+// using the ellipse's shortest axis to keep that clearance around the bowl.
+const treadClearance = 1.64 / halfWidth;
+const walkBands = [
+  [0, 1 - treadClearance], [lowerEnd + treadClearance, crossEnd - treadClearance],
+  [upperEnd + treadClearance, WALK_RIM],
+];
 
 function walksAt(radius, offset) {
   return walkBands.some(([lo, hi]) => radius >= lo - walkTolerance && radius <= hi + walkTolerance) ||
@@ -90,7 +96,7 @@ export function bowlPose(radius, angle, targetSide, targetDepth, pitch) {
     heading: FACING + Math.atan2(side - targetSide, depth - targetDepth), pitch };
 }
 
-export const ENTRY = bowlPose(1.59, 0, 0, 0, -0.19);
+export const ENTRY = bowlPose(1.625, 0, 0, 0, -0.19);
 
 // The first set climbs house right. The second set circles the gallery
 // and comes down house left. The link across the floor runs behind the
@@ -105,7 +111,7 @@ export const LOOP = [
   ...[0.90, 0.985, 1.055, 1.14, 1.26, 1.42, 1.57, 1.621].map((r) => polar(r, 2 * AISLE_STEP)),
   ...[0.91, 0.72, 0.49, 0.26, 0, -0.26, -0.49, -0.72, -0.91].map((a) => polar(1.622, a)),
   ...[1.621, 1.57, 1.42, 1.26, 1.14, 1.055, 0.985, 0.90].map((r) => polar(r, -2 * AISLE_STEP)),
-  [-15, 42], [-11, 48], [0, 49], [10, 47], [15, 42], [15, 32], [13, 24],
+  [-15, 41], [-10, 46], [0, 48], [10, 46], [15, 41], [15, 32], [13, 24],
 ].map(([side, depth]) => {
   const { x, z } = worldPoint(side, depth);
   return [x, z];
