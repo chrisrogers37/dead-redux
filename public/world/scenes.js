@@ -9,6 +9,7 @@ const SCENES = new Map([
   ["red-rocks-v1", { rocks: true }],
   ["red-rocks-v2", { terrain: "red-rocks" }],
   ["oakland-auditorium-v1", { interior: "oakland" }],
+  ["oakland-coliseum-arena-v1", { interior: "coliseum" }],
   ["shoreline-v1", { terrain: "shoreline" }],
   ["winterland-interior-v1", { interior: "winterland" }],
   ["charlotte-coliseum-v1", { coliseum: true }],

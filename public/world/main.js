@@ -36,6 +36,7 @@ const layouts = new Map([
   ["winterland", () => import("./winterland-world.js")],
   ["red-rocks", () => import("./red-rocks-world.js")],
   ["oakland", () => import("./oakland-world.js")],
+  ["coliseum", () => import("./coliseum-world.js")],
   ["shoreline", () => import("./shoreline-world.js")],
 ]);
 const openLayout = layouts.get(recipe?.interior ?? recipe?.terrain);

@@ -19,7 +19,6 @@ describe("Oakland Auditorium and Kaiser", () => {
   });
 
   it.each([
-    ["Oakland Coliseum Arena", "Oakland, CA, USA", "1987-12-31"],
     ["Oakland-Alameda County Coliseum Stadium", "Oakland, CA, USA", "1987-07-24"],
     ["Oakland Auditorium Arena", "Oakland, CA, USA", "1983-01-01"],
     ["Henry J. Kaiser Convention Center", "Oakland, CA, USA", "1989-02-08"],

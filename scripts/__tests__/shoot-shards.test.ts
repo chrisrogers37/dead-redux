@@ -300,7 +300,7 @@ describe("the shoot's shards, by the script's own lists", () => {
 
   it("runs later venue sweeps in `rest` and keeps the fixed island and Garden sweeps in `desktop-looks`", () => {
     const whole = planOf(), rest = planOf(REST), looks = planOf(LOOKS);
-    const venuesInRest = ["/2026-12-06?pose=sweep", "/2026-11-09?pose=sweep", "/2026-07-10?pose=sweep", "/2026-08-01?pose=sweep"];
+    const venuesInRest = ["/2026-12-06?pose=sweep", "/2026-11-09?pose=sweep", "/2026-07-10?pose=sweep", "/2026-08-01?pose=sweep", "/2026-07-06?pose=sweep"];
     const restSweep = (page: Files["pages"][number]) => venuesInRest.includes(page.path);
     expect(rest.pages).toEqual(whole.pages.filter((page) => restSweep(page) || (page.device !== SPLIT_DEVICE && !sweeping(page))));
     expect(rest.recordings).toEqual(whole.recordings);
@@ -405,7 +405,7 @@ describe("the shoot's shards, by the script's own lists", () => {
     expect(script).toContain("await noWebGL?.close();");
     // And the two desktop shards have none, while the rest has both views of the island and all three venues.
     const webglOff = (shard: string) => planOf(shard).pages.filter((page) => page.device.endsWith("-nowebgl")).length;
-    expect([webglOff(ACTS), webglOff(LOOKS), webglOff(REST)]).toEqual([0, 0, 12]);
+    expect([webglOff(ACTS), webglOff(LOOKS), webglOff(REST)]).toEqual([0, 0, 14]);
   });
 
   it("loads the browser's package only once it has a site to shoot, so its plan prints where the package is not installed", () => {
@@ -472,7 +472,7 @@ describe("the Screenshots workflow's shards", () => {
   it("compares the reduced-motion stills in the shard that takes them", () => {
     const compare = stepWith(/name: Compare the reduced-motion stills$/m);
     const pages = /for page in ([a-z0-9 -]+); do/.exec(compare)?.[1].split(" ") ?? [];
-    expect(pages).toEqual(["home", "fixed-crowd", "shoreline", "oakland"]);
+    expect(pages).toEqual(["home", "fixed-crowd", "shoreline", "oakland", "coliseum"]);
     const shard = shardOf(compare);
     expect(shard).toBeDefined();
     const taken = planOf(shard).pages.flatMap((page) => page.stills);

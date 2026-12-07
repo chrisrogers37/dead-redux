@@ -44,8 +44,9 @@ jobs:
     # same 353 stills and recordings, one in 46.0 minutes and one in 64.8), which makes 38.6, and the browser's system packages, 70 s
     # in that run, can take over ten minutes when the Ubuntu mirror is slow, 9 more: 47.6. A pull request's shoot can wait up to 20
     # minutes for its preview, which makes 67.6. A job cut at its limit uploads nothing, so the limit leaves 12 minutes over that for
-    # what later changes add to a shard.
-    timeout-minutes: 80
+    # what later changes add to a shard. The desktop-looks shard also runs the fixed-date walk sweeps at all three tiers.
+    # Two slow runners reached the 80-minute limit during those sweeps, so this shard has additional time to finish and upload.
+    timeout-minutes: ${{ matrix.shard == 'desktop-looks' && 110 || 80 }}
     env:
       # The part of the shoot this job does: shoot.mjs reads it, and stops at a name that is no shard's.
       SHARD: ${{ matrix.shard }}
@@ -178,7 +179,7 @@ jobs:
         run: |
           echo "### Reduced-motion compare" >> "$GITHUB_STEP_SUMMARY"
           failed=0
-          for page in home fixed-crowd shoreline oakland; do
+          for page in home fixed-crowd shoreline oakland coliseum; do
             node compare.mjs \
               "$OUT_DIR/desktop-reduced-$page-1.png" \
               "$OUT_DIR/desktop-reduced-$page-2.png" \

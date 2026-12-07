@@ -15,7 +15,7 @@ import { keyBelongsToControl, lettersActive, setSingleKey, singleKeyOn, subscrib
 import { useEventListener } from "@/components/player/useEventListener";
 import type { ResumePoint } from "@/components/player/useResume";
 import { worldData } from "./data";
-import { MSG_INTERIOR_SCENE, WINTERLAND_INTERIOR_SCENE, RED_ROCKS_FULL_SCENE, SHORELINE_SCENE, OAKLAND_SCENE } from "@/lib/venue-scenes";
+import { COLISEUM_SCENE, MSG_INTERIOR_SCENE, WINTERLAND_INTERIOR_SCENE, RED_ROCKS_FULL_SCENE, SHORELINE_SCENE, OAKLAND_SCENE } from "@/lib/venue-scenes";
 import { firstPersonOn, setFirstPerson, subscribeView } from "./view";
 import { cardPlace, choose, heldShelves, letGo, matchShelvesCookie, narrowNow, placeNow, placeOf, refocusFolded, storedShelves, subscribeNarrow, subscribeShelves, type Place, type Shelf } from "./shelves";
 import { NoRecording } from "./NoRecording";
@@ -28,6 +28,7 @@ const VENUE_STILLS = new Map([
   [WINTERLAND_INTERIOR_SCENE, "/world/winterland-still.webp"],
   [RED_ROCKS_FULL_SCENE, "/world/red-rocks-still.webp"],
   [OAKLAND_SCENE, "/world/oakland-still.webp"],
+  [COLISEUM_SCENE, "/world/coliseum-still.webp"],
   [SHORELINE_SCENE, "/world/shoreline-still.webp"],
 ]);
 
