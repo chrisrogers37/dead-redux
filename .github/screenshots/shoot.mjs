@@ -21,6 +21,7 @@ import { gardenWalkPoses } from "./garden.mjs";
 import { winterlandWalkPoses } from "./winterland.mjs";
 import { redRocksWalkPoses } from "./red-rocks.mjs";
 import { oaklandWalkPoses } from "./oakland.mjs";
+import { coliseumWalkPoses } from "./coliseum.mjs";
 import { shorelineWalkPoses } from "./shoreline.mjs";
 import { CARD, foldBack, forgetShelves, hudAway, keepsShelves, PARTS, reach, servedFailure, shelfAt, shelfTab } from "./hud.mjs";
 import { shaderProblem } from "./shader.mjs";
@@ -121,7 +122,14 @@ const PAGES = [
     shots: ["home-1", "home-2"],
     steps: playerSteps("", undefined, RIDE_PAGES.home.steps),
   },
-  // Oakland from the floor and the balcony, before and after the renovation.
+  // Coliseum Arena from the upper bowl and the floor.
+  { path: "/2026-07-06", devices: ["desktop", "phone", "tv"], ready: "#world[data-world='ready']", shots: ["1993-12-18-coliseum-upper"] },
+  { path: "/2026-08-05?pose=coliseum-lookback", devices: ["desktop", "phone"], ready: "#world[data-world='ready']", shots: ["1980-01-13-coliseum-lookback"] },
+  { path: "/2026-07-06", devices: ["desktop-reduced"], ready: "#world[data-world='ready']", shots: ["coliseum-1", "coliseum-2"] },
+  { path: "/2026-07-06", devices: ["desktop-nowebgl", "phone-nowebgl"], ready: "#world[data-world='fallback']", shots: ["coliseum-still"] },
+  { path: "/2026-07-06?pose=sweep", devices: ["desktop", "phone", "tv"], ready: "#world[data-world='ready']", shots: [], sweep: [1, 16], walkLayout: "coliseum", sweepInRest: true },
+
+  // Oakland Auditorium from the floor and the balcony, before and after the renovation.
   { path: "/2026-08-01", devices: ["desktop", "phone", "tv"], ready: "#world[data-world='ready']", shots: ["1979-12-30-oakland-floor"] },
   { path: "/2026-10-06?pose=oakland-balcony", devices: ["desktop", "phone"], ready: "#world[data-world='ready']", shots: ["1985-09-10-oakland-balcony"] },
   { path: "/2026-08-01", devices: ["desktop-reduced"], ready: "#world[data-world='ready']", shots: ["oakland-1", "oakland-2"] },
@@ -792,6 +800,7 @@ const WALK_LAYOUTS = new Map([
   ["winterland", winterlandWalkPoses],
   ["red-rocks", redRocksWalkPoses],
   ["oakland", oaklandWalkPoses],
+  ["coliseum", coliseumWalkPoses],
   ["shoreline", shorelineWalkPoses],
 ]);
 const sweepWalk = async (page, device, tracks, walkLayout) => {

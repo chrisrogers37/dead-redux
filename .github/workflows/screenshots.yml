@@ -178,7 +178,7 @@ jobs:
         run: |
           echo "### Reduced-motion compare" >> "$GITHUB_STEP_SUMMARY"
           failed=0
-          for page in home fixed-crowd shoreline oakland; do
+          for page in home fixed-crowd shoreline oakland coliseum; do
             node compare.mjs \
               "$OUT_DIR/desktop-reduced-$page-1.png" \
               "$OUT_DIR/desktop-reduced-$page-2.png" \
