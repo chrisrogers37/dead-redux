@@ -27,6 +27,7 @@ import { CARD, foldBack, forgetShelves, hudAway, keepsShelves, PARTS, reach, ser
 import { shaderProblem } from "./shader.mjs";
 import { stagePages, stageWholePages } from "./stage.mjs";
 import { NEAR_FRAMES, nearPages, standFailure } from "./near.mjs";
+import { playbackChecks, playbackPlan } from "./playback.mjs";
 import { EASE_MS, press, RECORD_MS, RECORDINGS, step, WORLD_MS, worldStarted } from "./recordings.mjs";
 import { cursorFailure, cursorNow, fileFailures, FOCUS_STOPS, HOLD, keyHold, movePointer, pressFailure, pressWorld, rideIdle, ridePages, stillInLook } from "./ride.mjs";
 import { planFailures, planFiles, shardPlan, writtenSince } from "./shards.mjs";
@@ -76,13 +77,13 @@ const PLAY_WAIT_MS = 45_000;
 // A track's audio, which a page with failAudio aborts: Relisten's mp3 files.
 const isTrackAudio = (url) => url.pathname.endsWith(".mp3");
 
-// The play step: press play, wait for the player to settle, then shoot; `later` ({ ms, shot }) adds a later shot. The log names the
-// state the player reached and the sentence on its now-plate, so a slow upstream shows there instead of failing the step.
+// Take the still even if the player stalls or fails. Playback checks fail the run after all the stills have been saved.
 const playStep = (shot, later) => ({
   click: "[data-action='play']",
   waitFor: "[data-state='playing'], [data-state='stalled'], [data-state='error']",
   waitMs: PLAY_WAIT_MS,
   player: true,
+  playing: true,
   shot,
   later,
 });
@@ -319,6 +320,7 @@ const PAGES = [
         waitFor: "[data-state='playing'], [data-state='stalled'], [data-state='error']",
         waitMs: PLAY_WAIT_MS,
         player: true,
+        playing: true,
         shot: `${band.shot}-start`,
         later: { ms: 8000, shot: band.shot, night: true },
       },
@@ -448,7 +450,7 @@ const PAGES = [
     path: "/2026-10-20?at=18&t=281",
     devices: ["desktop", "phone"],
     shots: [],
-    steps: [playStep("fixed-end-start", { ms: 12000, shot: "fixed-end" })],
+    steps: [playStep("fixed-end-start", { ms: 12000, shot: "fixed-end", playing: false })],
   },
   // The same with the day faked: at the end (about 6.5 s in) the new day loads on its own; 20 s on, the later shot is today's page,
   // its state in the log, and never lands mid-navigation.
@@ -456,7 +458,7 @@ const PAGES = [
     path: "/2026-10-20?day=2099-01-01&at=18&t=281",
     devices: ["desktop"],
     shots: [],
-    steps: [playStep("fixed-turn-start", { ms: 20000, shot: "fixed-turned" })],
+    steps: [playStep("fixed-turn-start", { ms: 20000, shot: "fixed-turned", playing: false })],
   },
   // The sleep timer counting seconds, in a ride: the ride's own row has it while the page is awake, and one press sets 30 s; 32 s on,
   // the show is paused and, with no input since the click, the ride has settled and the cursor is hidden; focus on the settled look's
@@ -687,7 +689,7 @@ const logStats = async (page, file) => {
 // it or just after (stillInLook in ride.mjs): the page changes look on a timer, and a slow renderer can be late for it. Returns what
 // is wrong with the still, or null.
 const takeStill = async (page, file, need, options) => {
-  const failure = await stillInLook(page, need, () => page.screenshot(options));
+  const failure = await stillInLook(page, need, () => playback.take(page, file, options));
   if (!failure) return null;
   perFile.fail(file, failure);
   console.log(`${file}: ${failure}`);
@@ -867,6 +869,7 @@ const logPage = async (page, file) => {
       chip ? `${chip.dataset.next} · ${chip.textContent}` : null,
     ];
   }, reread(file));
+  playback.logged(file, state);
   console.log(`url ${file} ${page.url()}`);
   console.log(logText(`state ${file} ${state} · ${line}`));
   console.log(`cursor ${file} ${cursor}`);
@@ -876,12 +879,14 @@ const logPage = async (page, file) => {
 // The part of the shoot this process does: the whole of it, or the part SHARD names (shards.mjs), as each of the workflow's jobs does.
 // A name that is no shard's stops the script here, before it asks for a site.
 const plan = shardPlan(process.env.SHARD, { devices: Object.keys(DEVICES), byName: BY_NAME, pages: PAGES, recordings: RECORDINGS, assets: ASSETS });
+const expectations = playbackPlan(plan);
 // SHOOT_PLAN=1 prints that part as the files it saves and stops, with no site and no browser: the shards' test reads it.
 if (process.env.SHOOT_PLAN) {
-  console.log(JSON.stringify({ shard: process.env.SHARD ?? null, ...planFiles(plan) }, null, 2));
+  console.log(JSON.stringify({ shard: process.env.SHARD ?? null, ...planFiles(plan), playback: expectations }, null, 2));
   process.exit(0);
 }
 
+const playback = playbackChecks(expectations, perFile);
 const site = new URL(process.env.SITE_URL);
 if (site.protocol !== "https:") {
   throw new Error(`SITE_URL must be an https URL, got ${process.env.SITE_URL}`);
@@ -1264,6 +1269,10 @@ try {
   if (process.env.GITHUB_STEP_SUMMARY && sweeps.length > 0) {
     await appendFile(process.env.GITHUB_STEP_SUMMARY, sweepSummary(sweeps));
   }
+
+  const report = playback.summary();
+  for (const line of report.split("\n")) console.log(logText(line));
+  if (process.env.GITHUB_STEP_SUMMARY) await appendFile(process.env.GITHUB_STEP_SUMMARY, report);
 
   // The policies' verdict and what the pages loaded, in the log and on the run's page.
   const tally = [...loaded].sort(([a], [b]) => a.localeCompare(b)).map(([key, count]) => `${key} ×${count}`);

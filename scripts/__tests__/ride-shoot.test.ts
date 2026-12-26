@@ -154,7 +154,7 @@ describe("the shoot's stills of the ride", () => {
     const SLEEP = "[data-action='sleep']";
     const [, timer, back, key] = pages.sleep.steps;
     // Thirty seconds of timer and two more: the show is paused, the ride has settled, and the cursor is hidden.
-    expect(timer.later).toEqual({ ms: 32_000, shot: "fixed-slept", ride: "settled", cursor: "hidden" });
+    expect(timer.later).toEqual({ ms: 32_000, shot: "fixed-slept", playing: false, ride: "settled", cursor: "hidden" });
     // The settled look has the sleep timer, so the step finds it there: its look stays settled, and its cursor is read as shown.
     expect(back).toEqual({ focus: SLEEP, press: "ShiftLeft", required: true, cursor: "shown", ride: "settled", shot: "fixed-cursor-back" });
     expect(key).toEqual({ press: "KeyX", waitFor: "main[data-ride='awake']", required: true, ride: "awake", shot: "fixed-key-woken" });
@@ -642,7 +642,7 @@ describe("the shoot's stills of the ride", () => {
     expect(shoot).toContain("await takeStill(page, laterFile, step.later.ride,");
     // A still in the wrong look is a failure of the run, which the shoot's last lines throw for: one line for the still.
     expect(shoot).toContain("const perFile = fileFailures(failures);");
-    expect(shoot).toContain("const failure = await stillInLook(page, need, () => page.screenshot(options));\n  if (!failure) return null;\n  perFile.fail(file, failure);");
+    expect(shoot).toContain("const failure = await stillInLook(page, need, () => playback.take(page, file, options));\n  if (!failure) return null;\n  perFile.fail(file, failure);");
     // So is a step's control that is not on the page, for the still it would have taken and for its later one, neither of them
     // taken; and a state a required step waits for that never comes.
     expect(shoot).toContain("for (const shot of [step.shot, step.later?.shot].filter(Boolean)) perFile.fail(`${device}-${shot}.png`, `${selector} absent, so the still was not taken`, false);\n          console.log(`${step.shot}: ${selector} absent`);\n          await hold.after(n);\n          continue;");

@@ -88,6 +88,7 @@ export const stageWholePages = (waitMs) => STAGE_DAYS.map((stage) => ({
       waitFor: "[data-state='playing'], [data-state='stalled'], [data-state='error']",
       waitMs,
       player: true,
+      playing: true,
       shot: `${stage.shot}-start`,
       later: { ms: 8000, shot: `${stage.shot}-night`, night: true },
     },
