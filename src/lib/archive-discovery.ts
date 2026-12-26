@@ -2,6 +2,7 @@ import { isPlaceholderTitle } from "./format";
 import type { DailyPick } from "./archive";
 
 export const DISCOVERY_PATH = "/archive/discover";
+export const ON_THIS_DAY_PATH = "/archive/on-this-day";
 export const LOVELIGHT_PATH = "/archive/lovelight";
 export const DISCOVERY_QUERY_LIMIT = 80;
 export const DISCOVERY_PAGE_SIZE = 24;

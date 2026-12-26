@@ -4,7 +4,7 @@ import { ArchiveCredits, ArchiveHeader } from "@/components/Archive";
 import { getArchivePicks } from "@/lib/archive";
 import {
   archiveEras, discoverPicks, discoveryFilters, discoveryPath,
-  DISCOVERY_PATH, DISCOVERY_PAGE_SIZE, LOVELIGHT_PATH,
+  DISCOVERY_PATH, DISCOVERY_PAGE_SIZE, LOVELIGHT_PATH, ON_THIS_DAY_PATH,
 } from "@/lib/archive-discovery";
 import { formatDate } from "@/lib/format";
 import { alternatesFor } from "@/lib/site";
@@ -33,7 +33,10 @@ export default async function DiscoverPage({ searchParams }: {
   return (
     <main className="mx-auto w-full max-w-2xl px-4 py-8">
       <ArchiveHeader />
-      <Link href="/archive" className={linkClass + " mt-4"}>Browse by month</Link>
+      <div className="mt-4 flex flex-wrap gap-x-6">
+        <Link href="/archive" className={linkClass}>Browse by month</Link>
+        <a href={ON_THIS_DAY_PATH} className={linkClass}>On this day</a>
+      </div>
       <h1 className="t-date mt-4">Search past shows</h1>
       <a href={LOVELIGHT_PATH} className={linkClass}>Follow the Lovelight trail</a>
 

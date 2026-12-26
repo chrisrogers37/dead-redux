@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import { connection } from "next/server";
 import { randomPastPick } from "@/lib/archive";
+import { featuredNeighbors } from "@/lib/featured-days";
+import { FeaturedDays } from "@/components/player/FeaturedDays";
 import { describeDay, getDailyShow } from "@/lib/daily-show";
 import { lookUpShow, pickBestSource } from "@/lib/relisten";
 import { alternatesFor } from "@/lib/site";
@@ -28,7 +30,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
   const pastPick = randomPastPick(today, today);
   // The shelves the visitor put away, from their cookie, so the HTML has each where they left it.
   const shelves = shelvesFromCookie((await cookies()).get(SHELVES_COOKIE)?.value);
-  return (
+  const page = (
     <WorldHome
       show={show}
       featuredDate={today}
@@ -43,4 +45,5 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
       shelves={shelves}
     />
   );
+  return <FeaturedDays neighbors={featuredNeighbors(today, today)}>{page}</FeaturedDays>;
 }

@@ -17,6 +17,9 @@ Each day features one show. Everyone who visits that day gets the same pick, and
 
 ## Listening trails
 
+- Open Archive to jump to a past featured date or use Surprise me. The draw skips today's concert and avoids repeats until the pool runs out when tab storage is available.
+- On this day (`/archive/on-this-day`) lists concerts played on today's Eastern calendar date in past years. A concert with an eligible pick opens its featured day. Other concerts have a catalog page at `/archive/concert/<show-date>` with a venue search and no player.
+- In the player, open Details for the previous or next featured day. On a phone, expand the player first. The links run from launch through today and skip repeats, incomplete dates and picks without a listed recording.
 - Find a concert by venue or era across past picks. Song search uses the setlists in the recording maps currently shipped with the site. [Search past shows](https://dead-redux.vercel.app/archive/discover)
 - Follow Lovelight through three concerts from 1969, 1986 and 1991. Each has an authored landscape and a short listening guide in the player's Details. The trail opens the song on the identified Archive recording when that file is available. [Lovelight trail](https://dead-redux.vercel.app/archive/lovelight)
 - While listening, open Details to copy a link to the current passage. A shared moment starts with the usual playback controls. If its recording or track is unavailable, the page explains and offers the featured recording when available.

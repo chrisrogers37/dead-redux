@@ -7,6 +7,24 @@ import type { ShowSummary } from "./types";
 const shows: ShowSummary[] = showCatalog as ShowSummary[];
 const showsByDate = new Map(shows.map((show) => [show.date, show]));
 const schedule: PickSchedule = pickSchedule;
+const skipped = new Set(schedule.skipped.map(({ show }) => show));
+
+/** A catalog date identifies a concert, never a day in the site's schedule. */
+export function catalogConcert(date: string): ShowSummary | undefined {
+  return isValidDateStr(date) ? showsByDate.get(date) : undefined;
+}
+
+export function concertsOnThisDay(today: string): ShowSummary[] {
+  if (!isValidDateStr(today)) return [];
+  return [...showsByDate.values()].filter(({ date }) =>
+    date < today && date.slice(5) === today.slice(5) && isValidDateStr(date)
+  ).sort((a, b) => b.date.localeCompare(a.date));
+}
+
+/** A candidate for discovery, not a guarantee that the live recording will load. */
+export function hasRecording(show: ShowSummary): boolean {
+  return isValidDateStr(show.date) && show.sourceCount > 0 && !skipped.has(show.date);
+}
 
 /**
  * Get the show featured on a date.
