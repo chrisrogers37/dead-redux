@@ -45,5 +45,5 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
       shelves={shelves}
     />
   );
-  return <FeaturedDays neighbors={featuredNeighbors(today, today)}>{page}</FeaturedDays>;
+  return <FeaturedDays neighbors={featuredNeighbors(today, today)} hasPlayer={!!bestSource}>{page}</FeaturedDays>;
 }

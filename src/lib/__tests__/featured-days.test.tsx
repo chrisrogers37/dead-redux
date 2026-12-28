@@ -27,7 +27,8 @@ vi.mock("../relisten", async (original) => ({
 
 const today = "2026-02-24";
 const concert = (date: string) => ConcertPage({ params: Promise.resolve({ date }) });
-const page = (date: string) => DailyShowPage({ params: Promise.resolve({ date }), searchParams: Promise.resolve({}) });
+const page = (date: string, lookup?: string) =>
+  DailyShowPage({ params: Promise.resolve({ date }), searchParams: Promise.resolve({ lookup }) });
 
 describe("finding shows by date", () => {
   beforeEach(() => {
@@ -36,6 +37,8 @@ describe("finding shows by date", () => {
   });
   afterEach(() => {
     vi.useRealTimers();
+    vi.restoreAllMocks();
+    vi.unstubAllEnvs();
     vi.unstubAllGlobals();
   });
 
@@ -70,7 +73,7 @@ describe("finding shows by date", () => {
     const picks = getArchivePicks(today);
     const choices = archiveChoices(picks, getDailyShow(today).date);
     expect(choices).toEqual({
-      surprises: ["2026-02-22", "2026-02-18", "2026-02-17"],
+      surprises: [["2026-02-22", "1985-02-24"], ["2026-02-18", "1976-02-24"], ["2026-02-17", "1984-02-29"]],
       repeats: ["2026-02-23", "2026-02-16"],
     });
     for (const [show, day] of featuredByConcert(today)) expect(getDailyShow(day).date).toBe(show);
@@ -87,11 +90,24 @@ describe("finding shows by date", () => {
     vi.stubGlobal("sessionStorage", { getItem: history.get.bind(history), setItem: history.set.bind(history) });
     const { surprises } = archiveChoices(getArchivePicks(today), getDailyShow(today).date);
     const draws = surprises.map(() => surpriseDay(surprises));
-    expect(new Set(draws)).toEqual(new Set(surprises));
+    const days = surprises.map(([day]) => day);
+    expect(new Set(draws)).toEqual(new Set(days));
     expect(surpriseDay(surprises)).not.toBe(draws.at(-1));
     expect(surpriseDay([])).toBeNull();
     vi.stubGlobal("sessionStorage", undefined);
-    expect(surprises).toContain(surpriseDay(surprises));
+    expect(days).toContain(surpriseDay(surprises));
+  });
+
+  it("remembers the concert when it gets a newer featured date in the same tab", () => {
+    const history = new Map<string, string>();
+    vi.stubGlobal("sessionStorage", { getItem: history.get.bind(history), setItem: history.set.bind(history) });
+    vi.spyOn(Math, "random").mockReturnValue(0);
+    function draw(day: string) {
+      const { surprises } = archiveChoices(getArchivePicks(day), getDailyShow(day).date);
+      return getDailyShow(surpriseDay(surprises)!).date;
+    }
+    expect(draw("2026-02-26")).toBe("1987-02-24");
+    expect(draw("2026-02-28")).not.toBe("1987-02-24");
   });
 
   it("does not offer the same concert on both sides of a pick", () => {
@@ -103,11 +119,22 @@ describe("finding shows by date", () => {
     expect(featuredNeighbors("2026-02-25", today)).toBeNull();
     expect(featuredNeighbors("2026-02-30", today)).toBeNull();
     const html = render(await page("2026-02-18"));
-    expect(html).toContain('aria-label="Featured days"');
+    expect(html.match(/aria-label="Featured days"/g)).toHaveLength(1);
     expect(html).toContain('href="/2026-02-17" rel="prev"');
     expect(html).toContain('href="/2026-02-22" rel="next"');
     expect(render(await page("2026-02-16"))).not.toContain('rel="prev"');
     const home = render(await Home({ searchParams: Promise.resolve({}) }));
+    expect(home).toContain('href="/2026-02-22" rel="prev"');
+    expect(home).not.toContain('rel="next"');
+  });
+
+  it.each(["failed", "missing"])("keeps navigation without a player when the lookup is %s", async (lookup) => {
+    vi.stubEnv("VERCEL_ENV", "preview");
+    const html = render(await page("2026-02-18", lookup));
+    expect(html).not.toContain('data-action="details"');
+    expect(html).toContain('href="/2026-02-17" rel="prev"');
+    expect(html).toContain('href="/2026-02-22" rel="next"');
+    const home = render(await Home({ searchParams: Promise.resolve({ lookup }) }));
     expect(home).toContain('href="/2026-02-22" rel="prev"');
     expect(home).not.toContain('rel="next"');
   });

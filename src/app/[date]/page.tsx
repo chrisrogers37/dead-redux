@@ -61,5 +61,5 @@ export default async function DailyShowPage({ params, searchParams }: PageProps)
       shelves={shelves}
     />
   );
-  return <FeaturedDays neighbors={featuredNeighbors(date, today)}>{page}</FeaturedDays>;
+  return <FeaturedDays neighbors={featuredNeighbors(date, today)} hasPlayer={!!bestSource}>{page}</FeaturedDays>;
 }

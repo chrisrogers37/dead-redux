@@ -11,17 +11,20 @@ export function featuredByConcert(today: string) {
   return days;
 }
 
+/** Use the featured day for navigation and the concert date for history, even after a repeat. */
+export type Surprise = [day: string, concert: string];
+
 /** Preserve exact jumps even for repeat picks. Give each different concert one chance in the draw. */
 export function archiveChoices(picks: DailyPick[], todaysConcert: string) {
   const repeats: string[] = [];
-  const surprises: string[] = [];
+  const surprises: Surprise[] = [];
   const seen = new Set([todaysConcert]);
   for (const { featuredDate, show } of picks) {
     if (!hasRecording(show) || !isValidDateStr(featuredDate)) continue;
     if (seen.has(show.date)) repeats.push(featuredDate);
     else {
       seen.add(show.date);
-      surprises.push(featuredDate);
+      surprises.push([featuredDate, show.date]);
     }
   }
   return { repeats, surprises };

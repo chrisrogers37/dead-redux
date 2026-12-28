@@ -1,31 +1,32 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import type { Surprise } from "@/lib/featured-days";
 import { formatDate } from "@/lib/format";
 
 interface Props {
   first: string;
   last: string;
-  surprises: string[];
+  surprises: Surprise[];
   repeats: string[];
 }
 
 /** Draw without replacement in this tab. Storage can be disabled in private browsing. */
-export function surpriseDay(days: string[]) {
-  if (!days.length) return null;
+export function surpriseDay(picks: Surprise[]) {
+  if (!picks.length) return null;
   const key = "dead-redux:archive-surprises";
   const seen = new Set<string>();
   try {
-    for (const day of sessionStorage.getItem(key)?.split(",") ?? []) seen.add(day);
+    for (const concert of sessionStorage.getItem(key)?.split(",") ?? []) seen.add(concert);
   } catch { /* The draw still works without history. */ }
-  let choices = days.filter((day) => !seen.has(day));
+  let choices = picks.filter(([, concert]) => !seen.has(concert));
   if (!choices.length) {
     const last = [...seen].at(-1);
     seen.clear();
-    choices = days.length > 1 ? days.filter((day) => day !== last) : days;
+    choices = picks.length > 1 ? picks.filter(([, concert]) => concert !== last) : picks;
   }
-  const day = choices[Math.floor(Math.random() * choices.length)];
-  seen.add(day);
+  const [day, concert] = choices[Math.floor(Math.random() * choices.length)];
+  seen.add(concert);
   try {
     sessionStorage.setItem(key, [...seen].join(","));
   } catch { /* History is optional. */ }
@@ -47,7 +48,7 @@ export function ArchiveJump({ first, last, surprises, repeats }: Props) {
     event.preventDefault();
     const input = event.currentTarget.elements.namedItem("day") as HTMLInputElement;
     const day = input.value;
-    if (!surprises.includes(day) && !repeats.includes(day)) {
+    if (!surprises.some(([date]) => date === day) && !repeats.includes(day)) {
       setError("No concert with a confirmed date and recording for this pick. Choose another day.");
       input.focus();
       return;
