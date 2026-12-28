@@ -1,5 +1,9 @@
-import type { ArchiveMonth } from "@/lib/archive";
-import { DISCOVERY_PATH } from "@/lib/archive-discovery";
+import { getLaunchDate, type ArchiveMonth } from "@/lib/archive";
+import { DISCOVERY_PATH, ON_THIS_DAY_PATH } from "@/lib/archive-discovery";
+import { getDailyShow } from "@/lib/daily-show";
+import { archiveChoices } from "@/lib/featured-days";
+import { dateAfter } from "@/lib/site-day";
+import { ArchiveJump } from "./ArchiveJump";
 import { formatMonth } from "@/lib/format";
 import { Timeline } from "@/components/Timeline";
 
@@ -14,15 +18,21 @@ interface ArchiveProps {
 export function Archive({ months, open }: ArchiveProps) {
   const count = months.reduce((n, month) => n + month.picks.length, 0);
   const others = months.filter((month) => month !== open);
+  const yesterday = months[0]?.picks[0]?.featuredDate;
 
   return (
     <main className="mx-auto w-full max-w-2xl px-4 py-8" data-month={open?.key}>
       <ArchiveHeader />
 
       <h1 className="t-date text-ink mt-10">Archive</h1>
-      <a href={DISCOVERY_PATH} className="t-body inline-flex min-h-11 items-center text-accent underline">
-        Search past shows
-      </a>
+      <div className="t-body mt-2 flex flex-wrap gap-x-6 text-accent underline">
+        <a href={DISCOVERY_PATH} className="inline-flex min-h-11 items-center">Search past shows</a>
+        <a href={ON_THIS_DAY_PATH} className="inline-flex min-h-11 items-center">On this day</a>
+      </div>
+      {yesterday && (
+        <ArchiveJump first={getLaunchDate()} last={yesterday}
+          {...archiveChoices(months.flatMap((month) => month.picks), getDailyShow(dateAfter(yesterday, 1)).date)} />
+      )}
 
       {open && <h2 className="t-label text-muted mt-6">{formatMonth(open.key)}</h2>}
       <div className="mt-2">

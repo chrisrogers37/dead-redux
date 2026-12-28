@@ -3,6 +3,8 @@ import { cookies } from "next/headers";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { randomPastPick } from "@/lib/archive";
+import { featuredNeighbors } from "@/lib/featured-days";
+import { FeaturedDays } from "@/components/player/FeaturedDays";
 import { describeDay, getDailyShow, isValidDateStr } from "@/lib/daily-show";
 import { selectMomentSource } from "@/lib/moments";
 import { lookUpShow } from "@/lib/relisten";
@@ -41,7 +43,7 @@ export default async function DailyShowPage({ params, searchParams }: PageProps)
   // The shelves the visitor put away, from their cookie, so the HTML has each where they left it.
   const shelves = shelvesFromCookie((await cookies()).get(SHELVES_COOKIE)?.value);
 
-  return (
+  const page = (
     <WorldHome
       show={show}
       featuredDate={date}
@@ -59,4 +61,5 @@ export default async function DailyShowPage({ params, searchParams }: PageProps)
       shelves={shelves}
     />
   );
+  return <FeaturedDays neighbors={featuredNeighbors(date, today)} hasPlayer={!!bestSource}>{page}</FeaturedDays>;
 }

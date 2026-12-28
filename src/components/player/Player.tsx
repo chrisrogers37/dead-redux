@@ -8,6 +8,7 @@ import { makeMoment, momentPath } from "@/lib/moments";
 import { SITE_URL } from "@/lib/site";
 import { nextIndex, prevIndex, setName } from "@/lib/queue";
 import { Setlist } from "./Setlist";
+import { FeaturedDayLinks } from "./FeaturedDays";
 import { MomentActions } from "./MomentActions";
 import { Transport } from "./Transport";
 import { cueQueue } from "./cue";
@@ -716,6 +717,7 @@ export function Player({ tracks, sets, featuredDate, showDate, venue, archiveUrl
         <MomentActions disabled={!joined || over || (state !== "playing" && state !== "paused") || view.position >= view.duration} currentUrl={currentMomentUrl} />
       )}
       <Setlist tracks={tracks} sets={sets} current={view.index} open={setlistOpen} onOpen={setSetlistOpen} />
+      <FeaturedDayLinks />
     </>
   );
 

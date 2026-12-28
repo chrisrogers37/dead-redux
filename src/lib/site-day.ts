@@ -44,7 +44,7 @@ export function readSiteDay(): { day: string; at: number } {
 }
 
 /** The ISO date `days` days after `dateStr`. */
-function dateAfter(dateStr: string, days: number): string {
+export function dateAfter(dateStr: string, days: number): string {
   return new Date((dayNumber(dateStr) + days) * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
 }
 
