@@ -1,14 +1,15 @@
 import { execFileSync } from "child_process";
 import { join } from "path";
 import { afterEach, expect, it, vi } from "vitest";
-import { playbackChecks } from "../../.github/screenshots/playback.mjs";
+import { afterShowReady, playbackChecks } from "../../.github/screenshots/playback.mjs";
 import { fileFailures } from "../../.github/screenshots/ride.mjs";
 
 // The real plan stops before loading Playwright, opening a site or fetching any assets.
 const env: NodeJS.ProcessEnv = { ...process.env, SHOOT_PLAN: "1" };
 delete env.SHARD;
 delete env.SITE_URL;
-const { playback } = JSON.parse(execFileSync(process.execPath, [join(__dirname, "../../.github/screenshots/shoot.mjs")], { env, encoding: "utf8" })) as {
+const { pages, playback } = JSON.parse(execFileSync(process.execPath, [join(__dirname, "../../.github/screenshots/shoot.mjs")], { env, encoding: "utf8" })) as {
+  pages: { path: string; stills: string[] }[];
   playback: { playing: string[]; transitions: string[]; deliberate: string[] };
 };
 
@@ -27,13 +28,16 @@ it("requires playback from Play or K through later stills, until the show ends, 
 });
 
 // Run the shoot's own page reads against a synthetic <main>. Change its mark while the still is being taken.
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
 function shoot() {
   const failures: string[] = [], saved: string[] = [];
   const checks = playbackChecks(playback, fileFailures(failures));
-  async function take(file: string, before?: string, after = before) {
+  async function take(file: string, before?: string, after = before, audio: object[] = []) {
     const main = { dataset: { state: before } };
-    vi.stubGlobal("document", { querySelector: (selector: string) => selector === "main" ? main : null });
+    vi.stubGlobal("document", { querySelector: (selector: string) => selector === "main" ? main : null, querySelectorAll: () => audio });
     await checks.take({
       evaluate: async (read: () => unknown) => read(),
       screenshot: async ({ path }: { path: string }) => {
@@ -45,6 +49,65 @@ function shoot() {
   }
   return { failures, saved, take, summary: checks.summary };
 }
+
+it("leaves the end and day-turn start stills time to finish before playback ends or navigation starts", async () => {
+  const run = shoot();
+  for (const file of ["desktop-fixed-end-start.png", "desktop-fixed-turn-start.png", "phone-fixed-end-start.png"]) {
+    const page = pages.find(({ stills }) => stills.includes(file))!;
+    const params = new URL(page.path, "https://example.test").searchParams;
+    expect(params.get("at")).toBe("18");
+    expect(params.get("t")).toMatch(/^\d+$/);
+    expect(params.has("day")).toBe(file.includes("turn"));
+    // In the failed desktop run the first state read was 6 s into the excerpt. Allow the full 30 s capture timeout too.
+    const remaining = 287 - Number(params.get("t"));
+    await run.take(file, remaining > 6 ? "playing" : "idle", remaining > 6 + 30 ? "playing" : "idle");
+  }
+  expect(run.failures).toEqual([]);
+});
+
+it("waits for the past offer or the new day's player, including a browser that pauses on arrival", () => {
+  const main = { dataset: { state: "playing" } };
+  const world = { dataset: { world: "ready" } };
+  const location = { pathname: "/2026-10-20" };
+  const nodes = new Map<string, object>([["main", main], ["#world", world]]);
+  vi.stubGlobal("location", location);
+  vi.stubGlobal("document", { querySelector: (selector: string) => nodes.get(selector) });
+  expect(afterShowReady("day")).toBe(false);
+  main.dataset.state = "idle";
+  expect(afterShowReady("past")).toBe(false);
+  nodes.set("[data-next='past']", {});
+  expect(afterShowReady("past")).toBe(true);
+  location.pathname = "/";
+  main.dataset.state = "loading";
+  expect(afterShowReady("day")).toBe(false);
+  world.dataset.world = "loading";
+  main.dataset.state = "playing";
+  expect(afterShowReady("day")).toBe(false);
+  world.dataset.world = "ready";
+  for (const state of ["playing", "paused", "error", "stalled"]) {
+    main.dataset.state = state;
+    expect(afterShowReady("day")).toBe(true); // Capture the bad states immediately so the guard sees them.
+  }
+});
+
+it("reports the three observed stalls and distinguishes media readiness without logging sources", async () => {
+  const log = vi.spyOn(console, "log").mockImplementation(() => {});
+  const run = shoot();
+  const audio = [{ readyState: 2, networkState: 2, currentTime: 2, paused: false, src: "private" }];
+  await run.take("phone-ride.png", "playing", "stalled", audio);
+  await run.take("phone-ride-settled.png", "playing");
+  await run.take("phone-fixed-shelf-frame-back.png", "stalled", "stalled", audio);
+  await run.take("desktop-reduced-ride-settled.png", "stalled", "stalled", [{ ...audio[0], readyState: 4 }]);
+  expect(run.failures).toEqual([
+    "phone-ride.png: player state playing → stalled, expected playing",
+    "phone-fixed-shelf-frame-back.png: player state stalled",
+    "desktop-reduced-ride-settled.png: player state stalled, expected playing",
+  ]);
+  const lines = log.mock.calls.flat().join("\n");
+  expect(lines).toMatch(/phone-ride\.png.*after.*"readyState":2/);
+  expect(lines).toMatch(/desktop-reduced-ride-settled\.png.*before.*"readyState":4/);
+  expect(lines).not.toContain("private");
+});
 
 it("keeps the stills, fails for either bad reading and names each spoiled file once, including a later shot", async () => {
   const run = shoot();

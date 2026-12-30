@@ -27,7 +27,7 @@ import { CARD, foldBack, forgetShelves, hudAway, keepsShelves, PARTS, reach, ser
 import { shaderProblem } from "./shader.mjs";
 import { stagePages, stageWholePages } from "./stage.mjs";
 import { NEAR_FRAMES, nearPages, standFailure } from "./near.mjs";
-import { playbackChecks, playbackPlan } from "./playback.mjs";
+import { afterShowReady, playbackChecks, playbackPlan } from "./playback.mjs";
 import { EASE_MS, press, RECORD_MS, RECORDINGS, step, WORLD_MS, worldStarted } from "./recordings.mjs";
 import { cursorFailure, cursorNow, fileFailures, FOCUS_STOPS, HOLD, keyHold, movePointer, pressFailure, pressWorld, rideIdle, ridePages, stillInLook } from "./ride.mjs";
 import { planFailures, planFiles, shardPlan, writtenSince } from "./shards.mjs";
@@ -73,6 +73,11 @@ const BY_NAME = new Set([...NO_WEBGL, "phone-landscape"]);
 
 // archive.org can take tens of seconds to start a stream from CI, so a play step waits this long for the player to settle.
 const PLAY_WAIT_MS = 45_000;
+
+// On CI the first state read came 6 s into the last track's excerpt. Leave the start still its full 30 s
+// screenshot budget plus time to settle and read the page on both sides, before the track ends or navigates.
+const END_LEAD_S = 45;
+const END_AT = 287 - END_LEAD_S;
 
 // A track's audio, which a page with failAudio aborts: Relisten's mp3 files.
 const isTrackAudio = (url) => url.pathname.endsWith(".mp3");
@@ -445,20 +450,19 @@ const PAGES = [
   // the point it saves, as the night's pages do. The other days' points stay in the phone's browser, where no later page joins those
   // days' shows: the phone's later page of 2026-03-01 only loads it, and a saved point is read only as a show is joined (Player.tsx).
   ...stageWholePages(PLAY_WAIT_MS),
-  // The fixed day 6 s before its last track ends (U.S. Blues, 287 s): the show ends, and the offer names a past pick.
+  // On the fixed day the end of the last track brings the offer of a past pick.
   {
-    path: "/2026-10-20?at=18&t=281",
+    path: `/2026-10-20?at=18&t=${END_AT}`,
     devices: ["desktop", "phone"],
     shots: [],
-    steps: [playStep("fixed-end-start", { ms: 12000, shot: "fixed-end", playing: false })],
+    steps: [playStep("fixed-end-start", { afterShow: "past", shot: "fixed-end", playing: false })],
   },
-  // The same with the day faked: at the end (about 6.5 s in) the new day loads on its own; 20 s on, the later shot is today's page,
-  // its state in the log, and never lands mid-navigation.
+  // With the day faked, the same ending loads today's page on its own.
   {
-    path: "/2026-10-20?day=2099-01-01&at=18&t=281",
+    path: `/2026-10-20?day=2099-01-01&at=18&t=${END_AT}`,
     devices: ["desktop"],
     shots: [],
-    steps: [playStep("fixed-turn-start", { ms: 20000, shot: "fixed-turned", playing: false })],
+    steps: [playStep("fixed-turn-start", { afterShow: "day", shot: "fixed-turned", playing: false })],
   },
   // The sleep timer counting seconds, in a ride: the ride's own row has it while the page is awake, and one press sets 30 s; 32 s on,
   // the show is paused and, with no input since the click, the ride has settled and the cursor is hidden; focus on the settled look's
@@ -1117,7 +1121,14 @@ try {
         if (step.boxes) await logBoxes(page, file);
         // The follow-up shot shows the page after it has been playing for a while.
         if (step.later) {
-          await page.waitForTimeout(step.later.ms);
+          const laterFile = `${device}-${step.later.shot}.png`;
+          if (step.later.afterShow) {
+            await page.waitForFunction(afterShowReady, step.later.afterShow, { timeout: END_LEAD_S * 1000 + PLAY_WAIT_MS })
+              .catch((error) => {
+                if (error.name !== "TimeoutError") throw error;
+                perFile.fail(laterFile, `never reached the ${step.later.afterShow} transition after the show`);
+              });
+          } else await page.waitForTimeout(step.later.ms);
           // A shot of the night also waits for the world's hour to come within 0.05 of the show's (night.js followHour), which a runner
           // slower than the waits above reckon on has not reached in `ms`; a minute on, it is shot as it stands, and the log says so.
           if (step.later.night) {
@@ -1125,7 +1136,6 @@ try {
               .waitForFunction(() => { const n = window.__hill?.night; return !!n && Math.abs(n.hour - n.show) < 0.05; }, null, { timeout: 60_000 })
               .catch(() => console.log(`night ${device}-${step.later.shot}.png  the world's hour had not reached the show's`));
           }
-          const laterFile = `${device}-${step.later.shot}.png`;
           const laterCursorRead = step.later.cursor ? await cursorNow(page) : null;
           const laterCursorWrong = step.later.cursor ? cursorFailure(step.later.cursor, laterCursorRead) : null;
           if (laterCursorWrong) perFile.fail(laterFile, laterCursorWrong);
@@ -1270,10 +1280,6 @@ try {
     await appendFile(process.env.GITHUB_STEP_SUMMARY, sweepSummary(sweeps));
   }
 
-  const report = playback.summary();
-  for (const line of report.split("\n")) console.log(logText(line));
-  if (process.env.GITHUB_STEP_SUMMARY) await appendFile(process.env.GITHUB_STEP_SUMMARY, report);
-
   // The policies' verdict and what the pages loaded, in the log and on the run's page.
   const tally = [...loaded].sort(([a], [b]) => a.localeCompare(b)).map(([key, count]) => `${key} ×${count}`);
   for (const line of tally) console.log(`loaded ${line}`);
@@ -1309,4 +1315,8 @@ try {
 } finally {
   await browser.close();
   await noWebGL?.close();
+  // A later screenshot can time out. Keep the results for the stills that were taken.
+  const report = playback.summary();
+  for (const line of report.split("\n")) console.log(logText(line));
+  if (process.env.GITHUB_STEP_SUMMARY) await appendFile(process.env.GITHUB_STEP_SUMMARY, report);
 }

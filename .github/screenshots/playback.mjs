@@ -2,6 +2,16 @@ import { logText, summaryText } from "../../scripts/job-text.mjs";
 import { evaluateAcrossNavigation } from "./assets.mjs";
 import { stillFiles } from "./shards.mjs";
 
+// Run in the page. The dated page is already playing before the day turns, so check that navigation finished too.
+export function afterShowReady(next) {
+  const state = document.querySelector("main")?.dataset.state;
+  if (next === "past") return state === "idle" && !!document.querySelector("[data-next='past']");
+  if (next !== "day" || location.pathname !== "/") return false;
+  const world = document.querySelector("#world")?.dataset.world;
+  // As on Play, capture a stall or error so the still fails instead of waiting for recovery.
+  return (world === "ready" || world === "fallback") && ["playing", "paused", "stalled", "error"].includes(state);
+}
+
 // Play and K start a run of playing stills on one page, including later shots and the ride.
 // A step or its later shot can end that requirement, e.g. when the sleep timer expires.
 export function playbackPlan({ pages }) {
@@ -30,7 +40,20 @@ export function playbackPlan({ pages }) {
 export function playbackChecks({ playing, transitions, deliberate }, perFile) {
   const sampled = new Set([...playing, ...transitions]);
   const stalledOrFailed = new Map(), other = new Map(), expected = new Map();
-  const stateNow = (page) => evaluateAcrossNavigation(page, () => document.querySelector("main")?.dataset.state ?? null);
+  async function stateNow(page, file, when) {
+    const { state, audio } = await evaluateAcrossNavigation(page, () => {
+      const state = document.querySelector("main")?.dataset.state ?? null;
+      // Keep the media evidence from this same instant, before a recovery or reload. Never log media URLs.
+      const audio = state === "stalled" || state === "error"
+        ? Array.from(document.querySelectorAll("audio"), (el) => ({
+            paused: el.paused, readyState: el.readyState, networkState: el.networkState, currentTime: el.currentTime, error: el.error?.code,
+          }))
+        : null;
+      return { state, audio };
+    });
+    if (audio?.length) console.log(logText(`media ${file} ${when} ${state} ${JSON.stringify(audio)}`));
+    return state;
+  }
   function observe(file, ...states) {
     const interrupted = states.some((state) => state === "error" || state === "stalled");
     const required = playing.includes(file);
@@ -46,9 +69,9 @@ export function playbackChecks({ playing, transitions, deliberate }, perFile) {
   return {
     async take(page, file, options) {
       if (!sampled.has(file)) return page.screenshot(options);
-      const before = await stateNow(page);
+      const before = await stateNow(page, file, "before");
       await page.screenshot(options);
-      observe(file, before, await stateNow(page));
+      observe(file, before, await stateNow(page, file, "after"));
     },
     // Other stills already have a state reading in the page log. A pause or an ended show is fine there.
     logged(file, state) {
