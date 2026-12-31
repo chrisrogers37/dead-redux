@@ -39,7 +39,7 @@ export function playbackPlan({ pages }) {
 // Keep the evidence even on failure. A recovery after the screenshot cannot clear a bad reading before it.
 export function playbackChecks({ playing, transitions, deliberate }, perFile) {
   const sampled = new Set([...playing, ...transitions]);
-  const stalledOrFailed = new Map(), other = new Map(), expected = new Map();
+  const stalledOrFailed = new Map(), other = new Map(), expected = new Map(), failedCaptures = new Map();
   async function stateNow(page, file, when) {
     const { state, audio } = await evaluateAcrossNavigation(page, () => {
       const state = document.querySelector("main")?.dataset.state ?? null;
@@ -70,8 +70,18 @@ export function playbackChecks({ playing, transitions, deliberate }, perFile) {
     async take(page, file, options) {
       if (!sampled.has(file)) return page.screenshot(options);
       const before = await stateNow(page, file, "before");
-      await page.screenshot(options);
-      observe(file, before, await stateNow(page, file, "after"));
+      // Count a saved still even if its second read fails. A failed capture has no confirmed still to count.
+      let saved = false, after;
+      try {
+        await page.screenshot(options);
+        saved = true;
+        after = await stateNow(page, file, "after");
+      } catch (error) {
+        if (saved) observe(file, before);
+        else failedCaptures.set(file, before ?? "missing");
+        throw error;
+      }
+      observe(file, before, after);
     },
     // Other stills already have a state reading in the page log. A pause or an ended show is fine there.
     logged(file, state) {
@@ -79,7 +89,9 @@ export function playbackChecks({ playing, transitions, deliberate }, perFile) {
     },
     summary() {
       const lines = ["### Playback"];
-      for (const [label, files] of [["Unexpected error or stall", stalledOrFailed], ["Other stills missing playback", other], ["Deliberate failures", expected]]) {
+      const groups = [["Unexpected error or stall", stalledOrFailed], ["Other stills missing playback", other], ["Deliberate failures", expected]];
+      if (failedCaptures.size) groups.push(["Failed captures (state before capture)", failedCaptures]);
+      for (const [label, files] of groups) {
         lines.push("", `${label}: ${files.size}`);
         for (const [file, state] of files) lines.push(`- ${summaryText(file)} (${summaryText(state)})`);
       }

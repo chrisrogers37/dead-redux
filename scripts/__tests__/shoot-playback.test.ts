@@ -131,6 +131,30 @@ it.each(["idle", "loading", "paused", undefined])("rejects %s when playback is r
   expect(run.summary()).toContain("Other stills missing playback: 1");
 });
 
+it.each(["capture", "second read"])("keeps the first stall and the original exception when the %s fails", async (at) => {
+  const file = "desktop-fixed-turn-start.png";
+  const failures: string[] = [];
+  const checks = playbackChecks(playback, fileFailures(failures));
+  const error = new Error(at);
+  let saved = false;
+  const page = {
+    evaluate: async () => {
+      if (saved) throw error;
+      return { state: "stalled" };
+    },
+    screenshot: async () => {
+      if (at === "capture") throw error;
+      saved = true;
+    },
+  };
+  await expect(checks.take(page, file, { path: file })).rejects.toBe(error);
+  const report = checks.summary();
+  expect(report).toContain("Unexpected error or stall: " + (saved ? 1 : 0));
+  if (!saved) expect(report).toContain("Failed captures (state before capture): 1");
+  expect(report).toContain("- `desktop-fixed-turn-start.png` (`stalled`)");
+  expect(report.split(file)).toHaveLength(2);
+});
+
 it("allows a ride to start while loading but catches a stall that clears before the page log", async () => {
   const run = shoot();
   await run.take("phone-fixed-ride-key.png", "loading");
