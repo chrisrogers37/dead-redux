@@ -12,6 +12,13 @@ export function afterShowReady(next) {
   return (world === "ready" || world === "fallback") && ["playing", "paused", "stalled", "error"].includes(state);
 }
 
+// A slow desktop joins earlier for daybreak. Matching the two clocks alone can then give a first-light still.
+// At hour 1.94 the sun's edge is on the horizon and the beams are at about half strength (night.js).
+export function nightReady(daybreak) {
+  const n = window.__hill?.night;
+  return !!n && Math.abs(n.hour - n.show) < 0.05 && (!daybreak || (n.hour >= 1.94 && n.show >= 1.95));
+}
+
 // Play and K start a run of playing stills on one page, including later shots and the ride.
 // A step or its later shot can end that requirement, e.g. when the sleep timer expires.
 export function playbackPlan({ pages }) {

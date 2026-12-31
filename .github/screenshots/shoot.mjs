@@ -27,7 +27,7 @@ import { CARD, foldBack, forgetShelves, hudAway, keepsShelves, PARTS, reach, ser
 import { shaderProblem } from "./shader.mjs";
 import { stagePages, stageWholePages } from "./stage.mjs";
 import { NEAR_FRAMES, nearPages, standFailure } from "./near.mjs";
-import { afterShowReady, playbackChecks, playbackPlan } from "./playback.mjs";
+import { afterShowReady, nightReady, playbackChecks, playbackPlan } from "./playback.mjs";
 import { EASE_MS, press, RECORD_MS, RECORDINGS, step, WORLD_MS, worldStarted } from "./recordings.mjs";
 import { cursorFailure, cursorNow, fileFailures, FOCUS_STOPS, HOLD, keyHold, movePointer, pressFailure, pressWorld, rideIdle, ridePages, stillInLook } from "./ride.mjs";
 import { planFailures, planFiles, shardPlan, writtenSince } from "./shards.mjs";
@@ -77,7 +77,9 @@ const PLAY_WAIT_MS = 45_000;
 // On CI the first state read came 6 s into the last track's excerpt. Leave the start still its full 30 s
 // screenshot budget plus time to settle and read the page on both sides, before the track ends or navigates.
 const END_LEAD_S = 45;
-const END_AT = 287 - END_LEAD_S;
+const ENCORE_S = 287;
+const END_AT = ENCORE_S - END_LEAD_S;
+const DESKTOP_DAYBREAK_AT = 60;
 
 // A track's audio, which a page with failAudio aborts: Relisten's mp3 files.
 const isTrackAudio = (url) => url.pathname.endsWith(".mp3");
@@ -417,20 +419,20 @@ const PAGES = [
     shots: [],
     steps: [playStep("fixed-crowd-first-light-start", { ms: 8000, shot: "fixed-crowd-first-light", night: true })],
   },
-  // Daybreak, behind the stage: the encore joined 72 s before its end (U.S. Blues, 287 s), shot 30 s on, with the show still playing,
-  // the sun's edge on the horizon and the rig's beams washed out to about half.
+  // Daybreak. A phone catches up in 30 s. CI desktops took over a second per frame in run 53041254560,
+  // so join those earlier and wait for the actual light while there is still time to capture it.
   {
     path: "/2026-10-20?pose=crowd&drive=map&at=18&t=215",
-    devices: ["desktop", "phone"],
+    devices: ["phone"],
     shots: [],
     steps: [playStep("fixed-crowd-daybreak-start", { ms: 30000, shot: "fixed-crowd-daybreak", night: true })],
   },
-  {
-    path: "/2026-10-20?pose=path&drive=map&at=18&t=215",
+  ...["crowd", "path"].map((pose) => ({
+    path: `/2026-10-20?pose=${pose}&drive=map&at=18&t=${DESKTOP_DAYBREAK_AT}`,
     devices: ["desktop"],
     shots: [],
-    steps: [playStep("fixed-path-daybreak-start", { ms: 30000, shot: "fixed-path-daybreak", night: true })],
-  },
+    steps: [playStep(`fixed-${pose}-daybreak-start`, { ms: 30000, shot: `fixed-${pose}-daybreak`, night: "daybreak" })],
+  })),
   // From ?pose=path the last light is fixed-stage-path, above: the world opens on hour 0, before the show plays.
   {
     path: "/2026-10-20?pose=path&drive=map&at=14",
@@ -1129,12 +1131,15 @@ try {
                 perFile.fail(laterFile, `never reached the ${step.later.afterShow} transition after the show`);
               });
           } else await page.waitForTimeout(step.later.ms);
-          // A shot of the night also waits for the world's hour to come within 0.05 of the show's (night.js followHour), which a runner
-          // slower than the waits above reckon on has not reached in `ms`; a minute on, it is shot as it stands, and the log says so.
+          // Desktop daybreak needs both clocks near the end of the encore. Allow the remaining excerpt for that wait.
           if (step.later.night) {
-            await page
-              .waitForFunction(() => { const n = window.__hill?.night; return !!n && Math.abs(n.hour - n.show) < 0.05; }, null, { timeout: 60_000 })
-              .catch(() => console.log(`night ${device}-${step.later.shot}.png  the world's hour had not reached the show's`));
+            const daybreak = step.later.night === "daybreak";
+            const timeout = daybreak ? (ENCORE_S - DESKTOP_DAYBREAK_AT) * 1000 - step.later.ms : 60_000;
+            await page.waitForFunction(nightReady, daybreak, { timeout }).catch((error) => {
+              if (error.name !== "TimeoutError") throw error;
+              if (daybreak) perFile.fail(laterFile, "the world never reached daybreak");
+              else console.log(`night ${laterFile}  the world's hour had not reached the show's`);
+            });
           }
           const laterCursorRead = step.later.cursor ? await cursorNow(page) : null;
           const laterCursorWrong = step.later.cursor ? cursorFailure(step.later.cursor, laterCursorRead) : null;

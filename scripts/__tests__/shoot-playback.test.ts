@@ -1,8 +1,9 @@
 import { execFileSync } from "child_process";
 import { join } from "path";
 import { afterEach, expect, it, vi } from "vitest";
-import { afterShowReady, playbackChecks } from "../../.github/screenshots/playback.mjs";
+import { afterShowReady, nightReady, playbackChecks } from "../../.github/screenshots/playback.mjs";
 import { fileFailures } from "../../.github/screenshots/ride.mjs";
+import { DAYBREAK, FIRST_LIGHT, followHour } from "../../public/world/night.js";
 
 // The real plan stops before loading Playwright, opening a site or fetching any assets.
 const env: NodeJS.ProcessEnv = { ...process.env, SHOOT_PLAN: "1" };
@@ -87,6 +88,29 @@ it("waits for the past offer or the new day's player, including a browser that p
   for (const state of ["playing", "paused", "error", "stalled"]) {
     main.dataset.state = state;
     expect(afterShowReady("day")).toBe(true); // Capture the bad states immediately so the guard sees them.
+  }
+});
+
+it.each(["crowd", "path"])("can shoot desktop daybreak from the %s before the show ends on a slow renderer", (pose) => {
+  const page = pages.find(({ stills }) => stills.includes(`desktop-fixed-${pose}-daybreak.png`))!;
+  const params = new URL(page.path, "https://example.test").searchParams;
+  expect(params.get("pose")).toBe(pose);
+  expect(params.get("at")).toBe("18");
+  expect(params.get("t")).toMatch(/^\d+$/);
+  // Run 53041254560 drew these views in 1.13–1.22 s per frame. Each advances at most 50 ms of world time.
+  for (const frame of [0.25, 1.1333, 1.2166, 1.25]) {
+    const night = { show: FIRST_LIGHT, hour: 0 };
+    vi.stubGlobal("window", { __hill: { night } });
+    let position = Number(params.get("t"));
+    while (position < 287) {
+      position += frame;
+      night.show = FIRST_LIGHT + (DAYBREAK - FIRST_LIGHT) * position / 287;
+      night.hour = followHour(night.hour, night.show, Math.min(0.05, frame));
+      if (nightReady(true)) break;
+    }
+    expect(night.hour).toBeGreaterThanOrEqual(1.94);
+    expect(night.show).toBeGreaterThanOrEqual(1.95);
+    expect(position + 30, `frame time ${frame}s plus a full screenshot timeout`).toBeLessThan(287);
   }
 });
 
