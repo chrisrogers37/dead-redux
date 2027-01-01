@@ -199,7 +199,7 @@ export const ridePages = (playWaitMs) => ({
       ...rideSteps("fixed-newday-ride"),
       { move: true, cursor: "shown", ride: "settled", shot: "fixed-newday-ride-moved" },
       { world: true, waitFor: AWAKE, required: true, ride: "awake", shot: "fixed-newday-ride-woken" },
-      { click: NEXT_LINK, from: "settled", required: true, waitFor: ARRIVED, waitMs: playWaitMs, player: true, ride: "settled", shot: "fixed-newday-tapped" },
+      { click: NEXT_LINK, from: "settled", required: true, waitFor: ARRIVED, waitMs: playWaitMs, player: true, playing: false, ride: "settled", shot: "fixed-newday-tapped" },
     ],
   },
   // The same on the phone, a page of its own since its steps are others: a finger has no pointer to move over the page, its tap on
@@ -210,7 +210,7 @@ export const ridePages = (playWaitMs) => ({
     steps: [
       ...rideSteps("fixed-newday-ride"),
       { world: true, waitFor: AWAKE, required: true, ride: "awake", shot: "fixed-newday-ride-woken" },
-      { tap: NEXT_LINK, from: "settled", required: true, waitFor: ARRIVED, waitMs: playWaitMs, player: true, ride: "settled", shot: "fixed-newday-tapped" },
+      { tap: NEXT_LINK, from: "settled", required: true, waitFor: ARRIVED, waitMs: playWaitMs, player: true, playing: false, ride: "settled", shot: "fixed-newday-tapped" },
     ],
   },
   // The sleep timer counting seconds: the ride's own row has it while the page is awake, so it is pressed with HOLD still down from
@@ -222,7 +222,7 @@ export const ridePages = (playWaitMs) => ({
     devices: ["desktop"],
     steps: [
       { click: RIDE, reach: "actions", required: true, waitFor: AWAKE, ride: "awake", shot: "fixed-sleep-ride" },
-      { click: SLEEP, from: "awake", required: true, ride: "awake", shot: "fixed-sleep-30", later: { ms: 32_000, shot: "fixed-slept", ride: "settled", cursor: "hidden" } },
+      { click: SLEEP, from: "awake", required: true, ride: "awake", shot: "fixed-sleep-30", later: { ms: 32_000, shot: "fixed-slept", playing: false, ride: "settled", cursor: "hidden" } },
       { focus: SLEEP, press: "ShiftLeft", required: true, cursor: "shown", ride: "settled", shot: "fixed-cursor-back" },
       { press: "KeyX", waitFor: AWAKE, required: true, ride: "awake", shot: "fixed-key-woken" },
     ],

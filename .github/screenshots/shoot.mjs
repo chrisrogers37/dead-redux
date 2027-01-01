@@ -27,6 +27,7 @@ import { CARD, foldBack, forgetShelves, hudAway, keepsShelves, PARTS, reach, ser
 import { shaderProblem } from "./shader.mjs";
 import { stagePages, stageWholePages } from "./stage.mjs";
 import { NEAR_FRAMES, nearPages, standFailure } from "./near.mjs";
+import { afterShowReady, nightReady, playbackChecks, playbackPlan } from "./playback.mjs";
 import { EASE_MS, press, RECORD_MS, RECORDINGS, step, WORLD_MS, worldStarted } from "./recordings.mjs";
 import { cursorFailure, cursorNow, fileFailures, FOCUS_STOPS, HOLD, keyHold, movePointer, pressFailure, pressWorld, rideIdle, ridePages, stillInLook } from "./ride.mjs";
 import { planFailures, planFiles, shardPlan, writtenSince } from "./shards.mjs";
@@ -73,16 +74,23 @@ const BY_NAME = new Set([...NO_WEBGL, "phone-landscape"]);
 // archive.org can take tens of seconds to start a stream from CI, so a play step waits this long for the player to settle.
 const PLAY_WAIT_MS = 45_000;
 
+// On CI the first state read came 6 s into the last track's excerpt. Leave the start still its full 30 s
+// screenshot budget plus time to settle and read the page on both sides, before the track ends or navigates.
+const END_LEAD_S = 45;
+const ENCORE_S = 287;
+const END_AT = ENCORE_S - END_LEAD_S;
+const DESKTOP_DAYBREAK_AT = 60;
+
 // A track's audio, which a page with failAudio aborts: Relisten's mp3 files.
 const isTrackAudio = (url) => url.pathname.endsWith(".mp3");
 
-// The play step: press play, wait for the player to settle, then shoot; `later` ({ ms, shot }) adds a later shot. The log names the
-// state the player reached and the sentence on its now-plate, so a slow upstream shows there instead of failing the step.
+// Take the still even if the player stalls or fails. Playback checks fail the run after all the stills have been saved.
 const playStep = (shot, later) => ({
   click: "[data-action='play']",
   waitFor: "[data-state='playing'], [data-state='stalled'], [data-state='error']",
   waitMs: PLAY_WAIT_MS,
   player: true,
+  playing: true,
   shot,
   later,
 });
@@ -319,6 +327,7 @@ const PAGES = [
         waitFor: "[data-state='playing'], [data-state='stalled'], [data-state='error']",
         waitMs: PLAY_WAIT_MS,
         player: true,
+        playing: true,
         shot: `${band.shot}-start`,
         later: { ms: 8000, shot: band.shot, night: true },
       },
@@ -410,20 +419,20 @@ const PAGES = [
     shots: [],
     steps: [playStep("fixed-crowd-first-light-start", { ms: 8000, shot: "fixed-crowd-first-light", night: true })],
   },
-  // Daybreak, behind the stage: the encore joined 72 s before its end (U.S. Blues, 287 s), shot 30 s on, with the show still playing,
-  // the sun's edge on the horizon and the rig's beams washed out to about half.
+  // Daybreak. A phone catches up in 30 s. CI desktops took over a second per frame in run 53041254560,
+  // so join those earlier and wait for the actual light while there is still time to capture it.
   {
     path: "/2026-10-20?pose=crowd&drive=map&at=18&t=215",
-    devices: ["desktop", "phone"],
+    devices: ["phone"],
     shots: [],
     steps: [playStep("fixed-crowd-daybreak-start", { ms: 30000, shot: "fixed-crowd-daybreak", night: true })],
   },
-  {
-    path: "/2026-10-20?pose=path&drive=map&at=18&t=215",
+  ...["crowd", "path"].map((pose) => ({
+    path: `/2026-10-20?pose=${pose}&drive=map&at=18&t=${DESKTOP_DAYBREAK_AT}`,
     devices: ["desktop"],
     shots: [],
-    steps: [playStep("fixed-path-daybreak-start", { ms: 30000, shot: "fixed-path-daybreak", night: true })],
-  },
+    steps: [playStep(`fixed-${pose}-daybreak-start`, { ms: 30000, shot: `fixed-${pose}-daybreak`, night: "daybreak" })],
+  })),
   // From ?pose=path the last light is fixed-stage-path, above: the world opens on hour 0, before the show plays.
   {
     path: "/2026-10-20?pose=path&drive=map&at=14",
@@ -443,20 +452,19 @@ const PAGES = [
   // the point it saves, as the night's pages do. The other days' points stay in the phone's browser, where no later page joins those
   // days' shows: the phone's later page of 2026-03-01 only loads it, and a saved point is read only as a show is joined (Player.tsx).
   ...stageWholePages(PLAY_WAIT_MS),
-  // The fixed day 6 s before its last track ends (U.S. Blues, 287 s): the show ends, and the offer names a past pick.
+  // On the fixed day the end of the last track brings the offer of a past pick.
   {
-    path: "/2026-10-20?at=18&t=281",
+    path: `/2026-10-20?at=18&t=${END_AT}`,
     devices: ["desktop", "phone"],
     shots: [],
-    steps: [playStep("fixed-end-start", { ms: 12000, shot: "fixed-end" })],
+    steps: [playStep("fixed-end-start", { afterShow: "past", shot: "fixed-end", playing: false })],
   },
-  // The same with the day faked: at the end (about 6.5 s in) the new day loads on its own; 20 s on, the later shot is today's page,
-  // its state in the log, and never lands mid-navigation.
+  // With the day faked, the same ending loads today's page on its own.
   {
-    path: "/2026-10-20?day=2099-01-01&at=18&t=281",
+    path: `/2026-10-20?day=2099-01-01&at=18&t=${END_AT}`,
     devices: ["desktop"],
     shots: [],
-    steps: [playStep("fixed-turn-start", { ms: 20000, shot: "fixed-turned" })],
+    steps: [playStep("fixed-turn-start", { afterShow: "day", shot: "fixed-turned", playing: false })],
   },
   // The sleep timer counting seconds, in a ride: the ride's own row has it while the page is awake, and one press sets 30 s; 32 s on,
   // the show is paused and, with no input since the click, the ride has settled and the cursor is hidden; focus on the settled look's
@@ -687,7 +695,7 @@ const logStats = async (page, file) => {
 // it or just after (stillInLook in ride.mjs): the page changes look on a timer, and a slow renderer can be late for it. Returns what
 // is wrong with the still, or null.
 const takeStill = async (page, file, need, options) => {
-  const failure = await stillInLook(page, need, () => page.screenshot(options));
+  const failure = await stillInLook(page, need, () => playback.take(page, file, options));
   if (!failure) return null;
   perFile.fail(file, failure);
   console.log(`${file}: ${failure}`);
@@ -867,6 +875,7 @@ const logPage = async (page, file) => {
       chip ? `${chip.dataset.next} · ${chip.textContent}` : null,
     ];
   }, reread(file));
+  playback.logged(file, state);
   console.log(`url ${file} ${page.url()}`);
   console.log(logText(`state ${file} ${state} · ${line}`));
   console.log(`cursor ${file} ${cursor}`);
@@ -876,12 +885,14 @@ const logPage = async (page, file) => {
 // The part of the shoot this process does: the whole of it, or the part SHARD names (shards.mjs), as each of the workflow's jobs does.
 // A name that is no shard's stops the script here, before it asks for a site.
 const plan = shardPlan(process.env.SHARD, { devices: Object.keys(DEVICES), byName: BY_NAME, pages: PAGES, recordings: RECORDINGS, assets: ASSETS });
+const expectations = playbackPlan(plan);
 // SHOOT_PLAN=1 prints that part as the files it saves and stops, with no site and no browser: the shards' test reads it.
 if (process.env.SHOOT_PLAN) {
-  console.log(JSON.stringify({ shard: process.env.SHARD ?? null, ...planFiles(plan) }, null, 2));
+  console.log(JSON.stringify({ shard: process.env.SHARD ?? null, ...planFiles(plan), playback: expectations }, null, 2));
   process.exit(0);
 }
 
+const playback = playbackChecks(expectations, perFile);
 const site = new URL(process.env.SITE_URL);
 if (site.protocol !== "https:") {
   throw new Error(`SITE_URL must be an https URL, got ${process.env.SITE_URL}`);
@@ -1112,15 +1123,24 @@ try {
         if (step.boxes) await logBoxes(page, file);
         // The follow-up shot shows the page after it has been playing for a while.
         if (step.later) {
-          await page.waitForTimeout(step.later.ms);
-          // A shot of the night also waits for the world's hour to come within 0.05 of the show's (night.js followHour), which a runner
-          // slower than the waits above reckon on has not reached in `ms`; a minute on, it is shot as it stands, and the log says so.
-          if (step.later.night) {
-            await page
-              .waitForFunction(() => { const n = window.__hill?.night; return !!n && Math.abs(n.hour - n.show) < 0.05; }, null, { timeout: 60_000 })
-              .catch(() => console.log(`night ${device}-${step.later.shot}.png  the world's hour had not reached the show's`));
-          }
           const laterFile = `${device}-${step.later.shot}.png`;
+          if (step.later.afterShow) {
+            await page.waitForFunction(afterShowReady, step.later.afterShow, { timeout: END_LEAD_S * 1000 + PLAY_WAIT_MS })
+              .catch((error) => {
+                if (error.name !== "TimeoutError") throw error;
+                perFile.fail(laterFile, `never reached the ${step.later.afterShow} transition after the show`);
+              });
+          } else await page.waitForTimeout(step.later.ms);
+          // Desktop daybreak needs both clocks near the end of the encore. Allow the remaining excerpt for that wait.
+          if (step.later.night) {
+            const daybreak = step.later.night === "daybreak";
+            const timeout = daybreak ? (ENCORE_S - DESKTOP_DAYBREAK_AT) * 1000 - step.later.ms : 60_000;
+            await page.waitForFunction(nightReady, daybreak, { timeout }).catch((error) => {
+              if (error.name !== "TimeoutError") throw error;
+              if (daybreak) perFile.fail(laterFile, "the world never reached daybreak");
+              else console.log(`night ${laterFile}  the world's hour had not reached the show's`);
+            });
+          }
           const laterCursorRead = step.later.cursor ? await cursorNow(page) : null;
           const laterCursorWrong = step.later.cursor ? cursorFailure(step.later.cursor, laterCursorRead) : null;
           if (laterCursorWrong) perFile.fail(laterFile, laterCursorWrong);
@@ -1300,4 +1320,8 @@ try {
 } finally {
   await browser.close();
   await noWebGL?.close();
+  // A later screenshot can time out. Keep the results for the stills that were taken.
+  const report = playback.summary();
+  for (const line of report.split("\n")) console.log(logText(line));
+  if (process.env.GITHUB_STEP_SUMMARY) await appendFile(process.env.GITHUB_STEP_SUMMARY, report);
 }
